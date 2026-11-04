@@ -23,3 +23,6 @@ checks/
 .env.*
 !.env.example
 mysql-migration-backups/
+/explanations/
+/AGENTS.md
+/tests_mysql/
