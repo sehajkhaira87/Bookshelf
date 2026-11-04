@@ -30,6 +30,10 @@
             </div>
         </header>
 
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="contribution-feedback feedback-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+        {% endfor %}
+
         <main class="split-layout">
             
             <aside class="leaderboard-panel">
@@ -48,9 +52,11 @@
             </aside>
 
             <section class="upload-panel">
+
+                <p id="upload-feedback" class="contribution-feedback hidden" role="status" aria-live="polite" aria-atomic="true"></p>
                 
                 <div class="upload-state" id="state-start">
-                    <button class="big-contribute-btn">
+                    <button type="button" class="big-contribute-btn">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                         <span>Shelf your Notes</span>
                     </button>
@@ -60,18 +66,19 @@
                     <h3 class="step-title">How would you like to add it?</h3>
                     
                     <div class="choice-cards">
-                        <button class="choice-card" id="btn-camera">
+                        <button type="button" class="choice-card" id="btn-camera">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
                             <span>Scan with Camera</span>
                         </button>
 
-                        <button class="choice-card" id="btn-upload">
+                        <button type="button" class="choice-card" id="btn-upload">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                             <span>Upload a File</span>
                         </button>
                     </div>
 
-                    <button class="cancel-btn" id="btn-cancel-options">Cancel</button>
+                    <p class="upload-help">One PDF, JPG, PNG, or WEBP file, up to 50 MB.</p>
+                    <button type="button" class="cancel-btn" id="btn-cancel-options">Cancel</button>
                 </div>
 
                 <div class="upload-state hidden" id="state-form">
@@ -79,14 +86,21 @@
                     
                     <div class="selected-file-box">
                         <svg class="file-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        <span id="file-name-display">document.pdf</span>
+                        <span id="file-name-display"></span>
                         <button type="button" id="btn-cancel-file" class="remove-btn" aria-label="Remove selected file">✕</button>
                     </div>
 
-                    <form id="metadata-form" action="{{ url_for('contribute') }}" method="POST" enctype="multipart/form-data">
+                    <form id="metadata-form" action="{{ url_for('contribute') }}" method="POST" enctype="multipart/form-data" data-max-bytes="{{ contribution_max_bytes|default(52428800) }}">
                         
-                        <input type="file" id="native-upload" name="file" accept=".pdf, .jpg, .jpeg, .png" class="hidden">
-                        <input type="file" id="native-camera" name="file" accept="image/*" capture="environment" class="hidden">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="file" id="native-upload" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" class="hidden" required aria-label="Choose a document">
+                        <input type="file" id="native-camera" name="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="hidden" disabled aria-label="Take a document photo">
+
+                        <div class="form-row">
+                            <label class="form-field">Document Title <span class="optional-label">Optional; uses the file name if left blank</span>
+                            <input type="text" name="title" placeholder="e.g., Cyber Security — Unit 1 Notes" maxlength="500" class="book-input">
+                            </label>
+                        </div>
 
                         <div class="form-row">
                             <label class="form-field">Branch
@@ -120,13 +134,32 @@
                             </select>
                             </label>
                             <label class="form-field">Subject
-                            <input type="text" name="subject" placeholder="e.g., Cyber Security" required class="book-input">
+                            <input type="text" name="subject" placeholder="e.g., Cyber Security" required maxlength="255" class="book-input">
                             </label>
                         </div>
 
+                        <div id="upload-progress-container" class="upload-progress hidden">
+                            <progress id="upload-progress" max="100" value="0" aria-label="Document upload progress"></progress>
+                            <span id="upload-progress-label">Uploading…</span>
+                        </div>
                         <button type="submit" class="submit-btn">Place on the Shelf</button>
                     </form>
                 </div>
+
+                <noscript>
+                    <style>
+                        #state-start, #state-options, .selected-file-box { display: none !important; }
+                        #state-form, #native-upload { display: block !important; }
+                        #native-upload { margin: 20px 0; width: 100%; }
+                    </style>
+                    <p class="upload-help">Choose one PDF, JPG, PNG, or WEBP file up to 50 MB and complete the document details to submit.</p>
+                </noscript>
+
+                <p class="upload-help contribution-browse">Uploads appear after admin review.<br>
+                    Browse approved <a href="{{ url_for('notes') }}">notes</a>,
+                    <a href="{{ url_for('assignments') }}">assignments</a>, or
+                    <a href="{{ url_for('mst_papers') }}">MST papers</a>.
+                </p>
 
             </section>
         </main>

@@ -1,42 +1,15 @@
 """
 AGENT 2 — Database Agent
-Handles all resource metadata operations in PostgreSQL:
+Handles all resource metadata operations in MySQL:
 create table, add/get/update/delete resources.
 """
 
-import psycopg2 as p
-from dotenv import load_dotenv
-import os
-from psycopg2.extras import RealDictCursor
-
-load_dotenv()
-
-hostname = os.getenv("DB_HOST")
-port = os.getenv("DB_PORT")
-username = os.getenv("DB_USER")
-password = os.getenv("DB_PASSWORD")
-database = os.getenv("DB_NAME")
-
-
-def get_connection():
-    """Returns a new connection to the database."""
-    try:
-        conn = p.connect(
-            host=hostname,
-            port=port,
-            user=username,
-            password=password,
-            dbname=database
-        )
-        return conn
-    except Exception as e:
-        print(f"[DBAgent] Error connecting to database: {e}")
-        return None
+from mysql_db import get_connection, transaction
 
 
 def get_resource_catalogue(category, branch=None, semester=None, search='', page=1):
     """Read a fresh, paginated student catalogue from verified uploads."""
-    if category not in {'notes', 'assignment', 'book'}:
+    if category not in {'notes', 'assignment', 'book', 'mst'}:
         raise ValueError('Invalid resource category.')
     where = ['category = %s', 'status = %s']
     params = [category, 'verified']
@@ -47,27 +20,27 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
         where.append('semester = %s')
         params.append(int(semester))
     if search:
-        term = '%' + search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
-        where.append('(title ILIKE %s OR subject_name ILIKE %s)')
+        term = '%' + search.replace('=', '==').replace('%', '=%').replace('_', '=_') + '%'
+        where.append("(LOWER(title) LIKE LOWER(%s) ESCAPE '=' OR LOWER(subject_name) LIKE LOWER(%s) ESCAPE '=')")
         params.extend([term, term])
     clause = ' WHERE ' + ' AND '.join(where)
     conn = get_connection()
     if conn is None:
         raise RuntimeError('The resource library is unavailable.')
     try:
-        with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with transaction(conn) as cur:
             cur.execute('SELECT COUNT(*) AS total FROM resources' + clause, params)
             total = cur.fetchone()['total']
             cur.execute('''SELECT id, title, category, branch, semester, subject_name,
                 blob_url, file_name, file_size, created_at, uploaded_by,
-                (SELECT COALESCE(NULLIF(BTRIM(u.preferred_name), ''),
-                                 NULLIF(BTRIM(u.google_name), ''),
-                                 NULLIF(BTRIM(u.name), ''))
+                (SELECT COALESCE(NULLIF(TRIM(u.preferred_name), ''),
+                                 NULLIF(TRIM(u.google_name), ''),
+                                 NULLIF(TRIM(u.name), ''))
                  FROM users u
-                 WHERE LOWER(BTRIM(u.email)) = LOWER(BTRIM(resources.uploaded_by))
+                 WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(resources.uploaded_by))
                  ORDER BY u.id LIMIT 1) AS contributor_name,
                 (SELECT u.contributor_badge FROM users u
-                 WHERE LOWER(BTRIM(u.email)) = LOWER(BTRIM(resources.uploaded_by))
+                 WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(resources.uploaded_by))
                    AND u.is_banned=FALSE
                  ORDER BY u.id LIMIT 1) AS contributor_badge
                 FROM resources''' + clause +
@@ -82,14 +55,12 @@ def create_resources_table():
     """Creates the resources table if it does not exist."""
     conn = get_connection()
     if not conn:
-        return
+        return False
 
     try:
-        cur = conn.cursor()
-
-        create_table_query = """
-        CREATE TABLE IF NOT EXISTS resources (
-            id SERIAL PRIMARY KEY,
+        with transaction(conn, dictionary=False) as cur:
+            cur.execute("""CREATE TABLE IF NOT EXISTS resources (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
             title VARCHAR(500) NOT NULL,
             category VARCHAR(50) NOT NULL,
             branch VARCHAR(50) NOT NULL,
@@ -100,21 +71,16 @@ def create_resources_table():
             status VARCHAR(20) DEFAULT 'verified',
             uploaded_by VARCHAR(100) DEFAULT 'admin',
             subject_name VARCHAR(255),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-        """
-
-        cur.execute(create_table_query)
-        conn.commit()
+            created_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs""")
         print("[DBAgent] Resources table created successfully (or already exists).")
+        return True
 
     except Exception as e:
         print(f"[DBAgent] Error creating resources table: {e}")
+        return False
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()
 
 
 def add_resource(title, category, branch, semester, blob_url,
@@ -131,23 +97,18 @@ def add_resource(title, category, branch, semester, blob_url,
         return None
 
     try:
-        cur = conn.cursor()
-
         insert_query = """
         INSERT INTO resources 
             (title, category, branch, semester, blob_url, 
              file_name, file_size, status, uploaded_by, subject_name)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        RETURNING id;
         """
-
-        cur.execute(insert_query, (
-            title, category, branch, int(semester), blob_url,
-            file_name, file_size, status, uploaded_by, subject_name
-        ))
-
-        resource_id = cur.fetchone()[0]
-        conn.commit()
+        with transaction(conn, dictionary=False) as cur:
+            cur.execute(insert_query, (
+                title, category, branch, int(semester), blob_url,
+                file_name, file_size, status, uploaded_by, subject_name
+            ))
+            resource_id = cur.lastrowid
         print(f"[DBAgent] Resource '{title}' added with ID {resource_id}.")
         return resource_id
 
@@ -155,10 +116,7 @@ def add_resource(title, category, branch, semester, blob_url,
         print(f"[DBAgent] Error adding resource: {e}")
         return None
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()
 
 
 def get_resources(category=None, branch=None, semester=None, status=None):
@@ -173,8 +131,6 @@ def get_resources(category=None, branch=None, semester=None, status=None):
         return []
 
     try:
-        cur = conn.cursor()
-
         query = "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE 1=1"
         params = []
 
@@ -193,8 +149,9 @@ def get_resources(category=None, branch=None, semester=None, status=None):
 
         query += " ORDER BY created_at DESC"
 
-        cur.execute(query, params)
-        rows = cur.fetchall()
+        with transaction(conn, dictionary=False) as cur:
+            cur.execute(query, params)
+            rows = cur.fetchall()
 
         resources = []
         for row in rows:
@@ -219,10 +176,7 @@ def get_resources(category=None, branch=None, semester=None, status=None):
         print(f"[DBAgent] Error fetching resources: {e}")
         return []
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()
 
 
 def get_resource_by_id(resource_id):
@@ -237,12 +191,12 @@ def get_resource_by_id(resource_id):
         return None
 
     try:
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE id = %s",
-            (resource_id,)
-        )
-        row = cur.fetchone()
+        with transaction(conn, dictionary=False) as cur:
+            cur.execute(
+                "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE id = %s",
+                (resource_id,)
+            )
+            row = cur.fetchone()
 
         if not row:
             return None
@@ -266,10 +220,7 @@ def get_resource_by_id(resource_id):
         print(f"[DBAgent] Error fetching resource {resource_id}: {e}")
         return None
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()
 
 
 def update_resource_status(resource_id, new_status):
@@ -288,12 +239,14 @@ def update_resource_status(resource_id, new_status):
         return False
 
     try:
-        cur = conn.cursor()
-        cur.execute(
-            "UPDATE resources SET status = %s WHERE id = %s",
-            (new_status, resource_id)
-        )
-        conn.commit()
+        with transaction(conn, dictionary=False) as cur:
+            cur.execute(
+                "UPDATE resources SET status = %s WHERE id = %s",
+                (new_status, resource_id)
+            )
+            updated = cur.rowcount > 0
+        if not updated:
+            return False
         print(f"[DBAgent] Resource {resource_id} status updated to '{new_status}'.")
         return True
 
@@ -301,10 +254,7 @@ def update_resource_status(resource_id, new_status):
         print(f"[DBAgent] Error updating status: {e}")
         return False
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()
 
 
 def delete_resource(resource_id):
@@ -319,20 +269,15 @@ def delete_resource(resource_id):
         return None
 
     try:
-        cur = conn.cursor()
-
-        # First get the blob_url so we can delete from Azure too
-        cur.execute("SELECT blob_url FROM resources WHERE id = %s", (resource_id,))
-        row = cur.fetchone()
-        if not row:
-            print(f"[DBAgent] Resource {resource_id} not found.")
-            return None
-
-        blob_url = row[0]
-
-        # Delete the record
-        cur.execute("DELETE FROM resources WHERE id = %s", (resource_id,))
-        conn.commit()
+        with transaction(conn, dictionary=False) as cur:
+            # Lock the record while obtaining its blob URL for Azure cleanup.
+            cur.execute("SELECT blob_url FROM resources WHERE id = %s FOR UPDATE", (resource_id,))
+            row = cur.fetchone()
+            if not row:
+                print(f"[DBAgent] Resource {resource_id} not found.")
+                return None
+            blob_url = row[0]
+            cur.execute("DELETE FROM resources WHERE id = %s", (resource_id,))
         print(f"[DBAgent] Resource {resource_id} deleted from database.")
         return blob_url
 
@@ -340,10 +285,7 @@ def delete_resource(resource_id):
         print(f"[DBAgent] Error deleting resource: {e}")
         return None
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()
 
 
 def get_resource_stats():
@@ -358,16 +300,15 @@ def get_resource_stats():
         return {}
 
     try:
-        cur = conn.cursor()
+        with transaction(conn, dictionary=False) as cur:
+            cur.execute("SELECT COUNT(*) FROM resources")
+            total = cur.fetchone()[0]
 
-        cur.execute("SELECT COUNT(*) FROM resources")
-        total = cur.fetchone()[0]
+            cur.execute("SELECT category, COUNT(*) FROM resources GROUP BY category")
+            by_category = dict(cur.fetchall())
 
-        cur.execute("SELECT category, COUNT(*) FROM resources GROUP BY category")
-        by_category = dict(cur.fetchall())
-
-        cur.execute("SELECT status, COUNT(*) FROM resources GROUP BY status")
-        by_status = dict(cur.fetchall())
+            cur.execute("SELECT status, COUNT(*) FROM resources GROUP BY status")
+            by_status = dict(cur.fetchall())
 
         return {
             "total": total,
@@ -379,7 +320,4 @@ def get_resource_stats():
         print(f"[DBAgent] Error fetching stats: {e}")
         return {}
     finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
+        conn.close()

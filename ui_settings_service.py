@@ -1,10 +1,9 @@
 """Persist a bounded set of dashboard appearance options."""
 from contextlib import contextmanager
+from datetime import timezone
 from unicodedata import category
 
-from psycopg2.extras import RealDictCursor
-
-from database import get_connection
+from mysql_db import ensure_column, get_connection, transaction as database_transaction
 
 
 PALETTES = {
@@ -98,7 +97,7 @@ def _transaction():
     if conn is None:
         raise AppearanceUnavailable('Appearance settings are temporarily unavailable.')
     try:
-        with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with database_transaction(conn) as cur:
             yield cur
     except ValueError:
         raise
@@ -108,7 +107,7 @@ def _transaction():
         conn.close()
 
 
-def create_schema():
+def create_schema(seed=True):
     with _transaction() as cur:
         cur.execute('''
             CREATE TABLE IF NOT EXISTS site_appearance (
@@ -124,11 +123,14 @@ def create_schema():
                     CHECK (density IN ('comfortable', 'compact')),
                 revision BIGINT NOT NULL DEFAULT 0,
                 updated_by VARCHAR(255),
-                updated_at TIMESTAMPTZ
-            );
-            ALTER TABLE site_appearance ADD COLUMN IF NOT EXISTS snowfall_enabled BOOLEAN NOT NULL DEFAULT FALSE;
-            INSERT INTO site_appearance (id) VALUES (1) ON CONFLICT DO NOTHING;
+                updated_at DATETIME(6),
+                snowfall_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (snowfall_enabled IN (0, 1))
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
         ''')
+        ensure_column(cur, 'site_appearance', 'snowfall_enabled', 'BOOLEAN NOT NULL DEFAULT FALSE')
+        if seed:
+            cur.execute('''INSERT INTO site_appearance (id) VALUES (1)
+                ON DUPLICATE KEY UPDATE id=id''')
 
 
 def get_settings():
@@ -139,7 +141,15 @@ def get_settings():
     if not row:
         return dict(DEFAULT_SETTINGS)
     try:
-        return _with_tokens(validate_settings(row), _revision(row['revision']), row.get('updated_at'))
+        # Connector/Python returns MySQL BOOLEAN/TINYINT fields as integers.
+        if row['snowfall_enabled'] not in (0, 1):
+            raise ValueError('Saved snowfall setting is invalid.')
+        row = dict(row, snowfall_enabled=bool(row['snowfall_enabled']))
+        updated_at = row.get('updated_at')
+        if updated_at is not None:
+            updated_at = (updated_at.replace(tzinfo=timezone.utc) if updated_at.tzinfo is None
+                          else updated_at.astimezone(timezone.utc))
+        return _with_tokens(validate_settings(row), _revision(row['revision']), updated_at)
     except (ValueError, KeyError, TypeError) as exc:
         raise AppearanceUnavailable('Saved appearance settings could not be loaded.') from exc
 
@@ -152,10 +162,10 @@ def save_settings(values, actor, revision):
     with _transaction() as cur:
         cur.execute('''UPDATE site_appearance SET dashboard_title=%s, dashboard_subtitle=%s,
             banner_text=%s, palette=%s, card_shape=%s, density=%s, snowfall_enabled=%s, updated_by=%s,
-            updated_at=CURRENT_TIMESTAMP, revision=revision+1
-            WHERE id=1 AND revision=%s RETURNING revision''',
+            updated_at=CURRENT_TIMESTAMP(6), revision=revision+1
+            WHERE id=1 AND revision=%s''',
             tuple(values[field] for field in SETTING_FIELDS) + (actor, revision))
-        if not cur.fetchone():
+        if cur.rowcount != 1:
             raise AppearanceConflict('The appearance changed while you were editing. Reload the editor and try again.')
 
 

@@ -16,6 +16,7 @@ CONNECTION_STRING = os.getenv("s_connection_string")
 # Map form category values to Azure container names
 CATEGORY_CONTAINER_MAP = {
     "pyq": "pyq",
+    "mst": "pyq",
     "assignment": "assignments",
     "book": "notes",
     "notes": "notes",
@@ -38,7 +39,7 @@ def upload_file(file_stream, original_filename, category):
     Args:
         file_stream: The file object / stream to upload.
         original_filename: The original name of the file.
-        category: One of 'pyq', 'assignment', 'book', 'notes'.
+        category: One of 'pyq', 'mst', 'assignment', 'book', 'notes'.
 
     Returns:
         dict with 'blob_url', 'blob_name', 'container' on success.

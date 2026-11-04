@@ -76,6 +76,8 @@ ALLOWED_EXTENSIONS = {
 }
 ALLOWED_CATEGORIES = {"assignment", "book", "notes"}
 ALLOWED_SEMESTERS = {str(value) for value in range(1, 9)}
+CONTRIBUTION_CATEGORIES = {"mst", "notes", "assignment"}
+CONTRIBUTION_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
 
 
 def file_content_matches_extension(file_stream, extension):
@@ -178,18 +180,18 @@ def login():
             return redirect(url_for('admin_dashboard'))
         return render_template('login.html')
         
-    crn = request.form.get('crn')
+    crn = request.form.get('username') or request.form.get('crn')
     password = request.form.get('password')
 
     if not crn or not password:
-        flash("Please enter both your CRN and password.", "error")
+        flash("Please enter your username or CRN and password.", "error")
         return redirect(url_for('login'))
 
-    # Ping the database to securely verify the CRN and hashed password
+    # Both username and CRN accounts use the same password verification.
     user = verify_student_login(crn, password)
     
     if not user:
-        flash("Incorrect CRN or password. Please try again.", "error")
+        flash("Incorrect username, CRN, or password. Please try again.", "error")
         return redirect(url_for('login'))
 
     if user.get('is_banned'):
@@ -611,7 +613,7 @@ def upload():
 
     blob_url = upload_result["blob_url"]
 
-    # ── AGENT 2: Save metadata to PostgreSQL ──
+    # ── AGENT 2: Save metadata to MySQL ──
     resource_id = add_resource(
         title=title,
         category=category,
@@ -687,6 +689,8 @@ def admin_delete(resource_id):
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(_error):
+    if request.endpoint == 'contribute':
+        return _contribution_response("Files must be 50 MB or smaller.", 413)
     flash("Files must be 50 MB or smaller.", "error")
     endpoint = 'admin_dashboard' if session.get('is_admin') else 'admin_panel'
     return redirect(url_for(endpoint))
@@ -832,9 +836,123 @@ def admin_delete_pyq(paper_id):
     return redirect(url_for('admin_pyqs'))
 
 
-@app.route('/contribute')
+def _contribution_response(message, status=400, resource_id=None):
+    """Use JSON for the upload UI and flashes for ordinary form submissions."""
+    if request.accept_mimetypes.best == 'application/json':
+        payload = {'message': message}
+        if resource_id is not None:
+            payload['resource_id'] = resource_id
+        return jsonify(payload), status
+    flash(message, 'success' if status < 400 else 'error')
+    return redirect(url_for('contribute'))
+
+
+@app.route('/contribute', methods=['GET', 'POST'])
 def contribute():
-    return render_template('contribute.html')
+    identity = session.get('admin_user') if is_administrator() else session.get('user')
+    email = normalize_email((identity or {}).get('email'))
+    if not email:
+        if request.method == 'POST' and request.accept_mimetypes.best == 'application/json':
+            return _contribution_response('Please sign in before uploading a contribution.', 401)
+        return redirect(url_for('login'))
+
+    try:
+        profile = get_user_by_email(email)
+    except Exception:
+        app.logger.exception('Could not verify contribution access')
+        if request.method == 'POST':
+            return _contribution_response('Your account could not be checked. Please try again.', 503)
+        abort(503, description='Your account could not be checked. Please try again.')
+    if not profile or profile.get('is_banned'):
+        session.clear()
+        message = ('This account has been banned. Contact an administrator for help.'
+                   if profile else 'Your account could not be loaded. Please sign in again.')
+        if request.method == 'POST' and request.accept_mimetypes.best == 'application/json':
+            return _contribution_response(message, 401)
+        flash(message, 'error')
+        return redirect(url_for('login'))
+
+    if request.method == 'GET':
+        return render_template('contribute.html', contribution_max_bytes=MAX_UPLOAD_BYTES)
+
+    expected_token = session.get('_csrf_token', '')
+    supplied_token = request.form.get('_csrf_token', '')
+    if not expected_token or not supplied_token or not secrets.compare_digest(expected_token.encode(), supplied_token.encode()):
+        return _contribution_response('Your upload session expired. Refresh this page and try again.', 400)
+
+    category = request.form.get('category', '').strip().lower()
+    branch = request.form.get('branch', '').strip().lower()
+    semester = request.form.get('semester', '').strip()
+    subject = request.form.get('subject', '').strip()
+    title = request.form.get('title', '').strip()
+    if category not in CONTRIBUTION_CATEGORIES or semester not in ALLOWED_SEMESTERS:
+        return _contribution_response('Choose a valid category and semester.')
+    try:
+        departments = app.config.get('DEPARTMENT_LOADER', department_service.list_departments)
+        valid_branches = {item['code'].lower() for item in departments()}
+    except Exception:
+        app.logger.exception('Could not validate the contribution department')
+        return _contribution_response('Departments are temporarily unavailable. Please try again.', 503)
+    if branch not in valid_branches:
+        return _contribution_response('Choose a valid branch.')
+    if not subject or len(subject) > 255 or len(title) > 500:
+        return _contribution_response('Enter a subject of up to 255 characters and a title of up to 500 characters.')
+
+    files = [file for _, file in request.files.items(multi=True) if file.filename]
+    if len(files) != 1:
+        return _contribution_response('Select exactly one file to contribute.')
+    file = files[0]
+    if not any(file is candidate for name in ('file', 'camera_file') for candidate in request.files.getlist(name)):
+        return _contribution_response('Select a file using the contribution form.')
+    original_filename = secure_filename(file.filename)
+    extension = Path(original_filename).suffix.lower()
+    if not original_filename or len(original_filename) > 500 or extension not in CONTRIBUTION_EXTENSIONS:
+        return _contribution_response('Choose a PDF, JPG, PNG, or WEBP file with a valid filename.')
+    file.stream.seek(0, os.SEEK_END)
+    file_size = file.stream.tell()
+    file.stream.seek(0)
+    if file_size <= 0:
+        return _contribution_response('The selected file is empty.')
+    if file_size > MAX_UPLOAD_BYTES:
+        return _contribution_response('Files must be 50 MB or smaller.', 413)
+    if not file_content_matches_extension(file.stream, extension):
+        return _contribution_response('The file contents do not match the selected file type.')
+
+    title = title or Path(original_filename).stem
+    try:
+        upload_result = upload_file(file.stream, original_filename, category)
+    except Exception:
+        app.logger.exception('Contribution upload failed')
+        upload_result = None
+    if not upload_result or not upload_result.get('blob_url'):
+        return _contribution_response('The file could not be uploaded. Please try again.', 503)
+
+    blob_url = upload_result['blob_url']
+    try:
+        resource_id = add_resource(
+            title=title, category=category, branch=branch, semester=semester,
+            blob_url=blob_url, file_name=original_filename, file_size=file_size,
+            status='unverified', uploaded_by=email, subject_name=subject,
+        )
+    except Exception:
+        app.logger.exception('Could not save contribution metadata')
+        resource_id = None
+    if not resource_id:
+        try:
+            cleanup_succeeded = delete_file(blob_url)
+        except Exception:
+            app.logger.exception('Could not clean up the failed contribution')
+            cleanup_succeeded = False
+        if not cleanup_succeeded:
+            app.logger.error('Orphaned contribution blob after database failure: %s', blob_url)
+        return _contribution_response('Your contribution could not be saved. Please try again.', 503)
+
+    return _contribution_response('Contribution uploaded! It will appear in the library after admin review.', 201, resource_id)
+
+
+@app.route('/mst-papers')
+def mst_papers():
+    return _resource_catalogue('mst', 'MST Papers', 'mst_papers')
 
 @app.route('/books')
 def books():
@@ -923,7 +1041,7 @@ def role_workspace_context():
 
 @app.after_request
 def private_workspace_response(response):
-    if request.path.startswith(('/dashboard', '/admin')):
+    if request.path.startswith(('/dashboard', '/admin', '/contribute')):
         response.headers['Cache-Control'] = 'private, no-store'
     return response
 

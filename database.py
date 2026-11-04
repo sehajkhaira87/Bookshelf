@@ -1,51 +1,26 @@
 import logging
-import os
 import re
 
-import psycopg2
-from dotenv import load_dotenv
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash
 
 from db_agent import create_resources_table
-
-
-load_dotenv()
+from mysql_db import get_connection, ensure_column, ensure_index, decode_roles
 
 logger = logging.getLogger(__name__)
-
-# Fetch AWS RDS connection details from environment variables.
-hostname = os.getenv("DB_HOST")
-port = os.getenv("DB_PORT")
-username = os.getenv("DB_USER")
-password = os.getenv("DB_PASSWORD")
-database = os.getenv("DB_NAME")
 
 STUDENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9/-]{2,49}$")
 
 USER_SELECT_COLUMNS = """
     id, email, name, google_name, preferred_name, department, urn, crn,
-    semester_no, profile_completed, is_banned, banned_at, created_at, updated_at, contributor_badge, role, roles
+    semester_no, profile_completed, is_banned, banned_at, created_at, updated_at, contributor_badge, role, roles,
+    username, is_hidden_from_admin
 """
 USER_RESULT_COLUMNS = (
     "id", "email", "name", "google_name", "preferred_name", "department",
     "urn", "crn", "semester_no", "profile_completed", "is_banned",
     "banned_at", "created_at", "updated_at", "contributor_badge", "role", "roles",
+    "username", "is_hidden_from_admin",
 )
-
-
-def get_connection():
-    """Return a new connection to the configured PostgreSQL database."""
-    try:
-        return psycopg2.connect(
-            host=hostname,
-            port=port,
-            user=username,
-            password=password,
-            dbname=database,
-        )
-    except Exception:
-        logger.exception("Could not connect to the database")
-        return None
 
 
 def check_connection():
@@ -75,8 +50,9 @@ def create_tables():
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
-                id SERIAL PRIMARY KEY,
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
                 email VARCHAR(255) UNIQUE NOT NULL,
+                username VARCHAR(50) UNIQUE,
                 name VARCHAR(255),
                 google_name VARCHAR(255),
                 preferred_name VARCHAR(255),
@@ -86,64 +62,58 @@ def create_tables():
                 semester_no INTEGER,
                 profile_completed BOOLEAN NOT NULL DEFAULT FALSE,
                 is_banned BOOLEAN NOT NULL DEFAULT FALSE,
-                banned_at TIMESTAMPTZ,
-                created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-            );
-
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(32) NOT NULL
-                DEFAULT 'student' CHECK (role IN ('student', 'notification_head', 'user_manager', 'ui_editor'));
-            -- NULL distinguishes accounts not yet migrated from an intentional
-            -- empty selection. Never restore old privileges into an empty array.
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS roles TEXT[];
-            UPDATE users SET roles = CASE
-                WHEN role IN ('notification_head', 'user_manager', 'ui_editor') THEN ARRAY[role]::TEXT[]
-                ELSE ARRAY[]::TEXT[] END
-                WHERE roles IS NULL;
-            ALTER TABLE users ALTER COLUMN roles SET DEFAULT ARRAY[]::TEXT[];
-            ALTER TABLE users ALTER COLUMN roles SET NOT NULL;
-            DO $$ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                    WHERE conname = 'users_roles_valid' AND conrelid = 'users'::regclass) THEN
-                    ALTER TABLE users ADD CONSTRAINT users_roles_valid CHECK (
-                        roles <@ ARRAY['notification_head', 'user_manager', 'ui_editor']::TEXT[]
-                        AND array_position(roles, NULL) IS NULL
-                    );
-                END IF;
-            END; $$;
-            UPDATE users SET role = COALESCE(roles[1], 'student')
-                WHERE role IS DISTINCT FROM COALESCE(roles[1], 'student');
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS google_name VARCHAR(255);
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS preferred_name VARCHAR(255);
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS crn VARCHAR(50);
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_completed BOOLEAN NOT NULL DEFAULT FALSE;
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ;
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS contributor_badge VARCHAR(20) NOT NULL DEFAULT ''
-                CHECK (contributor_badge IN ('', 'trusted', 'best_contributor'));
-            ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
-            CREATE INDEX IF NOT EXISTS idx_users_last_seen ON users (last_seen_at DESC)
-                WHERE last_seen_at IS NOT NULL;
-
-            UPDATE users
-               SET google_name = COALESCE(NULLIF(google_name, ''), NULLIF(name, ''), split_part(email, '@', 1)),
-                   profile_completed = COALESCE(profile_completed, FALSE),
-                   is_banned = COALESCE(is_banned, FALSE),
-                   updated_at = COALESCE(updated_at, created_at, CURRENT_TIMESTAMP)
-             WHERE google_name IS NULL
-                OR google_name = ''
-                OR profile_completed IS NULL
-                OR is_banned IS NULL
-                OR updated_at IS NULL;
-
-            CREATE INDEX IF NOT EXISTS idx_users_preferred_name_lower
-                ON users (LOWER(preferred_name));
-            CREATE INDEX IF NOT EXISTS idx_users_google_name_lower
-                ON users (LOWER(google_name));
+                is_hidden_from_admin BOOLEAN NOT NULL DEFAULT FALSE,
+                banned_at DATETIME(6),
+                created_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+                updated_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+                password_hash VARCHAR(255),
+                role VARCHAR(32) NOT NULL DEFAULT 'student'
+                    CHECK (role IN ('student', 'notification_head', 'user_manager', 'ui_editor')),
+                roles JSON NOT NULL DEFAULT (JSON_ARRAY()),
+                contributor_badge VARCHAR(20) NOT NULL DEFAULT ''
+                    CHECK (contributor_badge IN ('', 'trusted', 'best_contributor')),
+                last_seen_at DATETIME(6),
+                CONSTRAINT users_roles_valid CHECK (
+                    JSON_TYPE(roles) = 'ARRAY'
+                    AND JSON_CONTAINS(JSON_ARRAY('notification_head', 'user_manager', 'ui_editor'), roles)
+                )
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
             """
         )
+        # Extend an older MySQL schema without unsupported IF NOT EXISTS syntax.
+        for name, definition in (
+            ('username', 'VARCHAR(50) UNIQUE'),
+            ('password_hash', 'VARCHAR(255)'),
+            ('role', "VARCHAR(32) NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'notification_head', 'user_manager', 'ui_editor'))"),
+            ('roles', 'JSON'),
+            ('google_name', 'VARCHAR(255)'), ('preferred_name', 'VARCHAR(255)'),
+            ('crn', 'VARCHAR(50)'),
+            ('profile_completed', 'BOOLEAN NOT NULL DEFAULT FALSE'),
+            ('is_banned', 'BOOLEAN NOT NULL DEFAULT FALSE'),
+            ('is_hidden_from_admin', 'BOOLEAN NOT NULL DEFAULT FALSE'),
+            ('banned_at', 'DATETIME(6)'),
+            ('updated_at', 'DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6)'),
+            ('contributor_badge', "VARCHAR(20) NOT NULL DEFAULT '' CHECK (contributor_badge IN ('', 'trusted', 'best_contributor'))"),
+            ('last_seen_at', 'DATETIME(6)'),
+        ):
+            ensure_column(cur, 'users', name, definition)
+        # NULL indicates legacy data; an explicit [] must never regain privileges.
+        cur.execute('''UPDATE users SET roles=CASE
+            WHEN role IN ('notification_head', 'user_manager', 'ui_editor') THEN JSON_ARRAY(role)
+            ELSE JSON_ARRAY() END WHERE roles IS NULL''')
+        cur.execute('ALTER TABLE users MODIFY COLUMN roles JSON NOT NULL DEFAULT (JSON_ARRAY())')
+        cur.execute("""UPDATE users SET role=COALESCE(JSON_UNQUOTE(JSON_EXTRACT(roles, '$[0]')), 'student')
+            WHERE NOT (role <=> COALESCE(JSON_UNQUOTE(JSON_EXTRACT(roles, '$[0]')), 'student'))""")
+        cur.execute('''UPDATE users
+            SET google_name=COALESCE(NULLIF(google_name, ''), NULLIF(name, ''), SUBSTRING_INDEX(email, '@', 1)),
+                profile_completed=COALESCE(profile_completed, FALSE),
+                is_banned=COALESCE(is_banned, FALSE),
+                updated_at=COALESCE(updated_at, created_at, CURRENT_TIMESTAMP(6))
+            WHERE google_name IS NULL OR google_name='' OR profile_completed IS NULL
+                OR is_banned IS NULL OR updated_at IS NULL''')
+        ensure_index(cur, 'users', 'idx_users_last_seen', 'last_seen_at DESC')
+        ensure_index(cur, 'users', 'idx_users_preferred_name_lower', 'preferred_name')
+        ensure_index(cur, 'users', 'idx_users_google_name_lower', 'google_name')
         conn.commit()
         logger.info("User table created or migrated successfully")
     except Exception:
@@ -156,8 +126,7 @@ def create_tables():
         conn.close()
 
     # db_agent owns the resources schema and manages its own connection.
-    create_resources_table()
-    return True
+    return create_resources_table()
 
 
 def _normalize_email(email):
@@ -193,13 +162,15 @@ def _normalize_student_id(value, field_label):
 
 
 def _user_from_row(row):
-    """Convert a known users SELECT/RETURNING tuple into a template-safe dict."""
+    """Convert a users SELECT tuple and its JSON roles into a template-safe dict."""
     if not row:
         return None
 
     user = dict(zip(USER_RESULT_COLUMNS, row))
     user["profile_completed"] = bool(user.get("profile_completed"))
     user["is_banned"] = bool(user.get("is_banned"))
+    user["is_hidden_from_admin"] = bool(user.get("is_hidden_from_admin"))
+    user["roles"] = decode_roles(user.get("roles"))
     user["display_name"] = (
         user.get("preferred_name")
         or user.get("google_name")
@@ -234,14 +205,14 @@ def add_or_update_user(email, name, department=None, urn=None, semester_no=None,
             INSERT INTO users (
                 email, name, google_name, department, urn, crn, semester_no
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (email) DO UPDATE
-            SET name = EXCLUDED.name,
-                google_name = EXCLUDED.google_name,
-                department = COALESCE(EXCLUDED.department, users.department),
-                urn = COALESCE(EXCLUDED.urn, users.urn),
-                crn = COALESCE(EXCLUDED.crn, users.crn),
-                semester_no = COALESCE(EXCLUDED.semester_no, users.semester_no),
+            VALUES (%s, %s, %s, %s, %s, %s, %s) AS incoming
+            ON DUPLICATE KEY UPDATE
+                name = incoming.name,
+                google_name = incoming.google_name,
+                department = COALESCE(incoming.department, users.department),
+                urn = COALESCE(incoming.urn, users.urn),
+                crn = COALESCE(incoming.crn, users.crn),
+                semester_no = COALESCE(incoming.semester_no, users.semester_no),
                 updated_at = CURRENT_TIMESTAMP;
             """,
             (
@@ -319,6 +290,10 @@ def update_user_profile(email, preferred_name, department, urn, crn, semester_no
     cur = None
     try:
         cur = conn.cursor()
+        cur.execute('SELECT id FROM users WHERE LOWER(username)=%s AND email<>%s LIMIT 1',
+                    (normalized_crn.casefold(), normalized_email))
+        if cur.fetchone():
+            raise ValueError('This CRN is already used as an account username.')
         cur.execute(
             f"""
             UPDATE users
@@ -329,14 +304,14 @@ def update_user_profile(email, preferred_name, department, urn, crn, semester_no
                    semester_no = %s,
                    profile_completed = TRUE,
                    updated_at = CURRENT_TIMESTAMP
-             WHERE email = %s
-             RETURNING {USER_SELECT_COLUMNS};
+             WHERE email = %s;
             """,
             (
                 normalized_name, normalized_department, normalized_urn,
                 normalized_crn, normalized_semester, normalized_email,
             ),
         )
+        cur.execute(f'SELECT {USER_SELECT_COLUMNS} FROM users WHERE email=%s', (normalized_email,))
         updated_user = _user_from_row(cur.fetchone())
         if not updated_user:
             conn.rollback()
@@ -344,6 +319,9 @@ def update_user_profile(email, preferred_name, department, urn, crn, semester_no
         conn.commit()
         logger.info("Completed student profile for %s", normalized_email)
         return updated_user
+    except ValueError:
+        conn.rollback()
+        raise
     except Exception:
         conn.rollback()
         logger.exception("Could not update user profile for %s", normalized_email)
@@ -355,8 +333,10 @@ def update_user_profile(email, preferred_name, department, urn, crn, semester_no
 
 
 def verify_student_login(crn, password):
-    """Verify a student's CRN and password, returning the user profile if successful."""
-    crn_normalized = str(crn or "").strip().upper()
+    """Verify a username or student CRN using the account's password hash."""
+    identifier = str(crn or "").strip()
+    if not identifier or not password:
+        return None
     conn = get_connection()
     if not conn:
         return None
@@ -364,14 +344,16 @@ def verify_student_login(crn, password):
     cur = None
     try:
         cur = conn.cursor()
-        # Fetch standard columns plus the new password hash
+        # Reject ambiguous identities instead of authenticating an arbitrary row.
         cur.execute(
-            f"SELECT {USER_SELECT_COLUMNS}, password_hash FROM users WHERE crn = %s LIMIT 1;",
-            (crn_normalized,)
+            f"""SELECT {USER_SELECT_COLUMNS}, password_hash FROM users
+                WHERE LOWER(username) = %s OR UPPER(TRIM(crn)) = %s LIMIT 2;""",
+            (identifier.casefold(), identifier.upper())
         )
-        row = cur.fetchone()
-        if not row:
+        rows = cur.fetchall()
+        if len(rows) != 1:
             return None
+        row = rows[0]
 
         # Separate the password hash from the rest of the standard user data
         password_hash = row[-1]
@@ -383,7 +365,7 @@ def verify_student_login(crn, password):
             
         return None
     except Exception:
-        logger.exception("Could not verify login for CRN %s", crn_normalized)
+        logger.exception("Could not verify username/CRN login")
         return None
     finally:
         if cur:

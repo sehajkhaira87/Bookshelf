@@ -1,5 +1,8 @@
 """Administrator-only role assignment and audit persistence."""
+import json
+
 from database import get_connection
+from mysql_db import decode_roles, ensure_column, transaction
 from role_access import normalize_email
 
 
@@ -20,30 +23,32 @@ def _connection():
 def create_schema():
     connection = _connection()
     try:
-        with connection, connection.cursor() as cursor:
+        with transaction(connection, dictionary=False) as cursor:
             cursor.execute('''CREATE TABLE IF NOT EXISTS user_role_changes (
-                id BIGSERIAL PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                user_id BIGINT NOT NULL,
                 previous_role VARCHAR(32) NOT NULL,
                 new_role VARCHAR(32) NOT NULL,
                 changed_by VARCHAR(255) NOT NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            ALTER TABLE user_role_changes ADD COLUMN IF NOT EXISTS previous_roles TEXT[];
-            ALTER TABLE user_role_changes ADD COLUMN IF NOT EXISTS new_roles TEXT[];
-            UPDATE user_role_changes SET previous_roles = CASE
+                created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                previous_roles JSON NOT NULL DEFAULT (JSON_ARRAY()),
+                new_roles JSON NOT NULL DEFAULT (JSON_ARRAY()),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs''')
+            ensure_column(cursor, 'user_role_changes', 'previous_roles', 'JSON')
+            ensure_column(cursor, 'user_role_changes', 'new_roles', 'JSON')
+            cursor.execute('''UPDATE user_role_changes SET previous_roles = CASE
                 WHEN previous_role IN ('notification_head', 'user_manager', 'ui_editor')
-                    THEN ARRAY[previous_role]::TEXT[] ELSE ARRAY[]::TEXT[] END
-                WHERE previous_roles IS NULL;
-            UPDATE user_role_changes SET new_roles = CASE
+                    THEN JSON_ARRAY(previous_role) ELSE JSON_ARRAY() END
+                WHERE previous_roles IS NULL''')
+            cursor.execute('''UPDATE user_role_changes SET new_roles = CASE
                 WHEN new_role IN ('notification_head', 'user_manager', 'ui_editor')
-                    THEN ARRAY[new_role]::TEXT[] ELSE ARRAY[]::TEXT[] END
-                WHERE new_roles IS NULL;
-            ALTER TABLE user_role_changes ALTER COLUMN previous_roles SET DEFAULT ARRAY[]::TEXT[];
-            ALTER TABLE user_role_changes ALTER COLUMN previous_roles SET NOT NULL;
-            ALTER TABLE user_role_changes ALTER COLUMN new_roles SET DEFAULT ARRAY[]::TEXT[];
-            ALTER TABLE user_role_changes ALTER COLUMN new_roles SET NOT NULL;
-            ''')
+                    THEN JSON_ARRAY(new_role) ELSE JSON_ARRAY() END
+                WHERE new_roles IS NULL''')
+            cursor.execute('''ALTER TABLE user_role_changes MODIFY COLUMN
+                previous_roles JSON NOT NULL DEFAULT (JSON_ARRAY())''')
+            cursor.execute('''ALTER TABLE user_role_changes MODIFY COLUMN
+                new_roles JSON NOT NULL DEFAULT (JSON_ARRAY())''')
     except Exception as exc:
         raise RoleServiceError('Could not initialize role assignments.') from exc
     finally:
@@ -66,7 +71,7 @@ def assign_roles(user_id, roles, actor_email, admin_emails):
         user_id = int(user_id)
     except (TypeError, ValueError) as exc:
         raise ValueError('A valid user ID is required.') from exc
-    if not 0 < user_id <= 2147483647:
+    if not 0 < user_id <= 9223372036854775807:
         raise ValueError('A valid user ID is required.')
     admins = {normalize_email(email) for email in admin_emails}
     actor_email = normalize_email(actor_email)
@@ -74,12 +79,13 @@ def assign_roles(user_id, roles, actor_email, admin_emails):
         raise ValueError('Only an administrator can assign roles.')
     connection = _connection()
     try:
-        with connection, connection.cursor() as cursor:
+        with transaction(connection, dictionary=False) as cursor:
             cursor.execute('SELECT email, role, roles, is_banned FROM users WHERE id=%s FOR UPDATE', (user_id,))
             row = cursor.fetchone()
             if not row:
                 return False
             email, previous, previous_roles, banned = row
+            previous_roles = decode_roles(previous_roles)
             _selected_roles(previous_roles)
             previous_roles = list(previous_roles)
             if normalize_email(email) in admins:
@@ -90,12 +96,12 @@ def assign_roles(user_id, roles, actor_email, admin_emails):
             if previous_roles == selected and previous == primary:
                 return True
             cursor.execute('UPDATE users SET roles=%s, role=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s',
-                           (selected, primary, user_id))
+                           (json.dumps(selected), primary, user_id))
             if previous_roles != selected:
                 cursor.execute('''INSERT INTO user_role_changes
                     (user_id, previous_role, new_role, changed_by, previous_roles, new_roles)
                     VALUES (%s, %s, %s, %s, %s, %s)''',
-                    (user_id, previous, primary, actor_email, previous_roles, selected))
+                    (user_id, previous, primary, actor_email, json.dumps(previous_roles), json.dumps(selected)))
         return True
     except ValueError:
         raise

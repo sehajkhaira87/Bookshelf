@@ -1,5 +1,5 @@
 python-dotenv
-psycopg2-binary
+mysql-connector-python>=9.2,<10
 flask
 gunicorn
 authlib

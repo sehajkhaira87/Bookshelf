@@ -19,7 +19,7 @@
     </nav>
     <header class="header-section"><div class="page-title"><h1>{{ title }}</h1><p>Browse uploaded study materials for your department and semester.</p></div></header>
     <nav class="library-tabs" aria-label="Study materials">
-        {% for target, label in [('notes', 'Notes'), ('assignments', 'Assignments'), ('books', 'Digital Books')] %}
+        {% for target, label in [('notes', 'Notes'), ('assignments', 'Assignments'), ('mst_papers', 'MST Papers'), ('books', 'Digital Books')] %}
         <a href="{{ url_for(target, branch=branch, semester=semester) }}"{% if endpoint == target %} aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
     </nav>

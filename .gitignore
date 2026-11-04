@@ -17,3 +17,9 @@ output/
 tmp/
 tests/*
 !tests/test_*.py
+tests/
+docs/
+checks/
+.env.*
+!.env.example
+mysql-migration-backups/
