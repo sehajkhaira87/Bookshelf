@@ -1,0 +1,49 @@
+<section class="surface" aria-label="Resources">
+    <div class="table-toolbar" id="resourceFilters">
+        <label class="search-input"><span class="sr-only">Search resources</span>{{ icon('search', 17) }}<input id="resourceSearch" type="search" placeholder="Search titles, subjects or filenames" value="{{ request.args.get('resource_q', '') }}"></label>
+        <label><span class="sr-only">Category</span><select id="filterCategory" data-filter="category">
+            <option value="">All categories</option>
+            {% for value, label in [('assignment', 'Assignments'), ('notes', 'Notes'), ('book', 'Books'), ('mst', 'MST papers'), ('pyq', 'PYQs')] %}<option value="{{ value }}"{% if request.args.get('category') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+        <label><span class="sr-only">Branch</span><select id="filterBranch" data-filter="branch">
+            <option value="">All branches</option>
+            {% for department in site_departments() %}<option value="{{ department.code|lower }}"{% if request.args.get('branch') == department.code|lower %} selected{% endif %}>{{ department.code }}</option>{% endfor %}
+        </select></label>
+        <label><span class="sr-only">Status</span><select id="filterStatus" data-filter="status">
+            <option value="">Any status</option>
+            {% for value in ('verified', 'unverified') %}<option value="{{ value }}"{% if request.args.get('status') == value %} selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}
+        </select></label>
+        <span id="resourceCount" class="result-count" role="status">{{ resources|length }} resources</span>
+    </div>
+    {% if resources %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Resource list">
+        <table class="data-table resource-table" id="resourceTable">
+            <thead><tr><th scope="col">Resource</th><th scope="col">Category</th><th scope="col">Course</th><th scope="col">Status</th><th scope="col">Uploaded</th><th scope="col">Actions</th></tr></thead>
+            <tbody>
+                {% for r in resources %}
+                <tr data-category="{{ r.category }}" data-branch="{{ r.branch }}" data-status="{{ r.status }}">
+                    <td><a href="{{ r.blob_url }}" target="_blank" rel="noopener" class="file-link">{{ r.title }} {{ icon('external', 13) }}</a>{% if r.file_name %}<small class="cell-note">{{ r.file_name }}</small>{% endif %}</td>
+                    <td>{{ r.category|capitalize }}</td>
+                    <td>{{ r.branch|upper }} · Sem {{ r.semester }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>
+                    <td><span class="state state-{{ r.status }}">{{ r.status|capitalize }}</span></td>
+                    <td class="date-cell">{% if r.created_at %}<time datetime="{{ r.created_at[:10] }}">{{ r.created_at[:10] }}</time>{% else %}—{% endif %}</td>
+                    <td><div class="row-actions">
+                        <form action="{{ url_for('toggle_status', resource_id=r.id) }}" method="post">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="quiet">{{ 'Unverify' if r.status == 'verified' else 'Verify' }}</button>
+                        </form>
+                        <form action="{{ url_for('admin_delete', resource_id=r.id) }}" method="post" onsubmit="return confirm('Delete this resource permanently?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="danger-link" aria-label="Delete resource {{ r.title }}">Delete</button>
+                        </form>
+                    </div></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="empty-state" id="resourceFilterEmpty" hidden>No resources match these filters.</p>
+    {% else %}
+    <p class="empty-state">No resources have been uploaded yet.</p>
+    {% endif %}
+</section>

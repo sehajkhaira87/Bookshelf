@@ -1,0 +1,84 @@
+{% from 'admin-icons.html' import icon %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }} · Bookshelf Admin</title>
+    <script>
+        try {
+            const theme = localStorage.getItem('bookshelf_admin_theme');
+            if (theme) document.documentElement.dataset.theme = theme;
+        } catch (_) {}
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin-dashboard.css') }}">
+    {% block page_styles %}{% endblock %}
+    {% include 'site-effects.html' %}
+    <script src="{{ url_for('static', filename='admin-shell.js') }}" defer></script>
+</head>
+<body class="admin-app">
+    {% block shell %}
+    {% set identity = session.get('admin_user') or {} %}
+    {% set admin_name = identity.get('name') or 'Administrator' %}
+    {% set sections = [
+        ('Workspace', [('overview', 'Overview', 'overview', url_for('admin_dashboard')),
+                       ('appearance', 'UI editor', 'appearance', url_for('admin_ui_editor_dashboard'))]),
+        ('Library', [('library', 'Resources', 'library', url_for('admin_dashboard', panel='library')),
+                     ('pyqs', 'Exam papers', 'paper', url_for('admin_pyqs'))]),
+        ('Community', [('users', 'Students', 'users', url_for('admin_dashboard', panel='users')),
+                       ('communications', 'Notices & notifications', 'bell', url_for('admin_communications')),
+                       ('roles', 'Role assignments', 'roles', url_for('admin_roles'))])
+    ] %}
+    <a class="admin-skip" href="#admin-content">Skip to content</a>
+    <div class="admin-shell">
+        <aside class="admin-rail">
+            <div class="rail-header">
+                <a class="admin-brand" href="{{ url_for('admin_dashboard') }}">
+                    <span class="brand-symbol">{{ icon('shelf', 23) }}</span>
+                    <span><strong>Bookshelf</strong><small>Administration</small></span>
+                </a>
+                <button class="admin-menu" type="button" aria-expanded="false" aria-controls="admin-navigation" hidden>{{ icon('menu') }} Menu</button>
+            </div>
+            <div class="rail-body" id="admin-navigation">
+                <nav class="admin-nav" aria-label="Administration">
+                    {% for group, links in sections %}
+                    <div class="nav-group">
+                        <p>{{ group }}</p>
+                        {% for key, label, symbol, href in links %}
+                        <a href="{{ href }}"{% if active_page == key %} aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </nav>
+                <div class="rail-footer">
+                    <div class="admin-profile">
+                        <span class="admin-avatar" aria-hidden="true">{{ admin_name[:1]|upper }}</span>
+                        <div><strong>{{ admin_name }}</strong><small>{{ identity.get('email', '') }}</small></div>
+                    </div>
+                    <a class="sign-out" href="{{ url_for('logout') }}">{{ icon('logout', 16) }} Sign out</a>
+                </div>
+            </div>
+        </aside>
+        <div class="admin-workspace">
+            <div class="admin-topbar">
+                <div class="admin-location"><span>Administration</span><span aria-hidden="true">/</span><strong>{{ nav_title|default(page_title) }}</strong></div>
+                {% include 'admin-theme-button.html' %}
+            </div>
+            <main class="admin-content" id="admin-content" tabindex="-1">
+                <header class="admin-heading">
+                    <div>
+                        {% if page_parent %}<a class="admin-back" href="{{ page_parent }}">{{ icon('back', 15) }} Resources</a>{% endif %}
+                        <h1>{{ page_title }}</h1>
+                        {% if page_description %}<p>{{ page_description }}</p>{% endif %}
+                    </div>
+                    {% block page_actions %}{% endblock %}
+                </header>
+                {% include 'admin-flashes.html' %}
+                {% block page_content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% endblock %}
+    {% block page_scripts %}{% endblock %}
+</body>
+</html>

@@ -1,14 +1,11 @@
-.admin-communications-page {
-    --role-ink: #202c40;
-    --role-muted: #596a80;
-    --role-border: #e0e6ef;
-    --role-gold: #2563eb;
-    --role-paper: #f4f6fa;
-}
-.admin-communications-page .communications-card { background: #fff; border: 1px solid var(--role-border); border-radius: 16px; box-shadow: 0 3px 16px rgba(15,23,42,.03); }
-.admin-communications-page .communications-card h2 { font-size: 20px; }
-.admin-communications-page textarea { font: inherit; border: 1px solid #cbd5e1; border-radius: 8px; padding: 11px 14px; background: #fff; color: var(--role-ink); }
-.admin-communications-page button:disabled { opacity: .6; cursor: not-allowed; }
+.admin-app .communications-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.admin-app .communications-card h2 { margin: 0 0 8px; }
+.admin-app .communications-card > .muted { font-size: 13px; }
+.admin-app .communications-form { gap: 14px; margin-top: 18px; }
+.admin-app .communications-form label { gap: 5px; }
+.admin-app .communications-form textarea { min-height: 105px; }
+.admin-app .publication-state, .admin-app .delivery-count, .admin-app .selected-recipients button { border-radius: 4px; }
+.admin-app .sent-history li { padding-block: 14px; }
 .communications-workspace { min-width: 0; }
 .communications-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
 .communications-card { min-width: 0; padding: 24px; }
@@ -49,7 +46,10 @@
 .sent-history .sent-history-empty { color: var(--role-muted); font-size: 13px; }
 .communications-workspace [hidden] { display: none !important; }
 @media (max-width: 1150px) {
-    .communications-grid { grid-template-columns: minmax(0, 1fr); }
+    .role-page .communications-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+    .admin-app .communications-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
     .communications-card { padding: 20px; }

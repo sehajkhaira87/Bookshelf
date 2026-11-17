@@ -69,14 +69,16 @@ def validate_settings(values):
         if not isinstance(value, str) or value not in choices:
             raise ValueError(f'Choose a valid {label}.')
         result[field] = value
-    snowfall = values.get('snowfall_enabled', False)
-    if isinstance(snowfall, bool):
-        result['snowfall_enabled'] = snowfall
-    elif isinstance(snowfall, str) and snowfall in ('on', 'off'):
-        result['snowfall_enabled'] = snowfall == 'on'
-    else:
-        raise ValueError('Choose whether snowfall is on or off.')
+    result['snowfall_enabled'] = _snowfall_enabled(values.get('snowfall_enabled', False))
     return result
+
+
+def _snowfall_enabled(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value in ('on', 'off'):
+        return value == 'on'
+    raise ValueError('Choose whether snowfall is on or off.')
 
 
 def _revision(value):
@@ -154,11 +156,16 @@ def get_settings():
         raise AppearanceUnavailable('Saved appearance settings could not be loaded.') from exc
 
 
-def save_settings(values, actor, revision):
-    values, revision = validate_settings(values), _revision(revision)
+def _editor_actor(actor):
     actor = str(actor or '').strip()
     if not actor or len(actor) > 255:
         raise ValueError('An authenticated editor is required.')
+    return actor
+
+
+def save_settings(values, actor, revision):
+    values, revision = validate_settings(values), _revision(revision)
+    actor = _editor_actor(actor)
     with _transaction() as cur:
         cur.execute('''UPDATE site_appearance SET dashboard_title=%s, dashboard_subtitle=%s,
             banner_text=%s, palette=%s, card_shape=%s, density=%s, snowfall_enabled=%s, updated_by=%s,
@@ -171,3 +178,13 @@ def save_settings(values, actor, revision):
 
 def reset_settings(actor, revision):
     save_settings(DEFAULT_VALUES, actor, revision)
+
+
+def save_snowfall(value, actor, revision):
+    enabled, actor, revision = _snowfall_enabled(value), _editor_actor(actor), _revision(revision)
+    with _transaction() as cur:
+        cur.execute('''UPDATE site_appearance SET snowfall_enabled=%s, updated_by=%s,
+            updated_at=CURRENT_TIMESTAMP(6), revision=revision+1
+            WHERE id=1 AND revision=%s''', (enabled, actor, revision))
+        if cur.rowcount != 1:
+            raise AppearanceConflict('Appearance settings changed while you were editing. Reload the editor and try again.')

@@ -1,0 +1,37 @@
+<div class="upload-layout">
+    <section class="surface" aria-labelledby="details-heading">
+        <div class="surface-heading"><h2 id="details-heading">Resource details</h2></div>
+        <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data" class="upload-form" id="uploadForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <label>Title<input type="text" name="title" placeholder="e.g. Data Structures lab manual" maxlength="500" required></label>
+            <div class="form-grid">
+                <label>Category<select name="category" required>
+                    <option value="" disabled selected>Select category</option>
+                    <option value="assignment">Assignment / Lab File</option><option value="book">Digital Book</option><option value="notes">Notes</option>
+                </select></label>
+                <label>Branch<select name="branch" required>
+                    <option value="" disabled selected>Select branch</option>
+                    {% for department in site_departments() %}<option value="{{ department.code|lower }}">{{ department.name }} ({{ department.code }})</option>{% endfor %}
+                </select></label>
+                <label>Semester<select name="semester" required>
+                    <option value="" disabled selected>Select semester</option>
+                    {% for semester in range(1, 9) %}<option value="{{ semester }}">Semester {{ semester }}</option>{% endfor %}
+                </select></label>
+                <label><span>Subject name <small class="muted">(optional)</small></span><input type="text" name="subject_name" maxlength="255" placeholder="e.g. Data Structures"></label>
+            </div>
+            <label class="file-field">File
+                <span class="drop-zone" id="dropZone">
+                    <span class="drop-icon">{{ icon('upload', 23) }}</span>
+                    <span><strong id="fileName">Choose a file or drag it here</strong><small id="fileSize">PDF, Word, PowerPoint or image · up to 50 MB</small></span>
+                    <input type="file" name="file_upload" id="fileInput" accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp" required>
+                </span>
+            </label>
+            <div class="form-actions"><a class="secondary" href="{{ url_for('admin_dashboard', panel='library') }}">Cancel</a><button class="primary" id="submitBtn" type="submit">Publish resource</button></div>
+        </form>
+    </section>
+    <aside class="upload-note">
+        <h2>Where it goes</h2>
+        <p>Admin uploads are verified immediately. Students can find this file under the selected category, branch, and semester.</p>
+        <a class="text-link" href="{{ url_for('admin_pyqs') }}">Uploading an exam paper? {{ icon('arrow', 15) }}</a>
+    </aside>
+</div>

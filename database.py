@@ -23,6 +23,10 @@ USER_RESULT_COLUMNS = (
 )
 
 
+class LoginUnavailableError(RuntimeError):
+    """The account database is temporarily unavailable."""
+
+
 def check_connection():
     """Verify the database connection and return whether it is available."""
     conn = get_connection()
@@ -234,7 +238,7 @@ def add_or_update_user(email, name, department=None, urn=None, semester_no=None,
 
 
 def get_user_by_email(email):
-    """Return one user profile, or None when it is absent/unavailable."""
+    """Return a profile or None if absent; distinguish service unavailability."""
     try:
         normalized_email = _normalize_email(email)
     except ValueError:
@@ -242,7 +246,7 @@ def get_user_by_email(email):
 
     conn = get_connection()
     if not conn:
-        return None
+        raise LoginUnavailableError('Your account is temporarily unavailable.')
 
     cur = None
     try:
@@ -252,9 +256,9 @@ def get_user_by_email(email):
             (normalized_email,),
         )
         return _user_from_row(cur.fetchone())
-    except Exception:
+    except Exception as error:
         logger.exception("Could not load user profile for %s", normalized_email)
-        return None
+        raise LoginUnavailableError('Your account is temporarily unavailable.') from error
     finally:
         if cur:
             cur.close()
@@ -339,7 +343,7 @@ def verify_student_login(crn, password):
         return None
     conn = get_connection()
     if not conn:
-        return None
+        raise LoginUnavailableError('Sign-in is temporarily unavailable.')
 
     cur = None
     try:

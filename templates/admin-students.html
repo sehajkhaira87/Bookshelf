@@ -1,0 +1,99 @@
+<section class="surface presence-panel" id="activeStudents" aria-labelledby="active-heading" data-endpoint="{{ url_for('admin_active_students') }}" data-user-url="{{ url_for('admin_dashboard', panel='users') }}">
+    <div class="surface-heading">
+        <h2 id="active-heading"><i class="status-dot" aria-hidden="true"></i> Active students <span class="presence-total" id="activeStudentPanelCount">—</span></h2>
+        <div class="row-actions">
+            <button class="quiet" type="button" id="toggleActiveStudents" aria-expanded="true" aria-controls="activeStudentList">Hide students</button>
+            <button class="secondary" type="button" id="refreshActiveStudents">Refresh</button>
+        </div>
+    </div>
+    <p id="activeStudentStatus" class="presence-status" role="status">Loading active students…</p>
+    <ul id="activeStudentList" class="presence-list"></ul>
+</section>
+
+<section class="surface" aria-labelledby="student-heading">
+    <div class="surface-heading"><h2 id="student-heading">Student directory</h2></div>
+    <form action="{{ url_for('admin_dashboard') }}" method="get" class="table-toolbar" role="search">
+        <input type="hidden" name="panel" value="users">
+        <label class="search-input"><span class="sr-only">Search students</span>{{ icon('search', 17) }}<input type="search" name="q" value="{{ request.args.get('q', '') }}" maxlength="200" placeholder="Name, email, URN or CRN"></label>
+        <button type="submit" class="secondary">Search</button>
+        {% if request.args.get('q') %}<a class="quiet" href="{{ url_for('admin_dashboard', panel='users') }}">Clear</a>{% endif %}
+        <span class="result-count">{{ users|length }} student{{ '' if users|length == 1 else 's' }}</span>
+    </form>
+    {% if users %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Registered students">
+        <table class="data-table student-table">
+            <thead><tr><th scope="col">Student</th><th scope="col">Course</th><th scope="col">Access</th><th scope="col">Warnings</th><th scope="col">Actions</th></tr></thead>
+            <tbody>
+                {% for student in users %}
+                {% set student_name = student.preferred_name or student.google_name or student.email %}
+                {% set warnings = warnings_by_user.get(student.id, []) %}
+                <tr>
+                    <td><strong>{{ student_name }}</strong><small class="cell-note">{{ student.email }}</small>{% if student.google_name and student.preferred_name %}<small class="cell-note">Google name · {{ student.google_name }}</small>{% endif %}<small class="cell-note">Joined {{ student.created_at.strftime('%d %b %Y') if student.created_at else '—' }}</small></td>
+                    <td>{{ student.department|upper if student.department else '—' }}{% if student.semester_no %} · Sem {{ student.semester_no }}{% endif %}<small class="cell-note">URN {{ student.urn or '—' }}</small><small class="cell-note">CRN {{ student.crn or '—' }}</small></td>
+                    <td>
+                        {% if student.is_banned %}
+                        <span class="state state-banned">Banned</span>
+                        {% if student.banned_at %}<small class="cell-note">{{ student.banned_at.strftime('%d %b %Y') }}</small>{% endif %}
+                        {% else %}<span class="state state-verified">Active</span>{% endif %}
+                    </td>
+                    <td>
+                        {{ student.warning_count or 0 }} warning{{ '' if student.warning_count == 1 else 's' }}
+                        {% if student.latest_warning_at %}<small class="cell-note">Latest {{ student.latest_warning_at.strftime('%d %b %Y') }}</small>{% endif %}
+                        {% if warnings %}
+                        <details class="row-details"><summary>View history</summary>
+                            <ul class="warning-list">
+                                {% for warning in warnings %}
+                                <li>
+                                    <p>{{ warning.message }}</p>
+                                    <small class="cell-note">{{ warning.created_at.strftime('%d %b %Y') if warning.created_at else 'Date unavailable' }}</small>
+                                    <form action="{{ url_for('admin_delete_warning', user_id=student.id, warning_id=warning.id) }}" method="post" onsubmit="return confirm('Remove this warning from the student?');">
+                                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="danger-link">Remove warning</button>
+                                    </form>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="row-actions">
+                            {% if student.is_banned %}
+                            <form action="{{ url_for('admin_unban_user', user_id=student.id) }}" method="post" onsubmit="return confirm('Restore access for this student?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="quiet" type="submit">Unban</button>
+                            </form>
+                            {% else %}
+                            <form action="{{ url_for('admin_ban_user', user_id=student.id) }}" method="post" onsubmit="return confirm('Ban this student from Bookshelf?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="danger-link" type="submit">Ban</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        <details class="row-details"><summary>Send warning</summary>
+                            <form class="inline-form" action="{{ url_for('admin_warn_user', user_id=student.id) }}" method="post">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <label>Warning for {{ student_name }}<textarea name="message" required maxlength="2000" rows="3"></textarea></label>
+                                <button class="primary" type="submit">Send warning</button>
+                            </form>
+                        </details>
+                        <details class="row-details"><summary>Contributor badge{% if student.contributor_badge %} · {{ 'Trusted' if student.contributor_badge == 'trusted' else 'Best Contributor' }}{% endif %}</summary>
+                            <form class="inline-form" action="{{ url_for('admin_contributor_badge', user_id=student.id) }}" method="post">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="q" value="{{ request.args.get('q', '') }}">
+                                <label><span class="sr-only">Contributor badge for {{ student_name }}</span><select name="badge">
+                                    <option value="">No badge</option>
+                                    <option value="trusted"{% if student.contributor_badge == 'trusted' %} selected{% endif %}>Trusted</option>
+                                    <option value="best_contributor"{% if student.contributor_badge == 'best_contributor' %} selected{% endif %}>Best Contributor</option>
+                                </select></label>
+                                <button class="secondary" type="submit">Save badge</button>
+                            </form>
+                        </details>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-state">{{ 'No students match your search.' if request.args.get('q') else 'No registered students yet.' }}</p>
+    {% endif %}
+</section>

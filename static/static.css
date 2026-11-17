@@ -16,6 +16,16 @@
 /*  1. FONTS & RESETS */
 
 @font-face {
+    font-family: "Inter";
+    src: url("font/inter-latin-variable.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+.bulb picture, .hero-image picture, .gndec-logo-wrap picture { display: contents; }
+
+@font-face {
     font-family: "Canela";
     src: url("/static/font/Canela-Light-Trial.otf") format("opentype");
     font-weight: 300;
@@ -839,6 +849,29 @@ body.mobile-exit {
     display: block;
 }
 
+/* Static college branding, scoped to the second-page header. */
+.page2-navbar .p2nav-logo-divider {
+    position: absolute;
+    left: 51px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 30px;
+    background: rgba(36,27,18,.16);
+}
+
+.page2-navbar .p2nav-college-logo {
+    position: absolute;
+    left: 64px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 74px;
+    height: 74px;
+    object-fit: contain;
+    display: block;
+}
+
+
 .p2nav-links {
     display: flex;
     align-items: center;
@@ -1264,7 +1297,7 @@ body.mobile-exit {
         left: 0; 
         width: 100%; 
         margin-bottom: 15px; 
-        animation: heroFadeUp .7s ease both; 
+        animation: none;
     }
     
     .tag-line { width: 36px; }
@@ -1280,7 +1313,7 @@ body.mobile-exit {
     .hero-title span { white-space: normal !important; }
     .hero-title .char {
         display: inline-block;
-        /* hero-intro.js owns the reveal; CSS and GSAP must not fight it. */
+        /* The startup script owns the reveal; keep CSS animation off these letters. */
     }
 
     /*  4. HERO VISUAL (BOOKSHELF & CAT) */
@@ -1291,7 +1324,7 @@ body.mobile-exit {
         width: 85%; 
         margin-left: auto;   
         margin-right: -20px; 
-        animation: heroFadeUp .8s ease 1.0s both; 
+        animation: none;
     }    
     
     .hero-image { position: static; width: 100%; }
@@ -1450,31 +1483,71 @@ body.mobile-exit {
         margin: 0 !important;
     }
 
-    /*  8. NAVIGATION DOTS                        */
-    
-    .feature-dots { 
-        position: relative; 
-        margin-top: 22px !important; 
-        display: flex !important; 
-        justify-content: center; 
-        align-items: center;
-        gap: 8px; 
+    /*  8. SLIDING FEATURE BAR                    */
+
+    .feature-dots {
+        position: relative;
+        width: 88px;
+        height: 44px;
+        margin: 3px auto 0 !important;
+        display: block !important;
+        touch-action: none;
     }
-    
-    .f-dot { 
-        width: 6px; 
-        height: 6px; 
-        border-radius: 50%; 
-        background: rgba(30,26,23,.18); 
-        transition: all .4s cubic-bezier(0.2, 0.8, 0.2, 1) !important; 
-        cursor: pointer;
+
+    .f-dot {
+        position: absolute;
+        top: 19px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: rgba(30,26,23,.18);
+        transform: translateX(-50%);
+        pointer-events: none;
     }
-    
-    .f-dot.is-active { 
-        width: 22px; 
-        border-radius: 99px; 
-        background: #1E1A17; 
+
+    .f-dot:nth-child(1) { left: 11px; }
+    .f-dot:nth-child(2) { left: 33px; }
+    .f-dot:nth-child(3) { left: 55px; }
+    .f-dot:nth-child(4) { left: 77px; }
+
+    .feature-dot-indicator {
+        position: absolute;
+        left: 0;
+        top: 19px;
+        width: 22px;
+        height: 6px;
+        border-radius: 99px;
+        background: #1E1A17;
+        transform: translate3d(var(--feature-bar-x, 0px), 0, 0);
+        pointer-events: none;
     }
+
+    .feature-selector {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 44px;
+        margin: 0;
+        opacity: 0;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .feature-dots:has(.feature-selector:focus-visible) {
+        outline: 2px solid #9C7A58;
+        outline-offset: 3px;
+        border-radius: 12px;
+    }
+
+    .feature-dot-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
 
     /*  9. KEYFRAMES                              */
     

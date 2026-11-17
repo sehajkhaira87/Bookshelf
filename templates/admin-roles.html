@@ -1,40 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Role assignments — Bookshelf</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='roles.css') }}">
-    {% include '_site_effects.html' %}
-</head>
-<body class="role-admin-page">
-<main class="role-admin-shell">
-    <a class="role-back" href="{{ url_for('admin_dashboard') }}">← Control room</a>
-    <header><span class="role-eyebrow">Administrator access</span><h1>Role assignments</h1>
-        <p>Give each person the tools they need. Every assigned section appears on their main dashboard immediately.</p></header>
-    <div class="role-explanations">
-        <article><h2>Notification head</h2><p>Publish announcements, send student notifications, and review delivery history.</p></article>
-        <article><h2>User manager</h2><p>Manage student accounts, warnings, badges, and student uploads.</p></article>
-        <article><h2>UI editor</h2><p>Customize the dashboard's appearance, welcome text, and layout.</p></article>
-    </div>
-    {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}<p class="role-message {{ category }}" role="status">{{ message }}</p>{% endfor %}
-    {% endwith %}
-    {% if error %}<p class="role-message error" role="alert">{{ error }}</p>{% endif %}
-    <section class="role-assignments" aria-labelledby="assignmentsHeading">
-        <h2 id="assignmentsHeading">People & permissions</h2>
-        <p>Select any combination of staff roles, then save. Leave every role unchecked for ordinary Student access. Only administrators can change roles.</p>
-        <form method="get" class="role-search">
-            <label for="roleSearch">Find a person by name, email, URN, or CRN</label>
-            <div><input id="roleSearch" type="search" name="q" value="{{ request.args.get('q', '') }}" maxlength="200" placeholder="Search people"><button type="submit">Search</button></div>
+{% extends 'admin-layout.html' %}
+{% set active_page = 'roles' %}
+{% set page_title = 'Role assignments' %}
+{% set page_description = 'Grant staff access to the notification, student management, and appearance workspaces.' %}
+
+{% block page_content %}
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<div class="roles-layout">
+    <section class="surface" aria-labelledby="assignments-heading">
+        <div class="surface-heading"><h2 id="assignments-heading">People & permissions</h2></div>
+        <form method="get" class="table-toolbar" role="search">
+            <label class="search-input"><span class="sr-only">Search people</span>{{ icon('search', 17) }}<input type="search" name="q" value="{{ request.args.get('q', '') }}" maxlength="200" placeholder="Name, email, URN or CRN"></label>
+            <button class="secondary" type="submit">Search</button>
+            {% if request.args.get('q') %}<a class="quiet" href="{{ url_for('admin_roles') }}">Clear</a>{% endif %}
         </form>
-        <div class="role-people">
+        <ul class="role-people">
         {% for person in users %}
-            <article class="role-person">
-                <div><h3>{{ person.preferred_name or person.google_name or person.email }}</h3><p>{{ person.email }}</p>
-                    <small>CRN {{ person.crn or '—' }}{% if person.is_banned %} · Banned{% endif %}</small></div>
+            <li class="role-person">
+                <div><h3>{{ person.preferred_name or person.google_name or person.email }}</h3><small class="cell-note">{{ person.email }}</small>
+                    <small class="cell-note">CRN {{ person.crn or '—' }}{% if person.is_banned %} · Banned{% endif %}</small></div>
                 {% if person.email|trim|lower in admin_emails %}
-                <span class="role-owner">Administrator</span>
+                <span class="state state-verified">Administrator</span>
                 {% else %}
                 <form method="post" action="{{ url_for('admin_assign_role', user_id=person.id) }}" class="role-assignment-form">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
@@ -42,20 +27,28 @@
                     <input type="hidden" name="roles_present" value="1">
                     {% set granted_roles = profile_roles(person) %}
                     <fieldset class="role-choice-group"{% if person.is_banned %} aria-describedby="role-help-{{ person.id }}"{% endif %}>
-                        <legend class="role-sr-only">Staff roles for {{ person.email }}</legend>
+                        <legend class="sr-only">Staff roles for {{ person.email }}</legend>
                         {% for value in ('notification_head', 'user_manager', 'ui_editor') %}
-                        <label class="role-choice" for="role-{{ person.id }}-{{ value }}"><input type="checkbox" id="role-{{ person.id }}-{{ value }}" name="roles" value="{{ value }}"{% if value in granted_roles %} checked{% endif %}{% if person.is_banned %} disabled{% endif %}><span>{{ role_labels[value] }}</span></label>
+                        <label><input type="checkbox" name="roles" value="{{ value }}"{% if value in granted_roles %} checked{% endif %}{% if person.is_banned %} disabled{% endif %}>{{ role_labels[value] }}</label>
                         {% endfor %}
                     </fieldset>
-                    <button type="submit">{{ 'Remove staff roles' if person.is_banned else 'Save roles' }}</button>
-                    {% if person.is_banned %}<p class="role-assignment-help" id="role-help-{{ person.id }}">This account is banned. Existing roles can be removed; new roles cannot be granted.</p>{% endif %}
+                    <button type="submit" class="secondary">{{ 'Remove staff roles' if person.is_banned else 'Save roles' }}</button>
+                    {% if person.is_banned %}<p class="muted" id="role-help-{{ person.id }}">You can remove existing roles from this banned account.</p>{% endif %}
                 </form>
                 {% endif %}
-            </article>
-        {% else %}<p class="role-empty">No matching people found.</p>{% endfor %}
-        </div>
-        {% if users|length == 100 %}<p>Showing the first 100 matches. Refine your search to find a specific person.</p>{% endif %}
+            </li>
+        {% else %}<li class="empty-state">No matching people found.</li>{% endfor %}
+        </ul>
+        {% if users|length == 100 %}<p class="list-footnote">Showing the first 100 matches. Refine your search to find a specific person.</p>{% endif %}
     </section>
-</main>
-</body>
-</html>
+    <aside class="upload-note">
+        <h2>Staff permissions</h2>
+        <p>Assign any combination of roles. Clear all roles to give the account student access only.</p>
+        <dl class="role-guide">
+            <dt>Notification head</dt><dd>Publish announcements and send student notifications.</dd>
+            <dt>User manager</dt><dd>Manage student accounts and review student uploads.</dd>
+            <dt>UI editor</dt><dd>Manage website snowfall and departments.</dd>
+        </dl>
+    </aside>
+</div>
+{% endblock %}

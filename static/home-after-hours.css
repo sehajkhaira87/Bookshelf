@@ -1,0 +1,92 @@
+/* The bulb's existing lights-off state owns this home-page Easter egg. */
+.hero.lights-off {
+    /* Keep the bulb and shelf book above the warm dimming veil. */
+    filter: none;
+}
+
+.hero-after-hours {
+    display: none;
+}
+
+.after-hours-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (min-width: 821px) {
+    .hero-after-hours {
+        display: block;
+        position: absolute;
+        inset: 0;
+        height: 100vh;
+        z-index: 30;
+        overflow: hidden;
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 1100ms cubic-bezier(.22, .61, .36, 1),
+                    visibility 0s 1100ms;
+    }
+
+    .hero.lights-off .hero-after-hours {
+        opacity: 1;
+        visibility: visible;
+        transition-delay: 0s;
+    }
+
+    .after-hours-veil,
+    .after-hours-glow {
+        position: absolute;
+        inset: 0;
+    }
+
+    .after-hours-veil {
+        background: radial-gradient(ellipse at 80% 37%,
+            rgba(26, 18, 12, .64) 0%,
+            rgba(20, 13, 9, .82) 48%,
+            rgba(16, 11, 8, .88) 100%);
+    }
+
+    .after-hours-glow {
+        background: radial-gradient(ellipse at 79% 39%,
+            rgba(233, 188, 112, .18) 0%,
+            rgba(203, 153, 83, .07) 22%,
+            transparent 46%);
+        opacity: 0;
+        transition: opacity 1400ms ease;
+    }
+
+    .hero.lights-off .after-hours-glow {
+        opacity: 1;
+        transition-delay: 300ms;
+    }
+
+    .hero .hero-text {
+        transition: opacity 900ms ease;
+    }
+
+    .hero.lights-off .hero-text {
+        opacity: .16;
+    }
+
+    .hero .bulb img {
+        transition: filter 600ms ease;
+    }
+
+    .hero.lights-off .bulb img {
+        filter: brightness(.42) saturate(.25);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-after-hours,
+    .after-hours-glow,
+    .hero .hero-text,
+    .hero .bulb img {
+        transition: none;
+    }
+}

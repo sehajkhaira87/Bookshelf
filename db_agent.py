@@ -119,7 +119,7 @@ def add_resource(title, category, branch, semester, blob_url,
         conn.close()
 
 
-def get_resources(category=None, branch=None, semester=None, status=None):
+def get_resources(category=None, branch=None, semester=None, status=None, *, limit=None):
     """
     Fetches resources with optional filters.
 
@@ -148,6 +148,9 @@ def get_resources(category=None, branch=None, semester=None, status=None):
             params.append(status)
 
         query += " ORDER BY created_at DESC"
+        if limit is not None:
+            query += " LIMIT %s"
+            params.append(limit)
 
         with transaction(conn, dictionary=False) as cur:
             cur.execute(query, params)

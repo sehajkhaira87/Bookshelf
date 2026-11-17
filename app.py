@@ -20,6 +20,7 @@ from flask import (
 )
 from authlib.integrations.flask_client import OAuth
 from database import (
+    LoginUnavailableError,
     add_or_update_user,
     check_connection,
     create_tables,
@@ -144,9 +145,9 @@ google = oauth.register(
 )
 
 
-# Verify database connection and initialize tables on startup
-check_connection()
-if create_tables():
+# Limit startup to one availability check before attempting migrations.
+# Public pages can still load when the database is temporarily unreachable.
+if check_connection() and create_tables():
     try:
         department_service.create_schema()
     except Exception:
@@ -156,7 +157,10 @@ if create_tables():
         ui_settings_service.create_schema()
     except Exception:
         app.logger.exception('Could not initialize role assignments and dashboard appearance')
-    create_pyq_schema()
+    try:
+        create_pyq_schema()
+    except Exception:
+        app.logger.exception('Could not initialize the PYQ catalogue')
     try:
         communications_service.create_schema()
     except Exception:
@@ -165,8 +169,22 @@ if create_tables():
         create_admin_user_schema()
     except AdminUserServiceError:
         app.logger.exception("Could not initialize user moderation tables")
+else:
+    app.logger.warning(
+        'Database unavailable: starting Bookshelf with database features temporarily unavailable.'
+    )
 
 # PUBLIC ROUTES
+
+@app.errorhandler(LoginUnavailableError)
+def account_service_unavailable(error):
+    """Fail closed during outages while preserving an existing signed-in session."""
+    message = 'Your account is temporarily unavailable. Please try again shortly.'
+    if request.path.startswith('/api/') or request.is_json:
+        return jsonify(error=message), 503
+    flash(message, 'error')
+    return render_template('login.html'), 503
+
 
 @app.route('/')
 def home():
@@ -187,8 +205,12 @@ def login():
         flash("Please enter your username or CRN and password.", "error")
         return redirect(url_for('login'))
 
-    # Both username and CRN accounts use the same password verification.
-    user = verify_student_login(crn, password)
+    # Ping the database to securely verify the CRN and hashed password
+    try:
+        user = verify_student_login(crn, password)
+    except LoginUnavailableError:
+        flash("Sign-in is temporarily unavailable. Please try again shortly.", "error")
+        return redirect(url_for('login'))
     
     if not user:
         flash("Incorrect username, CRN, or password. Please try again.", "error")
@@ -421,21 +443,33 @@ def complete_profile():
 @app.route('/admin-dashboard')
 @admin_required
 def admin_dashboard():
-    # Fetch all resources and stats for the dashboard
-    resources = get_resources()
+    panel = request.args.get('panel')
+    if panel not in {'overview', 'upload', 'library', 'users'}:
+        panel = 'users' if 'q' in request.args else 'overview'
+
+    if panel == 'upload':
+        return render_template('admin-dashboard.html', panel=panel)
+    if panel == 'library':
+        return render_template('admin-dashboard.html', panel=panel, resources=get_resources())
+    if panel == 'users':
+        users, warnings_by_user = _admin_user_directory()
+        return render_template('admin-dashboard.html', panel=panel, users=users,
+                               warnings_by_user=warnings_by_user)
+
     stats = get_resource_stats()
-    pyq_summary = None
+    pyq_total = None
     try:
-        pyq_summary = get_pyq_summary()
-        pyq_count = pyq_summary['total']
-        stats['total'] = stats.get('total', 0) + pyq_count
-        counts = stats.setdefault('by_category', {})
-        counts['pyq'] = counts.get('pyq', 0) + pyq_count
-        statuses = stats.setdefault('by_status', {})
-        statuses['verified'] = statuses.get('verified', 0) + pyq_count
+        pyq_total = get_pyq_summary()['total']
     except Exception:
         app.logger.exception('Could not load PYQ statistics')
         flash('PYQ statistics are temporarily unavailable.', 'error')
+    if not stats:
+        flash('Resource statistics are temporarily unavailable.', 'error')
+    return render_template('admin-dashboard.html', panel=panel, resources=get_resources(limit=6),
+                           stats=stats, pyq_total=pyq_total)
+
+
+def _admin_user_directory():
     try:
         users = search_users(request.args.get('q', ''))
     except AdminUserValidationError as error:
@@ -453,10 +487,7 @@ def admin_dashboard():
         warnings_by_user = {}
         app.logger.exception("Could not load admin warning histories")
         flash("Warning histories could not be loaded.", "error")
-    return render_template(
-        'admin-dashboard.html', resources=resources, stats=stats, users=users,
-        warnings_by_user=warnings_by_user, pyq_summary=pyq_summary,
-    )
+    return users, warnings_by_user
 
 
 def _moderation_redirect():
@@ -557,6 +588,7 @@ def admin_delete_warning(user_id, warning_id):
 @admin_required
 @csrf_protected
 def upload():
+    destination = url_for('admin_dashboard', panel='upload')
 
     # Extract form data
     category = (request.form.get('category') or '').strip().lower()
@@ -568,30 +600,30 @@ def upload():
 
     if not all([category, branch, semester, title, file]):
         flash("All required fields must be filled.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     if category not in ALLOWED_CATEGORIES or branch not in {item['code'].lower() for item in site_departments()} or semester not in ALLOWED_SEMESTERS:
         flash("Invalid category, branch, or semester.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     if len(title) > 500 or (subject_name and len(subject_name) > 255):
         flash("The title or subject name is too long.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     original_filename = secure_filename(file.filename or '')
     if not original_filename:
         flash("No file selected.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     # ── AGENT 1: Upload to Azure Blob Storage ──
     extension = Path(original_filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         flash("Unsupported file type.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     if not file_content_matches_extension(file.stream, extension):
         flash("The file contents do not match the selected file type.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     file.stream.seek(0, os.SEEK_END)
     file_size = file.stream.tell()
@@ -599,17 +631,17 @@ def upload():
 
     if file_size <= 0:
         flash("The selected file is empty.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     if file_size > MAX_UPLOAD_BYTES:
         flash("Files must be 50 MB or smaller.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     upload_result = upload_file(file.stream, original_filename, category)
 
     if not upload_result or not upload_result.get("blob_url"):
         flash("Failed to upload file to cloud storage. Please try again.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     blob_url = upload_result["blob_url"]
 
@@ -634,11 +666,17 @@ def upload():
         else:
             app.logger.error("Orphaned blob after database failure: %s", blob_url)
             flash("The database save failed and cloud cleanup also failed.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     flash(f"'{title}' uploaded successfully!", "success")
-    return redirect(url_for('admin_dashboard'))
+    return redirect(destination)
 
+
+
+def _admin_library_url():
+    filters = {key: request.args[key][:200] for key in ('resource_q', 'category', 'branch', 'status')
+               if request.args.get(key)}
+    return url_for('admin_dashboard', panel='library', **filters)
 
 
 @app.route('/admin/toggle-status/<int:resource_id>', methods=['POST'])
@@ -646,18 +684,19 @@ def upload():
 @csrf_protected
 def toggle_status(resource_id):
     """Toggles a resource between verified and unverified."""
+    destination = _admin_library_url()
     resource = get_resource_by_id(resource_id)
     if not resource:
         flash("Resource not found.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     new_status = "unverified" if resource["status"] == "verified" else "verified"
     if not update_resource_status(resource_id, new_status):
         flash("Failed to update the resource status.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     flash(f"Status updated to '{new_status}'.", "success")
-    return redirect(url_for('admin_dashboard'))
+    return redirect(destination)
 
 
 @app.route('/admin/delete/<int:resource_id>', methods=['POST'])
@@ -665,15 +704,16 @@ def toggle_status(resource_id):
 @csrf_protected
 def admin_delete(resource_id):
     """Deletes a resource from both Azure Storage and the database."""
+    destination = _admin_library_url()
     resource = get_resource_by_id(resource_id)
     if not resource:
         flash("Resource not found.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     # Keep the database record when cloud deletion fails so cleanup can be retried.
     if not delete_file(resource['blob_url']):
         flash("Cloud deletion failed; the resource record was kept.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     blob_url = delete_resource(resource_id)
     if not blob_url:
@@ -681,17 +721,26 @@ def admin_delete(resource_id):
             "Blob deleted but database cleanup failed for resource %s", resource_id
         )
         flash("Failed to delete resource.", "error")
-        return redirect(url_for('admin_dashboard'))
+        return redirect(destination)
 
     flash("Resource deleted successfully.", "success")
-    return redirect(url_for('admin_dashboard'))
+    return redirect(destination)
 
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(_error):
     if request.endpoint == 'contribute':
         return _contribution_response("Files must be 50 MB or smaller.", 413)
+    if request.endpoint in {'admin_ui_editor_add_department', 'ui_editor_add_department'}:
+        flash('Department icons must be 2 MB or smaller.', 'error')
+        editor = 'admin_ui_editor_dashboard' if is_administrator() else 'ui_editor_dashboard'
+        return redirect(url_for(editor, _anchor='departmentsHeading'))
     flash("Files must be 50 MB or smaller.", "error")
+    if is_administrator():
+        if request.endpoint == 'upload':
+            return redirect(url_for('admin_dashboard', panel='upload'))
+        if request.endpoint == 'admin_upload_pyq':
+            return redirect(url_for('admin_pyqs'))
     endpoint = 'admin_dashboard' if session.get('is_admin') else 'admin_panel'
     return redirect(url_for(endpoint))
 
@@ -1028,7 +1077,7 @@ def department_context():
 register_communications_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_role_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_user_manager_routes(app, csrf_protected, ADMIN_EMAILS)
-register_ui_editor_routes(app, csrf_protected)
+register_ui_editor_routes(app, admin_required, csrf_protected)
 
 
 @app.context_processor

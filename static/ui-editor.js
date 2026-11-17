@@ -1,25 +1,18 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const form = document.getElementById('appearanceForm');
-    const preview = document.getElementById('appearancePreview');
-    if (!form || !preview) return;
-
-    const initial = JSON.stringify(Array.from(new FormData(form)));
-    const snowPreview = window.BookshelfSnowfall?.create(preview, true);
-    function updatePreview() {
-        document.getElementById('previewTitle').textContent = form.elements.dashboard_title.value.trim() || 'Welcome back, Alex';
-        document.getElementById('previewSubtitle').textContent = form.elements.dashboard_subtitle.value;
-        const banner = document.getElementById('previewBanner');
-        banner.textContent = form.elements.banner_text.value.trim();
-        banner.hidden = !banner.textContent;
-        preview.dataset.palette = form.elements.palette.value;
-        preview.dataset.shape = form.elements.card_shape.value;
-        preview.dataset.density = form.elements.density.value;
-        snowPreview?.setEnabled(form.elements.snowfall_enabled.value === 'on');
-        document.getElementById('previewStatus').textContent = JSON.stringify(Array.from(new FormData(form))) === initial ? 'Current appearance' : 'Unpublished changes';
+    const snowfall = document.getElementById('snowfallEnabled');
+    const preview = document.getElementById('snowfallPreview');
+    if (snowfall && preview && window.BookshelfSnowfall) {
+        const figure = preview.closest('figure');
+        const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const effect = window.BookshelfSnowfall.create(preview, true);
+        function updateSnowfallPreview() {
+            figure.hidden = motionPreference.matches || snowfall.matches(':disabled');
+            effect.setEnabled(!figure.hidden && snowfall.value === 'on');
+        }
+        snowfall.addEventListener('change', updateSnowfallPreview);
+        motionPreference.addEventListener('change', updateSnowfallPreview);
+        updateSnowfallPreview();
     }
-    form.addEventListener('input', updatePreview);
-    form.addEventListener('change', updatePreview);
-    updatePreview();
 
     const departmentForm = document.getElementById('departmentForm');
     if (departmentForm) {

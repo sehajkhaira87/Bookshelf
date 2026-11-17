@@ -1,0 +1,65 @@
+{% set counts = stats.get('by_category', {}) %}
+{% set status_counts = stats.get('by_status', {}) %}
+{% set review_count = status_counts.get('unverified', 0) if stats else '—' %}
+{% set catalogue_count = stats.get('total', 0) %}
+{% set collections = [('Assignments', 'assignment'), ('Notes', 'notes'), ('Books', 'book')] %}
+{% set metrics = [
+    ('library', 'Library resources', '{:,}'.format(catalogue_count) if stats else '—', 'Browse resources', url_for('admin_dashboard', panel='library')),
+    ('paper', 'Exam papers', '{:,}'.format(pyq_total) if pyq_total is not none else '—', 'Open archive', url_for('admin_pyqs')),
+    ('roles', 'Awaiting review', '{:,}'.format(review_count) if stats else '—', 'Review resources', url_for('admin_dashboard', panel='library', status='unverified')),
+    ('users', 'Active students', '—', 'Seen in the last 5 minutes', url_for('admin_dashboard', panel='users') ~ '#activeStudents')
+] %}
+<section class="overview-metrics" aria-label="Library totals">
+    {% for symbol, label, value, caption, href in metrics %}
+    <a class="overview-metric" href="{{ href }}">
+        <span class="metric-label">{{ icon(symbol, 17) }} {{ label }}</span>
+        <strong class="metric-value"{% if symbol == 'users' %} id="activeStudentCount" data-endpoint="{{ url_for('admin_active_students') }}"{% endif %}>{{ value }}</strong>
+        <span class="metric-caption">{{ caption }} {{ icon('arrow', 14) }}</span>
+    </a>
+    {% endfor %}
+</section>
+
+<div class="overview-grid">
+    <section class="surface" aria-labelledby="recent-heading">
+        <div class="surface-heading">
+            <h2 id="recent-heading">Recent uploads</h2>
+            <a class="text-link" href="{{ url_for('admin_dashboard', panel='library') }}">All resources {{ icon('arrow', 15) }}</a>
+        </div>
+        {% if resources %}
+        <table class="data-table recent-table">
+            <thead><tr><th scope="col">Resource</th><th scope="col">Status</th><th scope="col">Uploaded</th></tr></thead>
+            <tbody>
+                {% for resource in resources %}
+                <tr>
+                    <td><a class="file-link" href="{{ resource.blob_url }}" target="_blank" rel="noopener">{{ resource.title }}</a><small class="cell-note">{{ resource.category|capitalize }} · {{ resource.branch|upper }} · Sem {{ resource.semester }}</small></td>
+                    <td><span class="state state-{{ resource.status }}">{{ resource.status|capitalize }}</span></td>
+                    <td class="date-cell">{% if resource.created_at %}<time datetime="{{ resource.created_at[:10] }}">{{ resource.created_at[:10] }}</time>{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-state">No recent uploads.</p>
+        {% endif %}
+    </section>
+
+    <section class="surface collections" aria-labelledby="collections-heading">
+        <div class="surface-heading"><h2 id="collections-heading">Course collections</h2></div>
+        {% if stats %}
+        <ul class="collection-list">
+            {% for label, category in collections %}
+            {% set total = counts.get(category, 0) %}
+            <li>
+                <a href="{{ url_for('admin_dashboard', panel='library', category=category) }}">
+                    <span>{{ label }}</span><strong>{{ '{:,}'.format(total) }}</strong>
+                    <meter min="0" max="{{ catalogue_count or 1 }}" value="{{ total }}" aria-label="{{ label }} as a share of library resources"></meter>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        <div class="collection-footer"><span><i class="status-dot" aria-hidden="true"></i> Verified resources</span><strong>{{ '{:,}'.format(status_counts.get('verified', 0)) }}</strong></div>
+        {% else %}
+        <p class="empty-state">Collection totals are unavailable.</p>
+        {% endif %}
+    </section>
+</div>

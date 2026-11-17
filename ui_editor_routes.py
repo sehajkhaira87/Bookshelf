@@ -1,77 +1,62 @@
-"""Dashboard workspace available exclusively to the UI editor role."""
+"""Appearance tools for administrators and delegated UI editors."""
 from hashlib import sha256
 from io import BytesIO
 
 from flask import abort, flash, make_response, redirect, render_template, request, send_file, url_for
 
-from role_access import current_actor_email, role_required
+from role_access import current_actor_email, is_administrator, role_required
 import ui_settings_service as service
 import department_service
 
 
-def register_routes(app, csrf_protected):
-    def editor_page(error=None, status=200, preserve_draft=False, unavailable=False, department_draft=None):
+def register_routes(app, admin_required, csrf_protected):
+    def editor_url(**kwargs):
+        endpoint = 'admin_ui_editor_dashboard' if is_administrator() else 'ui_editor_dashboard'
+        return url_for(endpoint, **kwargs)
+
+    def editor_page(error=None, status=200, preserve_draft=False, department_draft=None):
+        unavailable = False
         try:
             settings = service.get_settings()
         except Exception:
             app.logger.exception('Could not load appearance settings')
             settings = dict(service.DEFAULT_SETTINGS)
             error, status, unavailable = 'Appearance settings are temporarily unavailable. Please try again.', 503, True
-        draft = {field: request.form.get(field, settings[field]) for field in service.SETTING_FIELDS} if preserve_draft else settings
+        snowfall_enabled = settings['snowfall_enabled']
+        submitted_snowfall = request.form.get('snowfall_enabled') if preserve_draft else None
+        if submitted_snowfall in ('on', 'off'):
+            snowfall_enabled = submitted_snowfall == 'on'
         departments_unavailable = False
         try:
             departments = app.config.get('DEPARTMENT_LOADER', department_service.list_departments)()
         except department_service.DepartmentUnavailable:
             app.logger.exception('Could not load departments for UI editor')
             departments, departments_unavailable = [], True
-        response = make_response(render_template('ui-editor.html', settings=settings, draft=draft,
+        response = make_response(render_template('ui-editor.html', snowfall_enabled=snowfall_enabled,
             draft_revision=request.form.get('revision', settings['revision']) if preserve_draft else settings['revision'],
-            palettes=service.PALETTES, error=error, unavailable=unavailable,
+            error=error, unavailable=unavailable,
             departments=departments, department_icons=department_service.ICONS,
-            departments_unavailable=departments_unavailable, department_draft=department_draft or {}), status)
+            departments_unavailable=departments_unavailable, department_draft=department_draft or {},
+            admin_editor=is_administrator()), status)
         response.headers['Cache-Control'] = 'no-store'
         return response
 
-    @app.get('/dashboard/appearance')
-    @role_required('ui_editor', allow_admin=False)
     def ui_editor_dashboard():
         return editor_page()
 
-    @app.post('/dashboard/appearance/save')
-    @role_required('ui_editor', allow_admin=False)
-    @csrf_protected
     def ui_editor_save():
         try:
-            service.save_settings(request.form, current_actor_email(), request.form.get('revision'))
+            service.save_snowfall(request.form.get('snowfall_enabled'), current_actor_email(), request.form.get('revision'))
         except service.AppearanceConflict as exc:
             return editor_page(str(exc), 409, preserve_draft=True)
         except ValueError as exc:
             return editor_page(str(exc), 400, preserve_draft=True)
         except Exception:
-            app.logger.exception('Could not save appearance settings')
-            return editor_page('Your changes could not be saved. Please try again.', 503, preserve_draft=True)
-        flash('Dashboard appearance updated for everyone.', 'success')
-        return redirect(url_for('ui_editor_dashboard'))
+            app.logger.exception('Could not save website snowfall')
+            return editor_page('The snowfall setting could not be saved. Please try again.', 503, preserve_draft=True)
+        flash('Website snowfall setting saved.', 'success')
+        return redirect(editor_url())
 
-    @app.post('/dashboard/appearance/reset')
-    @role_required('ui_editor', allow_admin=False)
-    @csrf_protected
-    def ui_editor_reset():
-        try:
-            service.reset_settings(current_actor_email(), request.form.get('revision'))
-        except service.AppearanceConflict as exc:
-            return editor_page(str(exc), 409)
-        except ValueError as exc:
-            return editor_page(str(exc), 400)
-        except Exception:
-            app.logger.exception('Could not reset appearance settings')
-            return editor_page('The default appearance could not be restored. Please try again.', 503)
-        flash('Default dashboard appearance restored.', 'success')
-        return redirect(url_for('ui_editor_dashboard'))
-
-    @app.post('/dashboard/appearance/departments')
-    @role_required('ui_editor', allow_admin=False)
-    @csrf_protected
     def ui_editor_add_department():
         try:
             icon_file = request.files.get('icon_file')
@@ -86,7 +71,19 @@ def register_routes(app, csrf_protected):
             return editor_page('The department could not be saved. Please try again.', 503,
                                department_draft=request.form)
         flash(f"{item['name']} ({item['code']}) added to the website.", 'success')
-        return redirect(url_for('ui_editor_dashboard', _anchor='departmentsHeading'))
+        return redirect(editor_url(_anchor='departmentsHeading'))
+
+    staff_required = role_required('ui_editor', allow_admin=False)
+    for suffix, method, view in (
+        ('', 'GET', ui_editor_dashboard),
+        ('/save', 'POST', ui_editor_save),
+        ('/departments', 'POST', ui_editor_add_department),
+    ):
+        protected_view = csrf_protected(view) if method == 'POST' else view
+        app.add_url_rule('/dashboard/appearance' + suffix, view.__name__,
+                         staff_required(protected_view), methods=[method])
+        app.add_url_rule('/admin/appearance' + suffix, 'admin_' + view.__name__,
+                         admin_required(protected_view), methods=[method])
 
     @app.get('/departments/<code>/icon.png')
     def department_icon(code):
