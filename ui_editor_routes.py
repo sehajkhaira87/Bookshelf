@@ -14,7 +14,7 @@ def register_routes(app, admin_required, csrf_protected):
         endpoint = 'admin_ui_editor_dashboard' if is_administrator() else 'ui_editor_dashboard'
         return url_for(endpoint, **kwargs)
 
-    def editor_page(error=None, status=200, preserve_draft=False, department_draft=None):
+    def editor_page(error=None, status=200, draft_field=None, department_draft=None):
         unavailable = False
         try:
             settings = service.get_settings()
@@ -22,18 +22,20 @@ def register_routes(app, admin_required, csrf_protected):
             app.logger.exception('Could not load appearance settings')
             settings = dict(service.DEFAULT_SETTINGS)
             error, status, unavailable = 'Appearance settings are temporarily unavailable. Please try again.', 503, True
-        snowfall_enabled = settings['snowfall_enabled']
-        submitted_snowfall = request.form.get('snowfall_enabled') if preserve_draft else None
-        if submitted_snowfall in ('on', 'off'):
-            snowfall_enabled = submitted_snowfall == 'on'
+        effect_values = {field: settings[field] for field in service.EFFECT_LABELS}
+        revisions = dict.fromkeys(effect_values, settings['revision'])
+        if draft_field:
+            submitted = request.form.get(draft_field)
+            if submitted in ('on', 'off'):
+                effect_values[draft_field] = submitted == 'on'
+            revisions[draft_field] = request.form.get('revision', settings['revision'])
         departments_unavailable = False
         try:
             departments = app.config.get('DEPARTMENT_LOADER', department_service.list_departments)()
         except department_service.DepartmentUnavailable:
             app.logger.exception('Could not load departments for UI editor')
             departments, departments_unavailable = [], True
-        response = make_response(render_template('ui-editor.html', snowfall_enabled=snowfall_enabled,
-            draft_revision=request.form.get('revision', settings['revision']) if preserve_draft else settings['revision'],
+        response = make_response(render_template('ui-editor.html', **effect_values, revisions=revisions,
             error=error, unavailable=unavailable,
             departments=departments, department_icons=department_service.ICONS,
             departments_unavailable=departments_unavailable, department_draft=department_draft or {},
@@ -45,17 +47,24 @@ def register_routes(app, admin_required, csrf_protected):
         return editor_page()
 
     def ui_editor_save():
+        return save_effect('snowfall_enabled', service.save_snowfall, 'Website snowfall')
+
+    def ui_editor_save_pyq_preview():
+        return save_effect('pyq_preview_enabled', service.save_pyq_preview, 'PDF preview', 'pyqPreviewHeading')
+
+    def save_effect(field, save, label, anchor=None):
         try:
-            service.save_snowfall(request.form.get('snowfall_enabled'), current_actor_email(), request.form.get('revision'))
+            save(request.form.get(field), current_actor_email(), request.form.get('revision'))
         except service.AppearanceConflict as exc:
-            return editor_page(str(exc), 409, preserve_draft=True)
+            return editor_page(str(exc), 409, draft_field=field)
         except ValueError as exc:
-            return editor_page(str(exc), 400, preserve_draft=True)
+            return editor_page(str(exc), 400, draft_field=field)
         except Exception:
-            app.logger.exception('Could not save website snowfall')
-            return editor_page('The snowfall setting could not be saved. Please try again.', 503, preserve_draft=True)
-        flash('Website snowfall setting saved.', 'success')
-        return redirect(editor_url())
+            app.logger.exception('Could not save the %s setting', label)
+            return editor_page(f'The {service.EFFECT_LABELS[field]} setting could not be saved. Please try again.',
+                               503, draft_field=field)
+        flash(f'{label} setting saved.', 'success')
+        return redirect(editor_url(_anchor=anchor))
 
     def ui_editor_add_department():
         try:
@@ -77,6 +86,7 @@ def register_routes(app, admin_required, csrf_protected):
     for suffix, method, view in (
         ('', 'GET', ui_editor_dashboard),
         ('/save', 'POST', ui_editor_save),
+        ('/pyq-preview', 'POST', ui_editor_save_pyq_preview),
         ('/departments', 'POST', ui_editor_add_department),
     ):
         protected_view = csrf_protected(view) if method == 'POST' else view

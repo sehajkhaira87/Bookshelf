@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import timezone
 from unicodedata import category
 
+from audit_service import record_audit
 from mysql_db import ensure_column, get_connection, transaction as database_transaction
 
 
@@ -17,7 +18,8 @@ SHAPES = {'rounded': {'card_radius': 24, 'small_radius': 12},
           'square': {'card_radius': 4, 'small_radius': 4}}
 DENSITIES = {'comfortable': {'card_gap': 24, 'card_padding': 24},
              'compact': {'card_gap': 16, 'card_padding': 18}}
-SETTING_FIELDS = ('dashboard_title', 'dashboard_subtitle', 'banner_text', 'palette', 'card_shape', 'density', 'snowfall_enabled')
+EFFECT_LABELS = {'snowfall_enabled': 'snowfall', 'pyq_preview_enabled': 'PDF preview'}
+SETTING_FIELDS = ('dashboard_title', 'dashboard_subtitle', 'banner_text', 'palette', 'card_shape', 'density', *EFFECT_LABELS)
 DEFAULT_VALUES = {
     'dashboard_title': '',
     'dashboard_subtitle': 'Select your department to continue.',
@@ -26,6 +28,7 @@ DEFAULT_VALUES = {
     'card_shape': 'rounded',
     'density': 'comfortable',
     'snowfall_enabled': False,
+    'pyq_preview_enabled': False,
 }
 
 
@@ -69,16 +72,17 @@ def validate_settings(values):
         if not isinstance(value, str) or value not in choices:
             raise ValueError(f'Choose a valid {label}.')
         result[field] = value
-    result['snowfall_enabled'] = _snowfall_enabled(values.get('snowfall_enabled', False))
+    for field in EFFECT_LABELS:
+        result[field] = _effect_enabled(field, values.get(field, DEFAULT_VALUES[field]))
     return result
 
 
-def _snowfall_enabled(value):
+def _effect_enabled(field, value):
     if isinstance(value, bool):
         return value
     if isinstance(value, str) and value in ('on', 'off'):
         return value == 'on'
-    raise ValueError('Choose whether snowfall is on or off.')
+    raise ValueError(f'Choose whether {EFFECT_LABELS[field]} is on or off.')
 
 
 def _revision(value):
@@ -126,10 +130,12 @@ def create_schema(seed=True):
                 revision BIGINT NOT NULL DEFAULT 0,
                 updated_by VARCHAR(255),
                 updated_at DATETIME(6),
-                snowfall_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (snowfall_enabled IN (0, 1))
+                snowfall_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (snowfall_enabled IN (0, 1)),
+                pyq_preview_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (pyq_preview_enabled IN (0, 1))
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
         ''')
         ensure_column(cur, 'site_appearance', 'snowfall_enabled', 'BOOLEAN NOT NULL DEFAULT FALSE')
+        ensure_column(cur, 'site_appearance', 'pyq_preview_enabled', 'BOOLEAN NOT NULL DEFAULT FALSE')
         if seed:
             cur.execute('''INSERT INTO site_appearance (id) VALUES (1)
                 ON DUPLICATE KEY UPDATE id=id''')
@@ -138,15 +144,17 @@ def create_schema(seed=True):
 def get_settings():
     with _transaction() as cur:
         cur.execute('''SELECT dashboard_title, dashboard_subtitle, banner_text, palette,
-            card_shape, density, snowfall_enabled, revision, updated_at FROM site_appearance WHERE id = 1''')
+            card_shape, density, snowfall_enabled, pyq_preview_enabled, revision, updated_at
+            FROM site_appearance WHERE id = 1''')
         row = cur.fetchone()
     if not row:
         return dict(DEFAULT_SETTINGS)
     try:
         # Connector/Python returns MySQL BOOLEAN/TINYINT fields as integers.
-        if row['snowfall_enabled'] not in (0, 1):
-            raise ValueError('Saved snowfall setting is invalid.')
-        row = dict(row, snowfall_enabled=bool(row['snowfall_enabled']))
+        for field, label in EFFECT_LABELS.items():
+            if row[field] not in (0, 1):
+                raise ValueError(f'Saved {label} setting is invalid.')
+            row[field] = bool(row[field])
         updated_at = row.get('updated_at')
         if updated_at is not None:
             updated_at = (updated_at.replace(tzinfo=timezone.utc) if updated_at.tzinfo is None
@@ -168,12 +176,15 @@ def save_settings(values, actor, revision):
     actor = _editor_actor(actor)
     with _transaction() as cur:
         cur.execute('''UPDATE site_appearance SET dashboard_title=%s, dashboard_subtitle=%s,
-            banner_text=%s, palette=%s, card_shape=%s, density=%s, snowfall_enabled=%s, updated_by=%s,
+            banner_text=%s, palette=%s, card_shape=%s, density=%s, snowfall_enabled=%s,
+            pyq_preview_enabled=%s, updated_by=%s,
             updated_at=CURRENT_TIMESTAMP(6), revision=revision+1
             WHERE id=1 AND revision=%s''',
             tuple(values[field] for field in SETTING_FIELDS) + (actor, revision))
         if cur.rowcount != 1:
             raise AppearanceConflict('The appearance changed while you were editing. Reload the editor and try again.')
+        record_audit(cur, 'appearance.saved', actor_email=actor, target_type='appearance', target_id=1,
+                     changed_fields=SETTING_FIELDS, revision=revision + 1)
 
 
 def reset_settings(actor, revision):
@@ -181,10 +192,21 @@ def reset_settings(actor, revision):
 
 
 def save_snowfall(value, actor, revision):
-    enabled, actor, revision = _snowfall_enabled(value), _editor_actor(actor), _revision(revision)
+    _save_effect('snowfall_enabled', value, actor, revision)
+
+
+def save_pyq_preview(value, actor, revision):
+    _save_effect('pyq_preview_enabled', value, actor, revision)
+
+
+def _save_effect(field, value, actor, revision):
+    # The setting identifier comes from the fixed callers above.
+    enabled, actor, revision = _effect_enabled(field, value), _editor_actor(actor), _revision(revision)
     with _transaction() as cur:
-        cur.execute('''UPDATE site_appearance SET snowfall_enabled=%s, updated_by=%s,
+        cur.execute(f'''UPDATE site_appearance SET {field}=%s, updated_by=%s,
             updated_at=CURRENT_TIMESTAMP(6), revision=revision+1
             WHERE id=1 AND revision=%s''', (enabled, actor, revision))
         if cur.rowcount != 1:
             raise AppearanceConflict('Appearance settings changed while you were editing. Reload the editor and try again.')
+        record_audit(cur, 'appearance.effect_saved', actor_email=actor, target_type='appearance', target_id=1,
+                     changed_fields=(field,), revision=revision + 1, to_status='enabled' if enabled else 'disabled')

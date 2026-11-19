@@ -14,6 +14,16 @@ document.addEventListener('DOMContentLoaded', () => {
         updateSnowfallPreview();
     }
 
+    const pyqPreview = document.getElementById('pyqPreviewEnabled');
+    const sample = document.getElementById('pyqPreviewSample');
+    if (pyqPreview && sample) {
+        function updatePyqPreview() {
+            sample.disabled = pyqPreview.matches(':disabled') || pyqPreview.value !== 'on';
+        }
+        pyqPreview.addEventListener('change', updatePyqPreview);
+        updatePyqPreview();
+    }
+
     const departmentForm = document.getElementById('departmentForm');
     if (departmentForm) {
         const iconFile = document.getElementById('departmentIconFile');

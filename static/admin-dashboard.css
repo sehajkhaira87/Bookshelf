@@ -290,6 +290,7 @@ body.admin-app {
 .resource-table { min-width: 780px; }
 .student-table { min-width: 760px; }
 .resource-table td:first-child { width: 32%; }
+.resource-review[open] { flex-basis: 220px; }
 .student-table td:first-child { width: 27%; }
 .student-table td:last-child { width: 26%; }
 .paper-table td:first-child { width: 55%; }

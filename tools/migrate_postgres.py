@@ -46,7 +46,7 @@ TABLE_COLUMNS = {
     ),
     "site_appearance": (
         "id", "dashboard_title", "dashboard_subtitle", "banner_text", "palette",
-        "card_shape", "density", "revision", "updated_by", "updated_at", "snowfall_enabled",
+        "card_shape", "density", "revision", "updated_by", "updated_at", "snowfall_enabled", "pyq_preview_enabled",
     ),
     "official_announcement": (
         "id", "title", "body", "link_url", "active", "revision", "updated_by", "updated_at",
@@ -62,6 +62,7 @@ TABLE_COLUMNS = {
 PRIMARY_KEYS = {table: ("id",) for table in TABLE_COLUMNS}
 PRIMARY_KEYS["site_departments"] = ("code",)
 PRIMARY_KEYS["student_notification_recipients"] = ("notification_id", "user_id")
+TARGET_ONLY_TABLES = frozenset({"audit_events", "ldap_account_links"})
 ROLE_COLUMNS = {
     "users": {"roles": "role"},
     "user_role_changes": {"previous_roles": "previous_role", "new_roles": "new_role"},
@@ -75,6 +76,8 @@ class MigrationError(RuntimeError):
 
 
 def _quote(table, column=None, postgres=False):
+    if not postgres and column is None and table in TARGET_ONLY_TABLES:
+        return f"`{table}`"
     if table not in TABLE_COLUMNS or (column is not None and column not in TABLE_COLUMNS[table]):
         raise MigrationError("An unrecognized table or column cannot be copied.")
     delimiter = '"' if postgres else '`'
@@ -139,7 +142,7 @@ def target_inventory(connection):
         cursor.execute("""SELECT table_name AS table_name FROM information_schema.tables
             WHERE table_schema=DATABASE() AND table_type='BASE TABLE' ORDER BY table_name""")
         tables = [row["table_name"] for row in _dict_rows(cursor)]
-        unknown = sorted(set(tables) - TABLE_COLUMNS.keys())
+        unknown = sorted(set(tables) - TABLE_COLUMNS.keys() - TARGET_ONLY_TABLES)
         if unknown:
             raise MigrationError("Use a dedicated MySQL target: it contains unrelated tables " + ", ".join(unknown) + ".")
         cursor.execute("""SELECT table_name AS table_name, column_name AS column_name,

@@ -1,0 +1,40 @@
+.removal-requests {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.removal-request {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .65fr) minmax(0, 1.2fr) minmax(145px, .65fr);
+    align-items: start;
+    gap: 13px 20px;
+    padding: 16px 20px;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+.removal-request h3 { font-size: 14px; font-weight: 640; }
+.removal-label { color: var(--muted); font-size: 11px; font-weight: 650; }
+.removal-date { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.removal-reason { font-size: 13px; white-space: pre-wrap; }
+.removal-actions { display: grid; justify-items: start; gap: 6px; }
+.removal-actions .secondary, .removal-actions .danger-link { min-height: 32px; padding: 5px 8px; font-size: 12px; }
+.removal-actions .inline-form .removal-confirm {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    font-size: 12px;
+}
+.removal-confirm input { margin: .25em 0 0; }
+.removal-empty { border-top: 1px solid var(--line); }
+
+@media (max-width: 1060px) {
+    .removal-request { grid-template-columns: minmax(0, 1fr) minmax(145px, .65fr); }
+}
+
+@media (max-width: 540px) {
+    .removal-request { grid-template-columns: minmax(0, 1fr); }
+    .removal-request, .removal-empty { padding-inline: 12px; }
+    .removal-actions { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from audit_service import record_audit
 from database import get_connection
 from mysql_db import decode_roles, ensure_column, ensure_index, in_clause, transaction
 
@@ -200,7 +201,11 @@ def set_contributor_badge(user_id: Any, badge: str) -> bool:
         with transaction(connection, dictionary=False) as cursor:
             cursor.execute('''UPDATE users SET contributor_badge=%s, updated_at=CURRENT_TIMESTAMP
                 WHERE id=%s''', (badge, user_id))
-            return cursor.rowcount > 0
+            updated = cursor.rowcount > 0
+            if updated:
+                record_audit(cursor, 'user.badge_changed', target_type='user', target_id=user_id,
+                             badge=badge or 'none')
+            return updated
     except Exception as exc:
         raise AdminUserServiceError('Could not update the contributor badge.') from exc
     finally:
@@ -228,6 +233,9 @@ def set_user_banned(user_id: Any, is_banned: bool) -> bool:
             (is_banned, is_banned, parsed_user_id),
         )
         updated = cursor.rowcount > 0
+        if updated:
+            event = 'user.banned' if is_banned else 'user.restored'
+            record_audit(cursor, event, target_type='user', target_id=parsed_user_id)
         connection.commit()
         return updated
     except Exception as exc:
@@ -285,6 +293,9 @@ def create_warning(user_id: Any, message: str, created_by: str = "admin") -> int
             (clean_message, clean_actor, parsed_user_id),
         )
         warning_id = int(cursor.lastrowid) if cursor.rowcount else None
+        if warning_id is not None:
+            record_audit(cursor, 'user.warning_issued', actor_email=clean_actor,
+                         target_type='user', target_id=parsed_user_id, warning_id=warning_id)
         connection.commit()
         return warning_id
     except Exception as exc:
@@ -392,6 +403,9 @@ def delete_warning(user_id: Any, warning_id: Any) -> bool:
             (parsed_warning_id, parsed_user_id),
         )
         deleted = cursor.rowcount > 0
+        if deleted:
+            record_audit(cursor, 'user.warning_deleted', target_type='user', target_id=parsed_user_id,
+                         warning_id=parsed_warning_id)
         connection.commit()
         return deleted
     except Exception as exc:

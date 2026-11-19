@@ -5,8 +5,8 @@ from urllib.parse import urlsplit
 from flask import abort, flash, redirect, render_template, request, url_for
 
 import admin_user_service as moderation
+import contribution_service
 import db_agent
-import storage_agent
 import user_manager_service as service
 from database import get_user_by_email
 from role_access import current_actor_email, role_required
@@ -123,13 +123,20 @@ def register_routes(app, csrf_protected, admin_emails):
     def user_manager_resource_status(resource_id):
         status = request.form.get('status')
         if status not in ('verified', 'unverified'):
-            flash('Choose Verified or Needs review.', 'error')
+            flash('Choose Verified or Unverified.', 'error')
             return destination()
         require_resource(resource_id)
-        if db_agent.update_resource_status(resource_id, status):
-            flash('Contribution verified.' if status == 'verified' else 'Contribution returned to review.', 'success')
-        else:
+        try:
+            updated = contribution_service.set_resource_status(
+                resource_id, status, actor_email=current_actor_email(), reason=request.form.get('reason'))
+        except ValueError as error:
+            flash(str(error), 'error')
+        except contribution_service.ContributionUnavailable:
+            app.logger.exception('User manager could not change contribution verification for %s', resource_id)
             flash('The contribution status could not be saved. Please try again.', 'error')
+        else:
+            message = 'Contribution verified.' if status == 'verified' else 'Contribution unverified.'
+            flash(message if updated else 'Contribution not found.', 'success' if updated else 'error')
         return destination()
 
     @app.post('/dashboard/users/resources/<int:resource_id>/delete')
@@ -139,12 +146,13 @@ def register_routes(app, csrf_protected, admin_emails):
         if request.form.get('confirm_delete') != 'yes':
             flash('Confirm permanent deletion before removing a contribution.', 'error')
             return destination()
-        resource = require_resource(resource_id)
-        if not storage_agent.delete_file(resource['blob_url']):
-            flash('The file could not be removed from storage. The contribution was kept.', 'error')
-        elif not db_agent.delete_resource(resource_id):
-            app.logger.error('User manager removed file but could not remove resource record %s', resource_id)
-            flash('The file was removed, but its record could not be cleared. Contact an administrator.', 'error')
+        require_resource(resource_id)
+        try:
+            removed = contribution_service.remove_resource(resource_id, actor_email=current_actor_email())
+        except contribution_service.ContributionUnavailable:
+            app.logger.exception('User manager could not remove contribution %s', resource_id)
+            flash('Removal could not be completed. Please try again.', 'error')
         else:
-            flash('Student contribution permanently deleted.', 'success')
+            flash('Contribution removed.' if removed else 'Contribution is already removed or missing.',
+                  'success' if removed else 'error')
         return destination()

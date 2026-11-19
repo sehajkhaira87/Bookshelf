@@ -2,7 +2,7 @@
 import json
 
 from database import get_connection
-from mysql_db import decode_roles, ensure_column, transaction
+from mysql_db import decode_roles, ensure_column, ensure_index, transaction
 from role_access import normalize_email
 
 
@@ -37,6 +37,7 @@ def create_schema():
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs''')
             ensure_column(cursor, 'user_role_changes', 'previous_roles', 'JSON')
             ensure_column(cursor, 'user_role_changes', 'new_roles', 'JSON')
+            ensure_index(cursor, 'user_role_changes', 'idx_user_role_changes_date', 'created_at, id')
             cursor.execute('''UPDATE user_role_changes SET previous_roles = CASE
                 WHEN previous_role IN ('notification_head', 'user_manager', 'ui_editor')
                     THEN JSON_ARRAY(previous_role) ELSE JSON_ARRAY() END

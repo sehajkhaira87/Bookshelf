@@ -1,7 +1,8 @@
 {% extends 'admin-layout.html' if admin_editor else 'role-workspace.html' %}
+{% from 'pyq-preview-button.html' import preview_button %}
 {% set workspace_role = 'ui_editor' %}
 {% set workspace_title = 'UI editor' %}
-{% set workspace_subtitle = 'Manage website snowfall and departments.' %}
+{% set workspace_subtitle = 'Manage website snowfall, PDF previews, and departments.' %}
 {% set active_page = 'appearance' %}
 {% set page_title = workspace_title %}
 {% set page_description = workspace_subtitle %}
@@ -11,6 +12,7 @@
 {% block page_styles %}{{ self.role_styles() }}{% endblock %}
 {% block role_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='ui-editor.css') }}">
+{% include 'pyq-preview-assets.html' %}
 {% endblock %}
 
 {% block page_content %}{{ self.role_content() }}{% endblock %}
@@ -21,12 +23,12 @@
                 {% for category, message in messages %}<div class="editor-message {{ category }}" role="status">{{ message }}</div>{% endfor %}
             {% endwith %}
             {% endif %}
-            <section class="role-panel surface snowfall-panel" aria-labelledby="snowfallHeading">
+            <section class="role-panel surface editor-setting-panel" aria-labelledby="snowfallHeading">
                 <div class="panel-heading"><h2 id="snowfallHeading">Website snowfall</h2><p>Show a light snowfall across Bookshelf. The effect respects reduced-motion preferences.</p></div>
-                <div class="snowfall-panel-body">
+                <div class="editor-setting-panel-body">
                     <form action="{{ url_for(route_prefix ~ 'save') }}" method="post">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="revision" value="{{ draft_revision }}">
+                        <input type="hidden" name="revision" value="{{ revisions.snowfall_enabled }}">
                         <fieldset{% if unavailable %} disabled{% endif %}>
                             <legend class="sr-only">Snowfall settings</legend>
                             <div class="editor-field">
@@ -43,6 +45,35 @@
                         <div id="snowfallPreview" aria-hidden="true"></div>
                         <figcaption>Snowfall preview</figcaption>
                     </figure>
+                </div>
+            </section>
+            <section class="role-panel surface editor-setting-panel pyq-preview-panel" aria-labelledby="pyqPreviewHeading">
+                <div class="panel-heading"><h2 id="pyqPreviewHeading">PDF preview</h2><p>Show the PDF preview button in Notes, Digital Books, Assignments, MST Papers, and Previous Papers.</p></div>
+                <div class="editor-setting-panel-body">
+                    <form action="{{ url_for(route_prefix ~ 'save_pyq_preview') }}" method="post">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="revision" value="{{ revisions.pyq_preview_enabled }}">
+                        <fieldset{% if unavailable %} disabled{% endif %}>
+                            <legend class="sr-only">PDF preview settings</legend>
+                            <div class="editor-field">
+                                <label for="pyqPreviewEnabled">PDF preview</label>
+                                <select id="pyqPreviewEnabled" name="pyq_preview_enabled" aria-describedby="pyqPreviewHelp">
+                                    <option value="off"{% if not pyq_preview_enabled %} selected{% endif %}>Off</option>
+                                    <option value="on"{% if pyq_preview_enabled %} selected{% endif %}>On</option>
+                                </select>
+                                <p class="field-help" id="pyqPreviewHelp">Select On to try the sample before saving.</p>
+                            </div>
+                            <button type="submit" class="{{ 'primary' if admin_editor else 'primary-button' }}">Save PDF preview setting</button>
+                        </fieldset>
+                    </form>
+                    <div class="pyq-preview-sample">
+                        {% set sample_url = url_for('static', filename='pyq-preview/sample-paper.pdf') %}
+                        <h3>Sample exam paper</h3>
+                        <div class="bpq-actions">
+                            <a class="pyq-preview-sample-link" href="{{ sample_url }}" target="_blank" rel="noopener">Open PDF</a>
+                            {{ preview_button(sample_url, sample_url, 'Sample exam paper', 'Preview sample exam paper', id='pyqPreviewSample', disabled=unavailable or not pyq_preview_enabled) }}
+                        </div>
+                    </div>
                 </div>
             </section>
             <section class="role-panel surface department-panel" aria-labelledby="departmentsHeading">

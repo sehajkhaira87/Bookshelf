@@ -9,7 +9,7 @@
     const more = document.getElementById('moreNotifications');
     const retry = document.getElementById('retryNotifications');
     const readAll = document.getElementById('readAllNotifications');
-    let nextBefore = null, latestId = null, loading = false;
+    let nextBefore = null, latestId = null, loading = null;
 
     const photo = document.querySelector('.profile-photo');
     if (photo) {
@@ -41,15 +41,31 @@
         }
         return li;
     }
-    async function load(append = false, countOnly = false) {
-        if (loading) return;
-        loading = true; more.disabled = true; retry.hidden = true;
+    async function fetchInbox(url) {
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        return response.json();
+    }
+    function load(options = {}) {
+        if (!loading) loading = updateInbox(options).finally(() => { loading = null; });
+        return loading;
+    }
+    async function updateInbox({ append = false, countOnly = false, readOnOpen = false }) {
+        more.disabled = true;
+        if (!countOnly) retry.hidden = true;
         try {
             const url = new URL(root.dataset.endpoint, location.href);
             if (append && nextBefore) url.searchParams.set('before', nextBefore);
-            const response = await fetch(url, { cache: 'no-store' });
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            let data = await fetchInbox(url);
+            let readFailed = false;
+            if (readOnOpen && !panel.hidden && data.unread_count && data.items[0]) {
+                try {
+                    await markRead(`${root.dataset.endpoint}/read-all`, { through: data.items[0].id });
+                    data = await fetchInbox(url);
+                } catch (_) {
+                    readFailed = true;
+                }
+            }
             count.textContent = data.unread_count > 99 ? '99+' : String(data.unread_count);
             count.hidden = !data.unread_count;
             bell.setAttribute('aria-label', `Notifications, ${data.unread_count} unread`);
@@ -58,30 +74,38 @@
                 for (const item of data.items) list.append(row(item));
                 nextBefore = data.next_before; more.hidden = !nextBefore;
                 readAll.disabled = !data.unread_count || !latestId;
-                status.textContent = list.children.length ? '' : 'You’re all caught up. New official updates will appear here.';
+                status.textContent = list.children.length ? '' : 'You’re all caught up. New notifications will appear here.';
+                if (readFailed) {
+                    status.textContent = 'Could not confirm the read status. Please try again.';
+                    retry.hidden = false;
+                }
             }
             bell.removeAttribute('title');
         } catch (_) {
             bell.title = 'Notifications are temporarily unavailable';
             if (!countOnly) { status.textContent = 'Could not load notifications. Please try again.'; retry.hidden = false; }
-        } finally { loading = false; more.disabled = false; }
+        } finally { more.disabled = false; }
+    }
+    async function openInbox() {
+        await loading;
+        if (!panel.hidden) await load({ readOnOpen: true });
     }
     bell.addEventListener('click', () => {
         panel.hidden = !panel.hidden; bell.setAttribute('aria-expanded', String(!panel.hidden));
-        if (!panel.hidden) load();
+        if (!panel.hidden) openInbox();
     });
     document.getElementById('closeNotifications').addEventListener('click', () => { close(); bell.focus(); });
     document.addEventListener('click', event => { if (!root.contains(event.target)) close(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { close(); bell.focus(); } });
-    more.addEventListener('click', () => load(true));
-    retry.addEventListener('click', () => load());
+    more.addEventListener('click', () => load({ append: true }));
+    retry.addEventListener('click', openInbox);
     readAll.addEventListener('click', async () => {
         readAll.disabled = true;
         try { await markRead(`${root.dataset.endpoint}/read-all`, { through: latestId }); await load(); }
         catch (_) { status.textContent = 'Could not update your notifications. Please try again.'; readAll.disabled = false; }
     });
     // Refresh the count without moving focus or replacing an open inbox while it is being read.
-    setInterval(() => { if (!document.hidden) load(false, true); }, 30000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) load(false, true); });
-    load();
+    setInterval(() => { if (!document.hidden) load({ countOnly: true }); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load({ countOnly: true }); });
+    load({ countOnly: true });
 })();

@@ -6,7 +6,7 @@ from mysql_db import decode_roles, in_clause, transaction
 
 
 PAGE_SIZE = 25
-RESOURCE_CATEGORIES = ('notes', 'assignment', 'book')
+RESOURCE_CATEGORIES = ('notes', 'assignment', 'book', 'mst')
 
 
 def normalize_email(value):
@@ -121,7 +121,7 @@ def list_student_resources(search, status, page, admin_emails, actor_email):
                         NULLIF(TRIM(u.google_name), ''), u.name) AS contributor_name
         FROM resources r
         JOIN users u ON LOWER(TRIM(u.email)) = LOWER(TRIM(r.uploaded_by))
-        WHERE {clause} AND r.category IN ({category_placeholders})
+        WHERE {clause} AND r.category IN ({category_placeholders}) AND r.removed_at IS NULL
           AND (LOWER(r.title) LIKE LOWER(%s) ESCAPE '!'
                OR LOWER(COALESCE(r.subject_name, '')) LIKE LOWER(%s) ESCAPE '!'
                OR LOWER(r.uploaded_by) LIKE LOWER(%s) ESCAPE '!') {status_clause}

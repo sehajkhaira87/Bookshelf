@@ -4,14 +4,22 @@ Handles all resource metadata operations in MySQL:
 create table, add/get/update/delete resources.
 """
 
-from mysql_db import get_connection, transaction
+import logging
+
+from mysql.connector import Error, errorcode
+
+from audit_service import record_audit
+from mysql_db import ensure_column, get_connection, transaction
+
+
+logger = logging.getLogger(__name__)
 
 
 def get_resource_catalogue(category, branch=None, semester=None, search='', page=1):
     """Read a fresh, paginated student catalogue from verified uploads."""
     if category not in {'notes', 'assignment', 'book', 'mst'}:
         raise ValueError('Invalid resource category.')
-    where = ['category = %s', 'status = %s']
+    where = ['category = %s', 'status = %s', 'removed_at IS NULL']
     params = [category, 'verified']
     if branch:
         where.append('branch = %s')
@@ -52,7 +60,7 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
 
 
 def create_resources_table():
-    """Creates the resources table if it does not exist."""
+    """Create the resource catalogue and migrate contribution history fields."""
     conn = get_connection()
     if not conn:
         return False
@@ -69,15 +77,34 @@ def create_resources_table():
             file_name VARCHAR(500),
             file_size BIGINT,
             status VARCHAR(20) DEFAULT 'verified',
-            uploaded_by VARCHAR(100) DEFAULT 'admin',
+            uploaded_by VARCHAR(255) DEFAULT 'admin',
             subject_name VARCHAR(255),
-            created_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6)
+            created_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+            removed_at DATETIME(6),
+            removal_requested_at DATETIME(6),
+            removal_reason VARCHAR(1000),
+            removal_declined_at DATETIME(6)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs""")
-        print("[DBAgent] Resources table created successfully (or already exists).")
+            for name, definition in (
+                ('removed_at', 'DATETIME(6)'),
+                ('removal_requested_at', 'DATETIME(6)'),
+                ('removal_reason', 'VARCHAR(1000)'),
+                ('removal_declined_at', 'DATETIME(6)'),
+            ):
+                try:
+                    ensure_column(cur, 'resources', name, definition)
+                except Error as error:
+                    # Another worker may have added the column during startup.
+                    if error.errno != errorcode.ER_DUP_FIELDNAME:
+                        raise
+            cur.execute("""SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns
+                WHERE table_schema=DATABASE() AND table_name='resources' AND column_name='uploaded_by'""")
+            if cur.fetchone()[0] < 255:
+                cur.execute("ALTER TABLE resources MODIFY COLUMN uploaded_by VARCHAR(255) DEFAULT 'admin'")
         return True
 
-    except Exception as e:
-        print(f"[DBAgent] Error creating resources table: {e}")
+    except Exception:
+        logger.exception('Could not initialize the resource catalogue')
         return False
     finally:
         conn.close()
@@ -109,11 +136,12 @@ def add_resource(title, category, branch, semester, blob_url,
                 file_name, file_size, status, uploaded_by, subject_name
             ))
             resource_id = cur.lastrowid
-        print(f"[DBAgent] Resource '{title}' added with ID {resource_id}.")
+            record_audit(cur, 'resource.uploaded', actor_email=uploaded_by, target_type='resource',
+                         target_id=resource_id, category=category, to_status=status)
         return resource_id
 
-    except Exception as e:
-        print(f"[DBAgent] Error adding resource: {e}")
+    except Exception:
+        logger.exception('Could not save the resource record')
         return None
     finally:
         conn.close()
@@ -131,7 +159,7 @@ def get_resources(category=None, branch=None, semester=None, status=None, *, lim
         return []
 
     try:
-        query = "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE 1=1"
+        query = "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE removed_at IS NULL"
         params = []
 
         if category:
@@ -175,8 +203,8 @@ def get_resources(category=None, branch=None, semester=None, status=None, *, lim
 
         return resources
 
-    except Exception as e:
-        print(f"[DBAgent] Error fetching resources: {e}")
+    except Exception:
+        logger.exception('Could not load resources')
         return []
     finally:
         conn.close()
@@ -196,7 +224,7 @@ def get_resource_by_id(resource_id):
     try:
         with transaction(conn, dictionary=False) as cur:
             cur.execute(
-                "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE id = %s",
+                "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE id = %s AND removed_at IS NULL",
                 (resource_id,)
             )
             row = cur.fetchone()
@@ -219,45 +247,25 @@ def get_resource_by_id(resource_id):
             "created_at": str(row[11]) if row[11] else None,
         }
 
-    except Exception as e:
-        print(f"[DBAgent] Error fetching resource {resource_id}: {e}")
+    except Exception:
+        logger.exception('Could not load a resource record')
         return None
     finally:
         conn.close()
 
 
 def update_resource_status(resource_id, new_status):
-    """
-    Updates the status of a resource ('verified' or 'unverified').
-
-    Returns:
-        True on success, False on failure.
-    """
+    """Set an explicit resource status and return whether it could be saved."""
     if new_status not in ("verified", "unverified"):
-        print(f"[DBAgent] Invalid status: {new_status}")
         return False
 
-    conn = get_connection()
-    if not conn:
-        return False
+    from contribution_service import ContributionUnavailable, set_resource_status
 
     try:
-        with transaction(conn, dictionary=False) as cur:
-            cur.execute(
-                "UPDATE resources SET status = %s WHERE id = %s",
-                (new_status, resource_id)
-            )
-            updated = cur.rowcount > 0
-        if not updated:
-            return False
-        print(f"[DBAgent] Resource {resource_id} status updated to '{new_status}'.")
-        return True
-
-    except Exception as e:
-        print(f"[DBAgent] Error updating status: {e}")
+        return set_resource_status(resource_id, new_status)
+    except ContributionUnavailable:
+        logger.exception('Could not update resource status for %s', resource_id)
         return False
-    finally:
-        conn.close()
 
 
 def delete_resource(resource_id):
@@ -304,13 +312,13 @@ def get_resource_stats():
 
     try:
         with transaction(conn, dictionary=False) as cur:
-            cur.execute("SELECT COUNT(*) FROM resources")
+            cur.execute("SELECT COUNT(*) FROM resources WHERE removed_at IS NULL")
             total = cur.fetchone()[0]
 
-            cur.execute("SELECT category, COUNT(*) FROM resources GROUP BY category")
+            cur.execute("SELECT category, COUNT(*) FROM resources WHERE removed_at IS NULL GROUP BY category")
             by_category = dict(cur.fetchall())
 
-            cur.execute("SELECT status, COUNT(*) FROM resources GROUP BY status")
+            cur.execute("SELECT status, COUNT(*) FROM resources WHERE removed_at IS NULL GROUP BY status")
             by_status = dict(cur.fetchall())
 
         return {
@@ -319,8 +327,8 @@ def get_resource_stats():
             "by_status": by_status,
         }
 
-    except Exception as e:
-        print(f"[DBAgent] Error fetching stats: {e}")
+    except Exception:
+        logger.exception('Could not load resource statistics')
         return {}
     finally:
         conn.close()

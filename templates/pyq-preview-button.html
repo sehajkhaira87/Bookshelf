@@ -1,0 +1,11 @@
+{% macro preview_button(pdf_url, open_url, title, label, subject_code='', year='', id='', disabled=false) %}
+<button type="button" class="bpq-eye" data-pyq-preview
+        data-pdf-url="{{ pdf_url }}" data-open-url="{{ open_url }}" data-pdf-title="{{ title }}"
+        data-subject-code="{{ subject_code }}" data-exam-year="{{ year }}"
+        aria-label="{{ label }}" aria-haspopup="dialog"{% if id %} id="{{ id }}"{% endif %}{% if disabled %} disabled{% endif %}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+    </svg>
+</button>
+{% endmacro %}

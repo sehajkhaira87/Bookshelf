@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const nativeUpload = document.getElementById('native-upload');
     const nativeCamera = document.getElementById('native-camera');
     const fileNameDisplay = document.getElementById('file-name-display');
+    const photoOrder = document.getElementById('selected-photo-order');
     const feedback = document.getElementById('upload-feedback');
     const progressContainer = document.getElementById('upload-progress-container');
     const progress = document.getElementById('upload-progress');
@@ -22,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const configuredMaxBytes = Number(form.dataset.maxBytes);
     const maxBytes = Number.isFinite(configuredMaxBytes) && configuredMaxBytes > 0
         ? configuredMaxBytes : 50 * 1024 * 1024;
+    const maxPhotos = Number(form.dataset.maxPhotos);
     const allowedTypes = new Set([
         'application/pdf', 'application/x-pdf', 'image/jpeg', 'image/jpg',
         'image/pjpeg', 'image/png', 'image/webp', 'application/octet-stream',
@@ -57,31 +59,34 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedInput = null;
         fileNameDisplay.textContent = '';
         fileNameDisplay.removeAttribute('title');
+        photoOrder.replaceChildren();
+        photoOrder.classList.add('hidden');
     };
 
     const validationMessage = (input) => {
-        if (!input || input.files.length !== 1) {
-            return 'Choose one document to upload.';
+        if (!input || input.files.length === 0) {
+            return 'Choose one PDF or one or more photos to contribute.';
         }
-        const file = input.files[0];
-        const extension = file.name.split('.').pop().toLowerCase();
-        const extensions = input === nativeCamera
-            ? ['jpg', 'jpeg', 'png', 'webp'] : ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
-        if (!extensions.includes(extension) || (file.type && !allowedTypes.has(file.type))) {
-            return input === nativeCamera
-                ? 'Choose a JPG, PNG, or WEBP photo. For other camera formats, save a supported copy first.'
-                : 'Choose a PDF, JPG, PNG, or WEBP file.';
+        if (input.files.length > maxPhotos) {
+            return `Choose at most ${maxPhotos} photos per contribution.`;
         }
-        if (input === nativeCamera && file.type && file.type.startsWith('application/')
-            && file.type !== 'application/octet-stream') {
-            return 'Choose a JPG, PNG, or WEBP photo.';
+        let totalBytes = 0;
+        for (const file of input.files) {
+            const extension = file.name.split('.').pop().toLowerCase();
+            const isPhoto = ['jpg', 'jpeg', 'png', 'webp'].includes(extension);
+            const isPdf = input !== nativeCamera && extension === 'pdf';
+            if ((!isPhoto && !isPdf) || (file.type && !allowedTypes.has(file.type))) {
+                return input === nativeCamera
+                    ? 'Choose a JPG, PNG, or WEBP photo. For other camera formats, save a supported copy first.'
+                    : 'Choose a PDF or JPG, PNG, or WEBP photos.';
+            }
+            if (isPdf && input.files.length > 1) {
+                return 'Choose one PDF by itself or select only photos to combine into a PDF.';
+            }
+            if (file.size === 0) return 'A selected file is empty.';
+            totalBytes += file.size;
         }
-        if (file.size === 0) {
-            return 'This file is empty. Choose a document with content.';
-        }
-        if (file.size > maxBytes) {
-            return `This file is too large. Choose a file up to ${Math.round(maxBytes / (1024 * 1024))} MB.`;
-        }
+        if (totalBytes > maxBytes) return `Selected files must total ${Math.round(maxBytes / (1024 * 1024))} MB or less.`;
         return '';
     };
 
@@ -132,8 +137,19 @@ document.addEventListener('DOMContentLoaded', () => {
         inactiveInput.required = false;
         selectedInput.disabled = false;
         selectedInput.required = true;
-        fileNameDisplay.textContent = selectedInput.files[0].name;
-        fileNameDisplay.title = selectedInput.files[0].name;
+        const files = Array.from(selectedInput.files);
+        const multiple = files.length > 1;
+        fileNameDisplay.textContent = multiple ? `${files.length} photos in PDF page order` : files[0].name;
+        fileNameDisplay.title = fileNameDisplay.textContent;
+        photoOrder.replaceChildren();
+        photoOrder.classList.toggle('hidden', !multiple);
+        if (multiple) {
+            for (const file of files) {
+                const item = document.createElement('li');
+                item.textContent = file.name;
+                photoOrder.append(item);
+            }
+        }
         clearFeedback();
         showState(stateForm);
         titleInput.focus();
@@ -166,8 +182,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!form.reportValidity()) return;
 
         const data = new FormData(form);
-        // Set the single chosen file explicitly, even if a browser retains another selection.
-        data.set('file', selectedInput.files[0]);
+        data.delete('file');
+        for (const file of selectedInput.files) data.append('file', file);
         data.set('subject', subjectInput.value.trim());
         data.set('title', titleInput.value.trim());
         const controls = Array.from(panel.querySelectorAll('button, input, select'));
@@ -215,13 +231,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 subjectInput.setCustomValidity('');
                 clearSelection();
                 showState(stateStart);
-                showFeedback(response.message || 'Your contribution was uploaded and is awaiting approval.', 'success');
+                showFeedback(response.message || 'Your contribution was added to the library.', 'success');
                 startBtn.focus();
                 return;
             }
             let message = response && typeof response.message === 'string' ? response.message : '';
             if (!message) {
-                if (request.status === 413) message = 'This file is too large. Choose a file up to 50 MB.';
+                if (request.status === 413) message = 'Selected files must total 50 MB or less.';
                 else if (request.status === 503) message = 'Uploads are temporarily unavailable. Please try again shortly.';
                 else if (request.status === 401 || request.status === 403 || (request.status >= 200 && request.status < 300)) {
                     message = 'Your session may have expired. Refresh this page and sign in again before uploading.';

@@ -7,6 +7,7 @@ from unicodedata import category
 
 from mysql.connector import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
+from audit_service import record_audit
 from database import get_connection
 from mysql_db import ensure_column, transaction
 
@@ -168,6 +169,7 @@ def add_department(values, actor, icon_file=None):
             if exc.errno == 1062:
                 raise ValueError('This department code already exists. Choose a different code.') from exc
             raise
+        record_audit(cursor, 'department.added', actor_email=actor, target_type='department')
     return item
 
 

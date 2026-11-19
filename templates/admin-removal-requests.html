@@ -1,0 +1,72 @@
+{% extends 'admin-layout.html' %}
+{% from 'contribution-history-layout.html' import timestamp %}
+{% set active_page = 'removals' %}
+{% set page_title = 'Removal requests' %}
+{% set page_description = 'Review student requests in the order they were submitted.' %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-removal-requests.css') }}">
+{% endblock %}
+
+{% block page_content %}
+{% if error %}
+<p class="notice error" role="alert">{{ error }}</p>
+{% else %}
+<section class="surface" aria-labelledby="pending-removals">
+    <div class="surface-heading"><h2 id="pending-removals">Pending requests</h2></div>
+    {% if pending %}
+    <ol class="removal-requests" role="list">
+        {% for item in pending %}
+        {% set requested_at = item.removal_requested_at.isoformat() ~ '+00:00' %}
+        <li class="removal-request">
+            <div class="paper-title">
+                <span class="paper-symbol" aria-hidden="true">{{ icon('paper', 19) }}</span>
+                <div>
+                    <h3>{{ item.title }}</h3>
+                    <small class="cell-note">{{ item.uploaded_by }}</small>
+                </div>
+            </div>
+            <div>
+                <p class="removal-label">Requested</p>
+                <p class="removal-date">{{ timestamp(item.removal_requested_at) }}</p>
+            </div>
+            <div>
+                <p class="removal-label">Student’s reason</p>
+                <p class="removal-reason">{{ item.removal_reason }}</p>
+            </div>
+            <div class="removal-actions">
+                <details class="row-details">
+                    <summary>Approve removal</summary>
+                    <form method="post" class="inline-form" action="{{ url_for('admin_removal_decision', resource_id=item.id) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="decision" value="approve">
+                        <input type="hidden" name="requested_at" value="{{ requested_at }}">
+                        <label class="removal-confirm"><input type="checkbox" name="confirm_delete" value="yes" required> <span>Permanently delete the file and keep its entry in the student’s history.</span></label>
+                        <button class="danger-link" type="submit">Approve and remove</button>
+                    </form>
+                </details>
+                <form method="post" action="{{ url_for('admin_removal_decision', resource_id=item.id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="decision" value="decline">
+                    <input type="hidden" name="requested_at" value="{{ requested_at }}">
+                    <button class="secondary" type="submit">Decline request</button>
+                </form>
+            </div>
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="empty-state removal-empty">No pending requests{% if page > 1 %} on this page{% endif %}.</p>
+    {% endif %}
+    {% if page > 1 or more %}
+    <nav class="pagination" aria-label="Removal request pages">
+        <span>Page {{ page }}</span>
+        <div class="row-actions">
+            {% if page > 1 %}<a class="secondary" href="{{ url_for('admin_removal_requests', page=page-1) }}">{{ icon('back', 15) }} Previous</a>{% endif %}
+            {% if more %}<a class="secondary" href="{{ url_for('admin_removal_requests', page=page+1) }}">Next {{ icon('arrow', 15) }}</a>{% endif %}
+        </div>
+    </nav>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

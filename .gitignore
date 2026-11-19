@@ -15,9 +15,7 @@ venv/
 .DS_Store
 output/
 tmp/
-tests/*
-!tests/test_*.py
-tests/
+/tests/
 docs/
 checks/
 .env.*
@@ -26,3 +24,4 @@ mysql-migration-backups/
 /explanations/
 /AGENTS.md
 /tests_mysql/
+/instance/logs/

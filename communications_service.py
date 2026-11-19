@@ -1,11 +1,17 @@
 """Official announcements and private, persistent student notifications."""
 from contextlib import contextmanager
 from datetime import timezone
+import re
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from mysql.connector import IntegrityError
-from mysql_db import ensure_index, get_connection, in_clause, transaction as database_transaction
+from mysql.connector import Error, IntegrityError, errorcode
+from audit_service import record_audit
+from mysql_db import ensure_column, ensure_index, get_connection, in_clause, transaction as database_transaction
+
+
+CONTRIBUTION_ON_HOLD_TITLE = 'Contribution on hold'
+CONTRIBUTION_ON_HOLD_DESCRIPTION = 'was put on hold and hidden from the resource library.'
 
 
 @contextmanager
@@ -46,9 +52,15 @@ def create_schema(seed=True):
                 audience VARCHAR(20) NOT NULL CHECK (audience IN ('all', 'selected')),
                 created_by VARCHAR(255) NOT NULL,
                 created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-                request_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE
+                request_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+                is_moderation BOOLEAN NOT NULL DEFAULT FALSE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
         ''')
+        try:
+            ensure_column(cur, 'student_notifications', 'is_moderation', 'BOOLEAN NOT NULL DEFAULT FALSE')
+        except Error as exc:
+            if exc.errno != errorcode.ER_DUP_FIELDNAME:
+                raise
         cur.execute('''
             CREATE TABLE IF NOT EXISTS student_notification_recipients (
                 notification_id BIGINT NOT NULL,
@@ -121,6 +133,7 @@ def save_announcement(title, body, link_url, actor, revision):
             WHERE id=1 AND revision=%s''', (title, body, link_url, actor, int(revision)))
         if cur.rowcount != 1:
             raise ValueError('The announcement changed. Reload this page before saving.')
+        record_audit(cur, 'announcement.saved', actor_email=actor, target_type='announcement', target_id=1)
 
 
 def remove_announcement(actor, revision):
@@ -130,6 +143,7 @@ def remove_announcement(actor, revision):
             (actor, int(revision)))
         if cur.rowcount != 1:
             raise ValueError('The announcement changed. Reload this page before removing it.')
+        record_audit(cur, 'announcement.removed', actor_email=actor, target_type='announcement', target_id=1)
 
 
 def find_students(term, admin_emails):
@@ -184,7 +198,26 @@ def send_notification(title, body, link_url, audience, recipients, actor, reques
         count = cur.rowcount
         if not count or (audience == 'selected' and count != len(ids)):
             raise ValueError('One or more recipients are unavailable. Refresh your selection and try again.')
+        record_audit(cur, 'notification.sent', actor_email=actor, target_type='notification',
+                     target_id=notification_id, scope=audience, recipient_count=count)
         return count
+
+
+def add_contribution_notice(cursor, owner_email, title, body, actor_email):
+    """Notify the owner with the same transaction as the moderation action."""
+    email = str(owner_email or '').strip().casefold()
+    if '@' not in email:
+        return
+    cursor.execute('SELECT id FROM users WHERE email = %s FOR SHARE', (email,))
+    owner = cursor.fetchone()
+    if owner is None:
+        return
+    cursor.execute('''INSERT INTO student_notifications
+        (title, body, link_url, audience, created_by, request_key, is_moderation)
+        VALUES (%s,%s,'/dashboard/contributions','selected',%s,%s,TRUE)''',
+        (title, body, actor_email or 'bookshelf', str(uuid4())))
+    cursor.execute('''INSERT INTO student_notification_recipients (notification_id, user_id)
+        VALUES (%s,%s)''', (cursor.lastrowid, owner['id']))
 
 
 def history():
@@ -192,7 +225,7 @@ def history():
         cur.execute('''SELECT n.id, n.title, n.body, n.audience, n.created_at,
             COUNT(r.user_id) AS recipients, COUNT(r.read_at) AS read_count
             FROM student_notifications n LEFT JOIN student_notification_recipients r ON r.notification_id=n.id
-            GROUP BY n.id ORDER BY n.id DESC LIMIT 50''')
+            WHERE n.is_moderation=FALSE GROUP BY n.id ORDER BY n.id DESC LIMIT 50''')
         rows = [dict(row) for row in cur.fetchall()]
         for row in rows:
             row['created_at'] = _utc(row['created_at'])
@@ -204,12 +237,17 @@ def inbox(user_id, before=None):
         cur.execute('''SELECT COUNT(*) AS total FROM student_notification_recipients
             WHERE user_id=%s AND read_at IS NULL''', (user_id,))
         unread = cur.fetchone()['total']
-        cur.execute('''SELECT n.id, n.title, n.body, n.link_url, n.created_at, r.read_at
+        cur.execute('''SELECT n.id, n.title, n.body, n.link_url, n.created_at, r.read_at, n.is_moderation
             FROM student_notifications n JOIN student_notification_recipients r ON r.notification_id=n.id
             WHERE r.user_id=%s''' + (' AND n.id < %s' if before else '') + ' ORDER BY n.id DESC LIMIT 21',
             (user_id, before) if before else (user_id,))
         rows = [dict(row) for row in cur.fetchall()]
         for row in rows:
+            if row.pop('is_moderation') and row['title'] == 'Contribution unverified':
+                row['title'] = CONTRIBUTION_ON_HOLD_TITLE
+                row['body'] = re.sub(
+                    r'” was unverified and hidden from the resource library\.(?=\n\nReason: |\Z)',
+                    f'” {CONTRIBUTION_ON_HOLD_DESCRIPTION}', row['body'], count=1)
             row['created_at'] = _utc(row['created_at'])
             row['read_at'] = _utc(row['read_at'])
         return {'items': rows[:20], 'unread_count': unread,

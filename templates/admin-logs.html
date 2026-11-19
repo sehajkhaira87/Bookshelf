@@ -1,0 +1,78 @@
+{% extends 'admin-layout.html' %}
+{% set page_title = 'Logs' %}
+{% set active_page = 'logs' %}
+{% set page_description = 'Review administrative changes and service activity. Dates and times are shown in UTC.' %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-logs.css') }}">
+{% endblock %}
+
+{% block page_content %}
+<section class="surface log-panel" aria-labelledby="logs-heading">
+    <div class="surface-heading"><h2 id="logs-heading">{{ types[kind] }}</h2></div>
+    <nav class="log-tabs" aria-label="Log type">
+        {% for key, label in types.items() %}
+        <a class="{{ 'secondary' if key == kind else 'quiet' }}" href="{{ url_for('admin_logs', kind=key, **{'from': start_date, 'to': end_date}) }}"{% if key == kind %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+    <form class="table-toolbar log-filters" action="{{ url_for('admin_logs') }}" method="get">
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <label>From date <input type="date" name="from" value="{{ start_date }}" required></label>
+        <label>Through date <input type="date" name="to" value="{{ end_date }}" required></label>
+        {% if kind == 'operational' %}
+        <label>Level <select name="level"><option value="">All levels</option>
+            {% for option in levels %}<option{% if option == level %} selected{% endif %}>{{ option }}</option>{% endfor %}
+        </select></label>
+        {% else %}
+        {% if kind == 'audit' %}<label>Event name <input name="event" value="{{ event_filter }}" maxlength="80" placeholder="e.g. resource.uploaded"></label>{% endif %}
+        <label>Actor ID <input name="actor" value="{{ actor_filter }}" inputmode="numeric" maxlength="19"></label>
+        <label>Target ID <input name="target" value="{{ target_filter }}" inputmode="numeric" maxlength="19"></label>
+        {% endif %}
+        <button class="primary" type="submit">Apply filters</button>
+        <a class="quiet" href="{{ url_for('admin_logs', kind=kind) }}">Reset</a>
+    </form>
+
+    {% if error %}
+    <p class="empty-state" role="alert">{{ error }}</p>
+    {% elif rows %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="{{ types[kind] }} entries">
+        <table class="data-table log-table">
+            <thead><tr><th scope="col">Date and time (UTC)</th><th scope="col">Event</th><th scope="col">Actor</th><th scope="col">Details</th></tr></thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <td class="date-cell"><time datetime="{{ row.timestamp }}">{{ row.timestamp[:10] }}<span class="cell-note">{{ row.timestamp[11:23] }} UTC</span></time></td>
+                    <td><strong>{{ row.event }}</strong>{% if row.level %}<small class="cell-note">{{ row.level }}</small>{% endif %}</td>
+                    <td>{{ actor_urns.get(row.actor_id, '—') if row.actor_id is integer else '—' }}</td>
+                    <td>
+                        {% if row.message %}<div>{{ row.message }}</div>{% endif %}
+                        {% if row.route %}<div>{{ row.method }} {{ row.route }}</div>{% endif %}
+                        {% if row.status or row.duration_ms is defined %}<small class="cell-note">{% if row.status %}HTTP {{ row.status }}{% endif %}{% if row.status and row.duration_ms is defined %} · {% endif %}{% if row.duration_ms is defined %}{{ 'Average ' if row.request_count is defined }}{{ row.duration_ms }} ms{% endif %}</small>{% endif %}
+                        {% if row.request_count is defined %}
+                        <small class="cell-note">{{ row.request_count }} requests in {{ row.window_seconds }}s{% if row.p95_ms is defined %} · p95 ≤ {{ row.p95_ms }} ms{% endif %} · Peak {{ row.max_duration_ms }} ms · Worker {{ row.worker }}</small>
+                        <small class="cell-note">2xx {{ row.http_2xx|default(0) }} · 3xx {{ row.http_3xx|default(0) }} · 4xx {{ row.http_4xx|default(0) }} · 5xx {{ row.http_5xx|default(0) }}</small>
+                        <small class="cell-note">Heartbeats {{ row.heartbeat_requests|default(0) }} · Inbox {{ row.inbox_requests|default(0) }} · Presence {{ row.presence_requests|default(0) }} · PDFs {{ row.pdf_requests|default(0) }}</small>
+                        {% endif %}
+                        {% if row.dropped_before %}<small class="cell-note">{{ row.dropped_before }} preceding entries could not be saved by this worker.</small>{% endif %}
+                        {% if row.outcome or row.reason or row.provider %}<small class="cell-note">{{ [row.outcome, row.reason, row.provider]|select|join(' · ') }}</small>{% endif %}
+                        {% if row.target_type %}<div>{{ row.target_type|capitalize }}{% if row.target_id %} #{{ row.target_id }}{% endif %}</div>{% endif %}
+                        {% for key, value in (row.details or {}).items() %}
+                        <small class="cell-note">{{ key.replace('_', ' ')|capitalize }} {% if value is string or value is number %}{{ value }}{% else %}{{ value|join(', ') or 'None' }}{% endif %}</small>
+                        {% endfor %}
+                        {% if row.request_id %}<small class="cell-note">Request <code>{{ row.request_id }}</code></small>{% endif %}
+                        {% if row.exception %}<details class="row-details"><summary>{{ row.exception }}</summary><ul class="log-stack">{% for frame in row.stack %}<li><code>{{ frame }}</code></li>{% endfor %}</ul></details>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-state">No log entries match these filters.</p>
+    {% endif %}
+    {% if newest_url or older_url %}<nav class="pagination" aria-label="Log pages">
+        {% if newest_url %}<a class="secondary" href="{{ newest_url }}">Newest in this range</a>{% endif %}
+        {% if older_url %}<a class="secondary" href="{{ older_url }}">Older entries</a>{% endif %}
+    </nav>{% endif %}
+</section>
+{% endblock %}

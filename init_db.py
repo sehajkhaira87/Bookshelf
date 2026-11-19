@@ -1,6 +1,7 @@
 """Initialize all MySQL tables without importing or starting the Flask app."""
 import database
 import admin_user_service
+import audit_service
 import communications_service
 import department_service
 import pyq_service
@@ -17,6 +18,7 @@ def initialize_schema(seed=True):
     pyq_service.create_pyq_schema()
     communications_service.create_schema(seed=seed)
     admin_user_service.create_admin_user_schema()
+    audit_service.create_schema()
 
 
 if __name__ == '__main__':

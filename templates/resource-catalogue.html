@@ -1,15 +1,17 @@
 <!DOCTYPE html>
 {% from 'contributor-badge.html' import contributor_badge %}
+{% from 'pyq-preview-button.html' import preview_button %}
 <html lang="en">
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} · Bookshelf</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='books.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css', v='3') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
+    {% if pdf_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
 </head>
-<body>
+<body class="resource-catalogue-page">
 <div class="page-wrapper">
     <nav class="top-nav">
         <div class="brand">
@@ -18,11 +20,7 @@
         <a href="{{ url_for('dashboard') }}" class="back-btn">← Return to Dashboard</a>
     </nav>
     <header class="header-section"><div class="page-title"><h1>{{ title }}</h1><p>Browse uploaded study materials for your department and semester.</p></div></header>
-    <nav class="library-tabs" aria-label="Study materials">
-        {% for target, label in [('notes', 'Notes'), ('assignments', 'Assignments'), ('mst_papers', 'MST Papers'), ('books', 'Digital Books')] %}
-        <a href="{{ url_for(target, branch=branch, semester=semester) }}"{% if endpoint == target %} aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-    </nav>
+    {% include 'study-material-tabs.html' %}
     <form class="resource-filters" method="get" role="search">
         <label class="search-label">Search<input name="q" value="{{ search }}" maxlength="200" placeholder="Title or subject name"></label>
         <label>Department<select name="branch"><option value="">All departments</option>{% for department in site_departments() %}<option value="{{ department.code|lower }}"{% if branch == department.code|lower %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}</select></label>
@@ -49,7 +47,14 @@
             <p class="resource-uploader">Uploaded by <strong>{{ resource.uploader_label }}</strong></p>
             {% if resource.file_name %}<p class="resource-filename">{{ resource.file_name }}</p>{% endif %}
             {% if resource.file_size %}<p class="resource-size">{{ '%.2f'|format(resource.file_size / 1048576) }} MB</p>{% endif %}
-            <a class="resource-open" href="{{ resource.blob_url }}" target="_blank" rel="noopener">Open file ↗</a>
+            {% set has_preview = pdf_preview_enabled and resource.can_open_pdf %}
+            {% if has_preview %}<div class="bpq-actions">{% endif %}
+                <a class="resource-open" href="{{ resource.open_url }}" target="_blank" rel="noopener">{{ 'Open PDF' if resource.can_open_pdf else 'Open file' }} ↗</a>
+            {% if has_preview %}
+                {{ preview_button(url_for('resource_preview_pdf', category=category, resource_id=resource.id), resource.open_url,
+                                  resource.title, 'Preview ' ~ resource.title) }}
+            </div>
+            {% endif %}
         </article>
         {% else %}<div class="placeholder-card"><h2>No {{ title|lower }} found</h2><p>Try another search or clear the filters. New verified uploads will appear here.</p></div>{% endfor %}
     </main>

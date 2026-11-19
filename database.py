@@ -1,6 +1,7 @@
 import logging
 import re
 
+from mysql.connector import Error
 from werkzeug.security import check_password_hash
 
 from db_agent import create_resources_table
@@ -24,7 +25,7 @@ USER_RESULT_COLUMNS = (
 
 
 class LoginUnavailableError(RuntimeError):
-    """The account database is temporarily unavailable."""
+    """The account service could not complete a request."""
 
 
 def check_connection():
@@ -118,6 +119,16 @@ def create_tables():
         ensure_index(cur, 'users', 'idx_users_last_seen', 'last_seen_at DESC')
         ensure_index(cur, 'users', 'idx_users_preferred_name_lower', 'preferred_name')
         ensure_index(cur, 'users', 'idx_users_google_name_lower', 'google_name')
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS ldap_account_links (
+                directory_id VARCHAR(100) NOT NULL,
+                subject_id CHAR(36) NOT NULL,
+                user_id BIGINT NOT NULL,
+                PRIMARY KEY (directory_id, subject_id),
+                UNIQUE KEY ldap_user_per_directory (directory_id, user_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
+        """)
         conn.commit()
         logger.info("User table created or migrated successfully")
     except Exception:
@@ -265,6 +276,31 @@ def get_user_by_email(email):
         conn.close()
 
 
+def get_user_by_ldap_identity(directory_id, subject_id):
+    """Load a profile explicitly linked to this directory and stable user ID."""
+    conn = get_connection()
+    if not conn:
+        raise LoginUnavailableError('Your account is temporarily unavailable.')
+
+    cur = None
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            f"""SELECT {USER_SELECT_COLUMNS} FROM users
+                WHERE id = (SELECT user_id FROM ldap_account_links
+                            WHERE directory_id = %s AND subject_id = %s)""",
+            (directory_id, subject_id),
+        )
+        return _user_from_row(cur.fetchone())
+    except Error as error:
+        logger.error('Could not load a linked LDAP account.')
+        raise LoginUnavailableError('Your account is temporarily unavailable.') from error
+    finally:
+        if cur:
+            cur.close()
+        conn.close()
+
+
 def update_user_profile(email, preferred_name, department, urn, crn, semester_no):
     """Validate and persist a student's required onboarding details.
 
@@ -368,6 +404,9 @@ def verify_student_login(crn, password):
             return user_data
             
         return None
+    except Error as error:
+        logger.exception("Could not verify username/CRN login")
+        raise LoginUnavailableError('Sign-in is temporarily unavailable.') from error
     except Exception:
         logger.exception("Could not verify username/CRN login")
         return None

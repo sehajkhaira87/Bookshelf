@@ -39,7 +39,7 @@
             <tbody>
             {% for paper in papers %}
             <tr>
-                <td><div class="paper-title"><span class="paper-symbol">{{ icon('paper', 19) }}</span><div><a class="file-link" href="{{ paper.blob_url }}" target="_blank" rel="noopener">{{ paper.title }} {{ icon('external', 13) }}</a><small class="cell-note">{{ paper.original_filename }}</small></div></div></td>
+                <td><div class="paper-title"><span class="paper-symbol">{{ icon('paper', 19) }}</span><div><a class="file-link" href="{{ paper.open_url }}" target="_blank" rel="noopener"{% if paper.can_open_pdf %} aria-label="Open PDF for {{ paper.title }}"{% endif %}>{{ paper.title }} {{ icon('external', 13) }}</a><small class="cell-note">{{ paper.original_filename }}</small></div></div></td>
                 <td class="date-cell">{{ paper.year }}</td>
                 <td><div class="row-actions">
                     <details class="row-details">

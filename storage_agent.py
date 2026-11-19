@@ -1,25 +1,27 @@
-"""
-AGENT 1 — Storage Agent
-Handles all Azure Blob Storage operations: upload, delete, list.
-"""
+"""File storage for Bookshelf, backed by Azure Blob Storage."""
 
+import logging
 import os
 import uuid
+from urllib.parse import unquote, urlsplit
+
 from werkzeug.utils import secure_filename
-from azure.storage.blob import BlobServiceClient
+from azure.core.exceptions import ResourceNotFoundError
+from azure.storage.blob import BlobServiceClient, ContentSettings
 from dotenv import load_dotenv
 
 load_dotenv()
 
 CONNECTION_STRING = os.getenv("s_connection_string")
+logger = logging.getLogger(__name__)
 
 # Map form category values to Azure container names
 CATEGORY_CONTAINER_MAP = {
     "pyq": "pyq",
-    "mst": "pyq",
     "assignment": "assignments",
     "book": "notes",
     "notes": "notes",
+    "mst": "notes",
 }
 
 
@@ -27,14 +29,14 @@ def get_blob_service():
     """Returns a BlobServiceClient instance."""
     try:
         return BlobServiceClient.from_connection_string(CONNECTION_STRING)
-    except Exception as e:
-        print(f"[StorageAgent] Error creating BlobServiceClient: {e}")
+    except Exception:
+        logger.exception('Could not initialize file storage')
         return None
 
 
 def upload_file(file_stream, original_filename, category):
     """
-    Uploads a file to the correct Azure container based on category.
+    Store a file by category and return its URL in the ``blob_url`` field.
 
     Args:
         file_stream: The file object / stream to upload.
@@ -47,7 +49,7 @@ def upload_file(file_stream, original_filename, category):
     """
     container_name = CATEGORY_CONTAINER_MAP.get(category)
     if not container_name:
-        print(f"[StorageAgent] Unknown category: {category}")
+        logger.warning('Rejected a file with an unsupported storage category')
         return None
 
     blob_service = get_blob_service()
@@ -64,29 +66,38 @@ def upload_file(file_stream, original_filename, category):
         container_client = blob_service.get_container_client(container_name)
         blob_client = container_client.get_blob_client(blob_name)
 
-        blob_client.upload_blob(file_stream, overwrite=True)
+        lower_filename = safe_filename.lower()
+        if lower_filename.endswith('.pdf'):
+            pdf_headers = ContentSettings(content_type='application/pdf', content_disposition='inline')
+            blob_client.upload_blob(file_stream, overwrite=True, content_settings=pdf_headers)
+        elif lower_filename.endswith(('.jpg', '.jpeg')):
+            image_headers = ContentSettings(content_type='image/jpeg')
+            blob_client.upload_blob(file_stream, overwrite=True, content_settings=image_headers)
+        else:
+            blob_client.upload_blob(file_stream, overwrite=True)
 
         # Build the public URL 
         blob_url = blob_client.url
 
-        print(f"[StorageAgent] Uploaded '{blob_name}' to container '{container_name}'")
         return {
             "blob_url": blob_url,
             "blob_name": blob_name,
             "container": container_name,
         }
 
-    except Exception as e:
-        print(f"[StorageAgent] Upload error: {e}")
+    except Exception:
+        logger.exception('Could not upload the file to storage')
         return None
+    finally:
+        blob_service.close()
 
 
 def delete_file(blob_url):
     """
-    Deletes a blob from Azure Storage given its full URL.
+    Ensure the file at the given storage URL is absent.
 
     Args:
-        blob_url: The full public URL of the blob.
+        blob_url: The URL previously returned by upload_file.
 
     Returns:
         True on success, False on failure.
@@ -98,25 +109,29 @@ def delete_file(blob_url):
     try:
         # Parse container and blob name from the URL
         # URL format: https://<account>.blob.core.windows.net/<container>/<blob_name>
-        parts = blob_url.split(".blob.core.windows.net/")
-        if len(parts) != 2:
-            print(f"[StorageAgent] Could not parse blob URL: {blob_url}")
+        url = urlsplit(blob_url)
+        if url.scheme != 'https' or url.netloc != urlsplit(blob_service.url).netloc:
+            logger.warning('Refused to delete a file outside the configured storage account')
             return False
 
-        path = parts[1]
-        container_name = path.split("/")[0]
-        blob_name = "/".join(path.split("/")[1:])
+        container_name, _, blob_name = unquote(url.path).lstrip('/').partition('/')
+        if not container_name or not blob_name:
+            return False
 
         container_client = blob_service.get_container_client(container_name)
         blob_client = container_client.get_blob_client(blob_name)
-        blob_client.delete_blob()
+        blob_client.delete_blob(connection_timeout=5, read_timeout=10, retry_total=0)
 
-        print(f"[StorageAgent] Deleted '{blob_name}' from '{container_name}'")
         return True
 
-    except Exception as e:
-        print(f"[StorageAgent] Delete error: {e}")
+    except ResourceNotFoundError as error:
+        # A previous attempt may have deleted the blob before the DB commit.
+        return error.error_code == 'BlobNotFound'
+    except Exception:
+        logger.exception('Could not delete the file from storage')
         return False
+    finally:
+        blob_service.close()
 
 
 def list_files(container_name):
@@ -149,6 +164,6 @@ def list_files(container_name):
 
         return result
 
-    except Exception as e:
-        print(f"[StorageAgent] List error: {e}")
+    except Exception:
+        logger.exception('Could not list files in storage')
         return []

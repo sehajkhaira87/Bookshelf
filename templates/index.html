@@ -29,27 +29,20 @@
         <section class="hero">
             <header class="navbar">
                 <div class="logo">
-    <img 
-        src="{{ url_for('static', filename='images/logo.svg') }}" 
-        alt="Bookshelf Logo"
-        class="bookshelf-logo"
-    >
-    
-    
-    
-    <div class="gndec-logo-wrap">
-        <picture>
-            <source media="(max-width: 820px)" type="image/webp" srcset="{{ url_for('static', filename='images/gndec-mobile.webp') }}">
-            <img src="{{ url_for('static', filename='images/gndec-logo.png') }}" alt="GNDEC Logo" class="gndec-logo" width="256" height="256">
-        </picture>
-    </div>
-</div>
+                    <div class="gndec-logo-wrap">
+                        <picture>
+                            <source media="(max-width: 820px)" type="image/webp" srcset="{{ url_for('static', filename='images/gndec-mobile.webp') }}">
+                            <img src="{{ url_for('static', filename='images/gndec-logo.png') }}" alt="GNDEC Logo" class="gndec-logo" width="256" height="256">
+                        </picture>
+                    </div>
+                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf Logo" class="bookshelf-logo">
+                </div>
                 <nav class="nav-links">
                     <a href="#">Home</a>
                     <a href="#">About</a>
                     <a href="mailto:support@bookshelf.com?subject=Bookshelf%20Inquiry%20-%20GNDEC">Contact</a>
-                    <a href="/login" class="login-btn">
-                        <span>Login</span>
+                    <a href="{{ account_href }}" class="login-btn">
+                        <span>{{ account_label }}</span>
                         <span class="arrow">→</span>
                     </a>
                 </nav>
@@ -209,7 +202,7 @@
                             <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                         </svg>
                     </button>
-                    <a href="{{ url_for('login') }}" class="p2nav-login">Login</a>
+                    <a href="{{ account_href }}" class="p2nav-login">{{ account_label }}</a>
                 </div>
             </nav>
         </div>

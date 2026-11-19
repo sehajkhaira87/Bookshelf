@@ -3,11 +3,12 @@ import hashlib
 from datetime import date
 
 from mysql.connector import IntegrityError
+from audit_service import record_audit
 from database import get_connection
 from mysql_db import ensure_column, ensure_index, transaction
 
 
-def query(sql, parameters=(), one=False, inserted_id=False):
+def query(sql, parameters=(), one=False, inserted_id=False, *, audit_event=None, actor_email=None, target_id=None):
     """Read rows or execute a write in a committed MySQL transaction.
 
     Writes normally return the affected-row count; inserts can request the new ID.
@@ -20,7 +21,11 @@ def query(sql, parameters=(), one=False, inserted_id=False):
             cur.execute(sql, parameters)
             if cur.description:
                 return cur.fetchone() if one else cur.fetchall()
-            return cur.lastrowid if inserted_id else cur.rowcount
+            result = cur.lastrowid if inserted_id else cur.rowcount
+            if result and audit_event:
+                record_audit(cur, audit_event, actor_email=actor_email,
+                             target_type='pyq', target_id=result if inserted_id else target_id)
+            return result
     finally:
         conn.close()
 
@@ -106,20 +111,21 @@ def import_pdf(stream, filename, subject_code, subject_name, year, actor):
             (subject_code, subject_name, year, blob_url, original_filename,
              file_size, file_hash, uploaded_by)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (code, name, year, url, filename, size, digest, actor), inserted_id=True)
+            (code, name, year, url, filename, size, digest, actor), inserted_id=True,
+            audit_event='pyq.uploaded', actor_email=actor)
     except IntegrityError as exc:
         if exc.errno == 1062:
             # Another uploader may save the same hash after the first SELECT.
             # Keep that record, remove this upload, and report the duplicate.
             if not delete_file(url):
-                raise RuntimeError("Duplicate detected; Azure cleanup failed for " + url) from exc
+                raise RuntimeError("Duplicate detected and file cleanup failed.") from exc
             return None, False
         if not delete_file(url):
-            raise RuntimeError("Database save failed; Azure cleanup also failed for " + url) from exc
+            raise RuntimeError("Database save and file cleanup both failed.") from exc
         raise
     except Exception:
         if not delete_file(url):
-            raise RuntimeError("Database save failed; Azure cleanup also failed for " + url)
+            raise RuntimeError("Database save and file cleanup both failed.")
         raise
     return int(paper_id), True
 
@@ -158,5 +164,30 @@ def rename_pyq(paper_id, subject_name, expected_name):
         raise ValueError('Enter a subject name between 1 and 255 characters.')
     row = query('''UPDATE pyqs SET subject_name=%s, updated_at=CURRENT_TIMESTAMP
         WHERE id=%s AND CAST(subject_name AS BINARY)=CAST(%s AS BINARY)''',
-        (name, paper_id, expected_name))
+        (name, paper_id, expected_name), audit_event='pyq.renamed', target_id=paper_id)
     return bool(row)
+
+
+class PaperStorageError(RuntimeError):
+    """A paper's file could not be removed from storage."""
+
+
+def delete_pyq(paper_id):
+    from storage_agent import delete_file
+
+    conn = get_connection()
+    if conn is None:
+        raise RuntimeError('The PYQ database is unavailable.')
+    try:
+        with transaction(conn) as cur:
+            cur.execute('SELECT blob_url FROM pyqs WHERE id=%s FOR UPDATE', (paper_id,))
+            paper = cur.fetchone()
+            if not paper:
+                return False
+            cur.execute('DELETE FROM pyqs WHERE id=%s', (paper_id,))
+            record_audit(cur, 'pyq.deleted', target_type='pyq', target_id=paper_id)
+            if not delete_file(paper['blob_url']):
+                raise PaperStorageError('Cloud deletion failed; the record was kept for retry.')
+            return True
+    finally:
+        conn.close()

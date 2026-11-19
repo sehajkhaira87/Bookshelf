@@ -22,9 +22,11 @@
     {% set admin_name = identity.get('name') or 'Administrator' %}
     {% set sections = [
         ('Workspace', [('overview', 'Overview', 'overview', url_for('admin_dashboard')),
-                       ('appearance', 'UI editor', 'appearance', url_for('admin_ui_editor_dashboard'))]),
+                       ('appearance', 'UI editor', 'appearance', url_for('admin_ui_editor_dashboard')),
+                       ('logs', 'Logs', 'paper', url_for('admin_logs'))]),
         ('Library', [('library', 'Resources', 'library', url_for('admin_dashboard', panel='library')),
-                     ('pyqs', 'Exam papers', 'paper', url_for('admin_pyqs'))]),
+                     ('pyqs', 'Exam papers', 'paper', url_for('admin_pyqs')),
+                     ('removals', 'Removal requests', 'paper', url_for('admin_removal_requests'))]),
         ('Community', [('users', 'Students', 'users', url_for('admin_dashboard', panel='users')),
                        ('communications', 'Notices & notifications', 'bell', url_for('admin_communications')),
                        ('roles', 'Role assignments', 'roles', url_for('admin_roles'))])

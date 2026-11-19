@@ -1,9 +1,17 @@
+import logging
+import mimetypes
 import os
 import secrets
 import zipfile
+import audit_service
+from admin_log_routes import register_routes as register_admin_log_routes
+from bookshelf_logs import configure_logging, log_event
 import communications_service
+import contribution_service
+from contribution_upload import MAX_CONTRIBUTION_PHOTOS, ContributionUploadError, prepare_contribution_upload
+import ldap_auth
 from communications_routes import register_routes as register_communications_routes
-from role_access import is_administrator, profile_roles, ROLE_LABELS
+from role_access import current_actor_email, is_administrator, profile_roles, ROLE_LABELS
 from role_routes import register_routes as register_role_routes
 import role_service
 import ui_settings_service
@@ -11,12 +19,14 @@ import department_service
 from user_manager_routes import register_routes as register_user_manager_routes
 from ui_editor_routes import register_routes as register_ui_editor_routes
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from flask import (
     Flask, abort, flash, jsonify, redirect, render_template,
-    request, session, url_for, g,
+    request, session, url_for, g, send_file,
 )
 from authlib.integrations.flask_client import OAuth
 from database import (
@@ -25,6 +35,7 @@ from database import (
     check_connection,
     create_tables,
     get_user_by_email,
+    get_user_by_ldap_identity,
     update_user_profile,
     verify_student_login,
 )
@@ -41,11 +52,17 @@ from admin_user_service import (
     set_contributor_badge,
     unban_user,
 )
-from storage_agent import upload_file, delete_file
-from pyq_service import create_pyq_schema, import_pdf, list_pyqs, get_pyq_summary, rename_pyq, query as pyq_query
+from storage_agent import CATEGORY_CONTAINER_MAP, upload_file, delete_file
+from pyq_preview import (
+    MAX_PREVIEW_BYTES, load_preview_pdf, load_resource_preview_pdf, preview_storage_hosts, supports_preview_url,
+)
+from pyq_service import (
+    PaperStorageError, create_pyq_schema, delete_pyq, import_pdf, list_pyqs,
+    get_pyq_summary, rename_pyq, query as pyq_query,
+)
 from db_agent import (
     add_resource, get_resources, get_resource_by_id,
-    update_resource_status, delete_resource, get_resource_stats, get_resource_catalogue
+    get_resource_stats, get_resource_catalogue
 )
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -78,7 +95,6 @@ ALLOWED_EXTENSIONS = {
 ALLOWED_CATEGORIES = {"assignment", "book", "notes"}
 ALLOWED_SEMESTERS = {str(value) for value in range(1, 9)}
 CONTRIBUTION_CATEGORIES = {"mst", "notes", "assignment"}
-CONTRIBUTION_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
 
 
 def file_content_matches_extension(file_stream, extension):
@@ -113,6 +129,8 @@ def file_content_matches_extension(file_stream, extension):
 
     return False
 
+# Some Windows installations map PDF.js modules to text/plain.
+mimetypes.add_type('text/javascript', '.mjs')
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
@@ -125,9 +143,18 @@ app.config.update(
     MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE') == '1',
+    SESSION_REFRESH_EACH_REQUEST=True,
     ADMIN_EMAILS=ADMIN_EMAILS,
     ROLE_PROFILE_LOADER=lambda email: get_user_by_email(email),
 )
+configure_logging(app)
+
+
+student_auth = os.getenv('BOOKSHELF_STUDENT_AUTH', 'local').strip().lower()
+if student_auth not in {'local', 'ldap'}:
+    raise RuntimeError('BOOKSHELF_STUDENT_AUTH must be local or ldap.')
+app.config['LDAP_AUTH'] = ldap_auth.LDAPAuth.from_env() if student_auth == 'ldap' else None
 
 
 # Existing administrator accounts were created using Google and may have no
@@ -148,6 +175,10 @@ google = oauth.register(
 # Limit startup to one availability check before attempting migrations.
 # Public pages can still load when the database is temporarily unreachable.
 if check_connection() and create_tables():
+    try:
+        audit_service.create_schema()
+    except Exception:
+        app.logger.exception('Could not initialize audit history')
     try:
         department_service.create_schema()
     except Exception:
@@ -173,6 +204,7 @@ else:
     app.logger.warning(
         'Database unavailable: starting Bookshelf with database features temporarily unavailable.'
     )
+log_event('service.started')
 
 # PUBLIC ROUTES
 
@@ -188,69 +220,106 @@ def account_service_unavailable(error):
 
 @app.route('/')
 def home():
-    return render_template('index.html')
+    destination = signed_in_dashboard()
+    return render_template(
+        'index.html', account_href=url_for(destination or 'login'),
+        account_label='Dashboard' if destination else 'Login',
+    )
+
+
+def signed_in_dashboard():
+    if is_administrator():
+        return 'admin_dashboard'
+    if session.get('user'):
+        return 'dashboard'
+    return None
 
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'GET':
-        if is_administrator():
-            return redirect(url_for('admin_dashboard'))
+        destination = signed_in_dashboard()
+        if destination:
+            return redirect(url_for(destination))
         return render_template('login.html')
-        
-    crn = request.form.get('username') or request.form.get('crn')
+
+    directory = app.config['LDAP_AUTH']
+    provider = 'ldap' if directory else 'local'
+    if directory:
+        validate_csrf_token()
+
+    identifier = request.form.get('username') or request.form.get('crn')
     password = request.form.get('password')
 
-    if not crn or not password:
-        flash("Please enter your username or CRN and password.", "error")
+    if not identifier or not password:
+        log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='missing_credentials')
+        label = 'directory username' if directory else 'username or CRN'
+        flash(f'Please enter your {label} and password.', 'error')
         return redirect(url_for('login'))
 
-    # Ping the database to securely verify the CRN and hashed password
     try:
-        user = verify_student_login(crn, password)
+        if directory:
+            subject_id = directory.verify_login(identifier, password)
+            user = get_user_by_ldap_identity(directory.directory_id, subject_id) if subject_id else None
+        else:
+            user = verify_student_login(identifier, password)
     except LoginUnavailableError:
+        log_event('auth.login_unavailable', level=logging.ERROR, provider=provider)
         flash("Sign-in is temporarily unavailable. Please try again shortly.", "error")
         return redirect(url_for('login'))
-    
-    if not user:
-        flash("Incorrect username, CRN, or password. Please try again.", "error")
+
+    email = normalize_email(user.get('email')) if user else ''
+    if not user or (directory and email in ADMIN_EMAILS):
+        log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='credentials_rejected')
+        if directory:
+            message = 'Directory sign-in failed. Check your credentials or contact Bookshelf support.'
+        else:
+            message = 'Incorrect username, CRN, or password. Please try again.'
+        flash(message, 'error')
         return redirect(url_for('login'))
 
     if user.get('is_banned'):
+        log_event('auth.login_failed', level=logging.WARNING, provider=provider,
+                  reason='account_suspended', actor_id=user.get('id'))
         flash("This account has been banned. Contact an administrator for help.", "error")
         return redirect(url_for('login'))
 
     session.clear()
+    session.permanent = True
     session['is_admin'] = False
-    
-    email = normalize_email(user.get('email', ''))
+
     if email in ADMIN_EMAILS:
         session['is_admin'] = True
-        session['admin_user'] = {'email': email, 'name': user.get('display_name')}
+        session['admin_user'] = {'id': user.get('id'), 'email': email, 'name': user.get('display_name')}
+        log_event('auth.login_succeeded', provider=provider)
         return redirect(url_for('admin_dashboard'))
 
     session['user'] = {
-        'email': email, 
+        'id': user.get('id'),
+        'email': email,
         'name': user.get('display_name'),
         'crn': user.get('crn'),
         'picture': ''
     }
+    log_event('auth.login_succeeded', provider=provider)
     return redirect(url_for('dashboard'))
 
 
 @app.get('/auth/google')
 def auth_google():
     """Start administrator Google login using the previously registered callback."""
+    if is_administrator():
+        return redirect(url_for('admin_dashboard'))
     if not app.config['GOOGLE_ADMIN_LOGIN_ENABLED']:
+        log_event('auth.login_unavailable', level=logging.WARNING, provider='google', reason='not_configured')
         flash('Administrator Google sign-in is not configured. Contact the site owner.', 'error')
         return redirect(url_for('admin_panel'))
-    session.clear()
     session['oauth_intent'] = 'admin'
     try:
         return google.authorize_redirect(url_for('callback', _external=True), prompt='select_account')
     except Exception:
-        session.clear()
-        app.logger.error('Could not start administrator Google sign-in')
+        session.pop('oauth_intent', None)
+        log_event('auth.login_unavailable', level=logging.ERROR, provider='google', reason='redirect_failed')
         flash('Google sign-in is temporarily unavailable. Please try again.', 'error')
         return redirect(url_for('admin_panel'))
 
@@ -259,6 +328,7 @@ def auth_google():
 def callback():
     """Exchange and validate Google's response before granting allowlisted access."""
     if session.pop('oauth_intent', None) != 'admin' or not app.config['GOOGLE_ADMIN_LOGIN_ENABLED']:
+        log_event('auth.login_failed', level=logging.WARNING, provider='google', reason='invalid_login_session')
         flash('Start administrator sign-in again from this page.', 'error')
         return redirect(url_for('admin_panel'))
     try:
@@ -266,39 +336,46 @@ def callback():
         token = google.authorize_access_token()
         user_info = token.get('userinfo') if isinstance(token, Mapping) else None
     except Exception:
-        session.clear()
-        app.logger.error('Administrator Google sign-in could not be completed')
+        log_event('auth.login_failed', level=logging.WARNING, provider='google', reason='provider_error')
         flash('Google sign-in could not be completed. Please try again.', 'error')
         return redirect(url_for('admin_panel'))
 
-    session.clear()
     if not isinstance(user_info, Mapping):
+        log_event('auth.login_failed', level=logging.WARNING, provider='google', reason='missing_profile')
         flash('Google did not return a valid profile. Please try again.', 'error')
         return redirect(url_for('admin_panel'))
     email = normalize_email(user_info.get('email'))
     verified = user_info.get('email_verified')
     if not email or not (verified is True or verified == 'true'):
+        log_event('auth.login_failed', level=logging.WARNING, provider='google', reason='unverified_identity')
         flash('A verified Google email address is required.', 'error')
         return redirect(url_for('admin_panel'))
     if email not in ADMIN_EMAILS:
+        log_event('auth.login_failed', level=logging.WARNING, provider='google', reason='not_authorized')
         flash('This Google account is not authorized for administrator access.', 'error')
         return redirect(url_for('admin_panel'))
     try:
         profile = get_user_by_email(email)
     except Exception:
-        app.logger.error('Could not load the administrator account during sign-in')
+        log_event('auth.login_unavailable', level=logging.ERROR, provider='google', reason='profile_lookup_failed')
         profile = None
     if not profile:
         flash('Your administrator account could not be loaded. Contact the site owner.', 'error')
         return redirect(url_for('admin_panel'))
     if profile.get('is_banned'):
+        log_event('auth.login_failed', level=logging.WARNING, provider='google',
+                  reason='account_suspended', actor_id=profile.get('id'))
         flash('This account has been banned. Contact an administrator for help.', 'error')
         return redirect(url_for('admin_panel'))
+    session.clear()
+    session.permanent = True
     session['is_admin'] = True
     session['admin_user'] = {
+        'id': profile.get('id'),
         'email': email,
         'name': profile.get('display_name') or str(user_info.get('name') or '').strip() or email.split('@')[0],
     }
+    log_event('auth.login_succeeded', provider='google')
     return redirect(url_for('admin_dashboard'))
 
 
@@ -344,6 +421,8 @@ def dashboard():
 
 @app.route('/logout')
 def logout():
+    if session.get('user') or session.get('admin_user'):
+        log_event('auth.signed_out')
     session.clear()
     return redirect(url_for('home'))
 
@@ -363,6 +442,7 @@ def admin_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not is_administrator():
+            log_event('security.access_denied', level=logging.WARNING, reason='admin_required')
             return redirect(url_for('admin_panel'))
         return view(*args, **kwargs)
 
@@ -381,16 +461,19 @@ def csrf_token():
 app.jinja_env.globals['csrf_token'] = csrf_token
 
 
+def validate_csrf_token():
+    expected_token = session.get('_csrf_token', '')
+    supplied_token = request.form.get('_csrf_token', '')
+    if not expected_token or not secrets.compare_digest(expected_token.encode(), supplied_token.encode()):
+        log_event('security.csrf_rejected', level=logging.WARNING)
+        abort(400, description="Invalid or missing CSRF token.")
+
+
 def csrf_protected(view):
     """Reject state-changing requests without the session's CSRF token."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        expected_token = session.get('_csrf_token', '')
-        supplied_token = request.form.get('_csrf_token', '')
-        if not expected_token or not supplied_token or not secrets.compare_digest(
-            expected_token, supplied_token
-        ):
-            abort(400, description="Invalid or missing CSRF token.")
+        validate_csrf_token()
         return view(*args, **kwargs)
 
     return wrapped
@@ -450,7 +533,9 @@ def admin_dashboard():
     if panel == 'upload':
         return render_template('admin-dashboard.html', panel=panel)
     if panel == 'library':
-        return render_template('admin-dashboard.html', panel=panel, resources=get_resources())
+        resources = get_resources()
+        _set_resource_open_links(resources, 'admin_open_resource_pdf')
+        return render_template('admin-dashboard.html', panel=panel, resources=resources)
     if panel == 'users':
         users, warnings_by_user = _admin_user_directory()
         return render_template('admin-dashboard.html', panel=panel, users=users,
@@ -465,7 +550,9 @@ def admin_dashboard():
         flash('PYQ statistics are temporarily unavailable.', 'error')
     if not stats:
         flash('Resource statistics are temporarily unavailable.', 'error')
-    return render_template('admin-dashboard.html', panel=panel, resources=get_resources(limit=6),
+    resources = get_resources(limit=6)
+    _set_resource_open_links(resources, 'admin_open_resource_pdf')
+    return render_template('admin-dashboard.html', panel=panel, resources=resources,
                            stats=stats, pyq_total=pyq_total)
 
 
@@ -664,7 +751,7 @@ def upload():
         if cleanup_succeeded:
             flash("The database save failed, so the uploaded file was removed.", "error")
         else:
-            app.logger.error("Orphaned blob after database failure: %s", blob_url)
+            app.logger.error("Could not clean up an uploaded resource after a database failure")
             flash("The database save failed and cloud cleanup also failed.", "error")
         return redirect(destination)
 
@@ -683,19 +770,20 @@ def _admin_library_url():
 @admin_required
 @csrf_protected
 def toggle_status(resource_id):
-    """Toggles a resource between verified and unverified."""
+    """Set the resource status selected in the admin library."""
     destination = _admin_library_url()
-    resource = get_resource_by_id(resource_id)
-    if not resource:
-        flash("Resource not found.", "error")
-        return redirect(destination)
-
-    new_status = "unverified" if resource["status"] == "verified" else "verified"
-    if not update_resource_status(resource_id, new_status):
-        flash("Failed to update the resource status.", "error")
-        return redirect(destination)
-
-    flash(f"Status updated to '{new_status}'.", "success")
+    status = request.form.get('status')
+    try:
+        updated = contribution_service.set_resource_status(
+            resource_id, status, actor_email=current_actor_email(), reason=request.form.get('reason'))
+    except ValueError as error:
+        flash(str(error), 'error')
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not change resource verification for %s', resource_id)
+        flash('The resource status could not be saved. Please try again.', 'error')
+    else:
+        flash('Resource verification updated.' if updated else 'Resource not found.',
+              'success' if updated else 'error')
     return redirect(destination)
 
 
@@ -703,34 +791,23 @@ def toggle_status(resource_id):
 @admin_required
 @csrf_protected
 def admin_delete(resource_id):
-    """Deletes a resource from both Azure Storage and the database."""
+    """Remove a resource from the library and retain its history."""
     destination = _admin_library_url()
-    resource = get_resource_by_id(resource_id)
-    if not resource:
-        flash("Resource not found.", "error")
-        return redirect(destination)
-
-    # Keep the database record when cloud deletion fails so cleanup can be retried.
-    if not delete_file(resource['blob_url']):
-        flash("Cloud deletion failed; the resource record was kept.", "error")
-        return redirect(destination)
-
-    blob_url = delete_resource(resource_id)
-    if not blob_url:
-        app.logger.error(
-            "Blob deleted but database cleanup failed for resource %s", resource_id
-        )
-        flash("Failed to delete resource.", "error")
-        return redirect(destination)
-
-    flash("Resource deleted successfully.", "success")
+    try:
+        removed = contribution_service.remove_resource(resource_id, actor_email=current_actor_email())
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not remove resource %s', resource_id)
+        flash('Removal could not be completed. Please try again.', 'error')
+    else:
+        flash('Resource removed.' if removed else 'Resource is already removed or missing.',
+              'success' if removed else 'error')
     return redirect(destination)
 
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(_error):
     if request.endpoint == 'contribute':
-        return _contribution_response("Files must be 50 MB or smaller.", 413)
+        return _contribution_response('Selected files must total 50 MB or less.', 413)
     if request.endpoint in {'admin_ui_editor_add_department', 'ui_editor_add_department'}:
         flash('Department icons must be 2 MB or smaller.', 'error')
         editor = 'admin_ui_editor_dashboard' if is_administrator() else 'ui_editor_dashboard'
@@ -774,6 +851,51 @@ def pyqs():
     return _pyq_catalogue(False)
 
 
+def _pdf_preview_enabled():
+    try:
+        return ui_settings_service.get_settings()['pyq_preview_enabled']
+    except ui_settings_service.AppearanceUnavailable:
+        app.logger.warning('Could not load the PDF preview setting')
+        return False
+
+
+@app.get('/pyqs/<int:paper_id>/preview.pdf')
+def pyq_preview_pdf(paper_id):
+    """Serve a catalogued paper to the viewer through Bookshelf's own origin."""
+    if not _pdf_preview_enabled():
+        return 'PDF preview is unavailable.', 404, {'Cache-Control': 'no-store'}
+    return _serve_pyq_pdf(paper_id)
+
+
+@app.get('/admin/pyqs/<int:paper_id>/open.pdf')
+@admin_required
+def admin_open_pyq_pdf(paper_id):
+    return _serve_pyq_pdf(paper_id)
+
+
+def _serve_pyq_pdf(paper_id):
+    try:
+        paper = pyq_query('SELECT blob_url FROM pyqs WHERE id = %s', (paper_id,), one=True)
+    except Exception:
+        app.logger.warning('PYQ lookup unavailable for paper %s', paper_id)
+        abort(503, 'This PDF is temporarily unavailable. Please try again shortly.')
+    if paper is None:
+        abort(404)
+    return _serve_pdf_preview(f'paper-{paper_id}.pdf', load_preview_pdf, paper['blob_url'])
+
+
+def _serve_pdf_preview(filename, load, *load_args):
+    try:
+        document = load(*load_args)
+    except (ValueError, RuntimeError):
+        app.logger.warning('PDF preview unavailable for %s', filename)
+        abort(503, 'This PDF is temporarily unavailable. Please try again shortly.')
+    response = send_file(document, mimetype='application/pdf', as_attachment=False, download_name=filename)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
 @app.route('/api/pyqs')
 def api_pyqs():
     try:
@@ -811,8 +933,17 @@ def _pyq_catalogue(admin):
     except Exception:
         app.logger.exception('Could not load PYQs')
         return 'The PYQ catalogue is temporarily unavailable.', 503
+    if admin and papers:
+        allowed_hosts = preview_storage_hosts()
+        for paper in papers:
+            can_open_pdf = ((paper.get('file_size') or 0) <= MAX_PREVIEW_BYTES
+                            and supports_preview_url(paper['blob_url'], 'pyq', allowed_hosts))
+            paper['can_open_pdf'] = can_open_pdf
+            paper['open_url'] = (url_for('admin_open_pyq_pdf', paper_id=paper['id'])
+                                 if can_open_pdf else paper['blob_url'])
     return render_template('admin-pyqs.html' if admin else 'pyqs.html', papers=papers, total=total, page=page,
-                           search=search, year=year, admin=admin, archive=archive)
+                           search=search, year=year, admin=admin, archive=archive,
+                           pyq_preview_enabled=not admin and bool(papers) and _pdf_preview_enabled())
 
 
 @app.route('/admin/pyqs')
@@ -870,15 +1001,10 @@ def admin_upload_pyq():
 @csrf_protected
 def admin_delete_pyq(paper_id):
     try:
-        paper = pyq_query('SELECT blob_url FROM pyqs WHERE id = %s', (paper_id,), one=True)
-        if not paper:
-            flash('PYQ not found.', 'error')
-            return redirect(url_for('admin_pyqs'))
-        if not delete_file(paper['blob_url']):
-            flash('Cloud deletion failed; the record was kept for retry.', 'error')
-        else:
-            pyq_query('DELETE FROM pyqs WHERE id = %s', (paper_id,))
-            flash('PYQ deleted.', 'success')
+        removed = delete_pyq(paper_id)
+        flash('PYQ deleted.' if removed else 'PYQ not found.', 'success' if removed else 'error')
+    except PaperStorageError as error:
+        flash(str(error), 'error')
     except Exception:
         app.logger.exception('PYQ deletion failed')
         flash('PYQ deletion failed. Please retry.', 'error')
@@ -893,7 +1019,7 @@ def _contribution_response(message, status=400, resource_id=None):
             payload['resource_id'] = resource_id
         return jsonify(payload), status
     flash(message, 'success' if status < 400 else 'error')
-    return redirect(url_for('contribute'))
+    return redirect(url_for('my_contributions' if resource_id is not None else 'contribute'))
 
 
 @app.route('/contribute', methods=['GET', 'POST'])
@@ -922,7 +1048,8 @@ def contribute():
         return redirect(url_for('login'))
 
     if request.method == 'GET':
-        return render_template('contribute.html', contribution_max_bytes=MAX_UPLOAD_BYTES)
+        return render_template('contribute.html', contribution_max_bytes=MAX_UPLOAD_BYTES,
+                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS)
 
     expected_token = session.get('_csrf_token', '')
     supplied_token = request.form.get('_csrf_token', '')
@@ -944,44 +1071,32 @@ def contribute():
         return _contribution_response('Departments are temporarily unavailable. Please try again.', 503)
     if branch not in valid_branches:
         return _contribution_response('Choose a valid branch.')
-    if not subject or len(subject) > 255 or len(title) > 500:
+    if not subject or len(subject) > 255 or len(title) > 500 or '\x00' in subject or '\x00' in title:
         return _contribution_response('Enter a subject of up to 255 characters and a title of up to 500 characters.')
 
-    files = [file for _, file in request.files.items(multi=True) if file.filename]
-    if len(files) != 1:
-        return _contribution_response('Select exactly one file to contribute.')
-    file = files[0]
-    if not any(file is candidate for name in ('file', 'camera_file') for candidate in request.files.getlist(name)):
+    fields = [(name, file) for name, file in request.files.items(multi=True) if file.filename]
+    field_names = {name for name, _ in fields}
+    if len(field_names) > 1 or field_names - {'file', 'camera_file'}:
         return _contribution_response('Select a file using the contribution form.')
-    original_filename = secure_filename(file.filename)
-    extension = Path(original_filename).suffix.lower()
-    if not original_filename or len(original_filename) > 500 or extension not in CONTRIBUTION_EXTENSIONS:
-        return _contribution_response('Choose a PDF, JPG, PNG, or WEBP file with a valid filename.')
-    file.stream.seek(0, os.SEEK_END)
-    file_size = file.stream.tell()
-    file.stream.seek(0)
-    if file_size <= 0:
-        return _contribution_response('The selected file is empty.')
-    if file_size > MAX_UPLOAD_BYTES:
-        return _contribution_response('Files must be 50 MB or smaller.', 413)
-    if not file_content_matches_extension(file.stream, extension):
-        return _contribution_response('The file contents do not match the selected file type.')
-
-    title = title or Path(original_filename).stem
+    files = [file for _, file in fields]
     try:
-        upload_result = upload_file(file.stream, original_filename, category)
+        with prepare_contribution_upload(files, MAX_UPLOAD_BYTES) as (stream, original_filename, file_size):
+            upload_result = upload_file(stream, original_filename, category)
+    except ContributionUploadError as error:
+        return _contribution_response(str(error), error.status)
     except Exception:
         app.logger.exception('Contribution upload failed')
         upload_result = None
     if not upload_result or not upload_result.get('blob_url'):
         return _contribution_response('The file could not be uploaded. Please try again.', 503)
 
+    title = title or Path(original_filename).stem
     blob_url = upload_result['blob_url']
     try:
         resource_id = add_resource(
             title=title, category=category, branch=branch, semester=semester,
             blob_url=blob_url, file_name=original_filename, file_size=file_size,
-            status='unverified', uploaded_by=email, subject_name=subject,
+            status='verified', uploaded_by=email, subject_name=subject,
         )
     except Exception:
         app.logger.exception('Could not save contribution metadata')
@@ -993,15 +1108,116 @@ def contribute():
             app.logger.exception('Could not clean up the failed contribution')
             cleanup_succeeded = False
         if not cleanup_succeeded:
-            app.logger.error('Orphaned contribution blob after database failure: %s', blob_url)
+            app.logger.error('Could not remove the stored contribution after its database save failed')
         return _contribution_response('Your contribution could not be saved. Please try again.', 503)
 
-    return _contribution_response('Contribution uploaded! It will appear in the library after admin review.', 201, resource_id)
+    return _contribution_response('Contribution uploaded and published in the library.', 201, resource_id)
 
 
-@app.route('/mst-papers')
-def mst_papers():
-    return _resource_catalogue('mst', 'MST Papers', 'mst_papers')
+def contribution_account_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        identity = session.get('admin_user') if is_administrator() else session.get('user')
+        email = normalize_email((identity or {}).get('email'))
+        profile = get_user_by_email(email) if email else None
+        if not profile:
+            return redirect(url_for('login'))
+        if profile.get('is_banned'):
+            abort(403, 'This account cannot access contributions.')
+        return view(email, *args, **kwargs)
+
+    return wrapped
+
+
+def contribution_page():
+    try:
+        page = int(request.args.get('page', 1))
+        if 1 <= page <= 100000:
+            return page
+    except ValueError:
+        pass
+    abort(400, 'Choose a valid page.')
+
+
+@app.get('/dashboard/contributions')
+@contribution_account_required
+def my_contributions(email):
+    page = contribution_page()
+    try:
+        contributions, total = contribution_service.list_contributions(email, page)
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not load contribution history')
+        return render_template('my-contributions.html', error='Your contribution history is temporarily unavailable.'), 503
+    return render_template('my-contributions.html', contributions=contributions, page=page, total=total,
+                           more=page * contribution_service.PAGE_SIZE < total,
+                           removal_reasons=contribution_service.REMOVAL_REASONS,
+                           max_reason_details_length=contribution_service.MAX_REASON_DETAILS_LENGTH)
+
+
+@app.post('/dashboard/contributions/<int:resource_id>/request-removal')
+@contribution_account_required
+@csrf_protected
+def request_contribution_removal(email, resource_id):
+    page = contribution_page()
+    try:
+        submitted = contribution_service.request_removal(
+            resource_id, email, request.form.get('reason', ''),
+            reason_option=request.form.get('reason_option'))
+    except ValueError as error:
+        flash(str(error), 'error')
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not save removal request for contribution %s', resource_id)
+        flash('Your request could not be saved. Please try again.', 'error')
+    else:
+        flash('Removal request sent for review.' if submitted else 'A new removal request is unavailable for this contribution.',
+              'success' if submitted else 'error')
+    return redirect(url_for('my_contributions', page=page))
+
+
+@app.get('/admin/contributions/removal-requests')
+@admin_required
+def admin_removal_requests():
+    page = contribution_page()
+    try:
+        pending, more = contribution_service.list_removal_requests(page)
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not load contribution removal requests')
+        return render_template('admin-removal-requests.html', error='Removal requests are temporarily unavailable.'), 503
+    return render_template('admin-removal-requests.html', pending=pending, page=page, more=more)
+
+
+@app.post('/admin/contributions/<int:resource_id>/removal-decision')
+@admin_required
+@csrf_protected
+def admin_removal_decision(resource_id):
+    decision = request.form.get('decision')
+    if decision not in ('approve', 'decline'):
+        abort(400, 'Choose a removal decision.')
+    if decision == 'approve' and request.form.get('confirm_delete') != 'yes':
+        abort(400, 'Confirm removal of the contribution file.')
+    try:
+        requested_at = datetime.fromisoformat(request.form.get('requested_at', ''))
+        if requested_at.tzinfo is None:
+            raise ValueError('Missing time zone.')
+        # MySQL stores the decision token as a UTC DATETIME(6) without a time zone.
+        requested_at = requested_at.astimezone(timezone.utc).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        abort(400, 'Refresh the page and select a removal request.')
+    try:
+        actor = current_actor_email()
+        if decision == 'approve':
+            changed = contribution_service.remove_resource(resource_id, requested_at=requested_at, actor_email=actor)
+            message = 'Request approved. Contribution removed from the library.'
+        else:
+            changed = contribution_service.decline_removal(resource_id, requested_at, actor_email=actor)
+            message = 'Request declined. Contribution kept.'
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not resolve removal request for contribution %s', resource_id)
+        flash('The decision could not be saved. Please try again.', 'error')
+    else:
+        flash(message if changed else 'This request is no longer pending.', 'success' if changed else 'error')
+    return redirect(url_for('admin_removal_requests'))
+
 
 @app.route('/books')
 def books():
@@ -1011,9 +1227,72 @@ def books():
 def notes():
     return _resource_catalogue('notes', 'Notes', 'notes')
 
+
+def _resource_has_pdf(resource):
+    if (resource.get('file_size') or 0) > MAX_PREVIEW_BYTES:
+        return False
+    filename = resource.get('file_name')
+    if not filename:
+        try:
+            filename = unquote(urlsplit(resource['blob_url']).path)
+        except ValueError:
+            return False
+    return filename.lower().endswith('.pdf')
+
+
+def _set_resource_open_links(resources, pdf_endpoint, category=None):
+    allowed_hosts = preview_storage_hosts() if resources else set()
+    for resource in resources:
+        blob_url = resource['blob_url']
+        resource['can_open_pdf'] = (_resource_has_pdf(resource)
+                                    and supports_preview_url(blob_url, category or resource['category'], allowed_hosts))
+        resource['open_url'] = (url_for(pdf_endpoint, resource_id=resource['id'])
+                                if resource['can_open_pdf'] else blob_url)
+
+
+@app.get('/notes/<int:resource_id>/preview.pdf', defaults={'category': 'notes'})
+@app.get('/books/<int:resource_id>/preview.pdf', defaults={'category': 'book'})
+@app.get('/assignments/<int:resource_id>/preview.pdf', defaults={'category': 'assignment'})
+@app.get('/mst-papers/<int:resource_id>/preview.pdf', defaults={'category': 'mst'})
+def resource_preview_pdf(resource_id, category):
+    if not _pdf_preview_enabled():
+        return 'PDF preview is unavailable.', 404, {'Cache-Control': 'no-store'}
+    return _serve_resource_pdf(resource_id, category)
+
+
+@app.get('/resources/<int:resource_id>/open.pdf')
+def open_resource_pdf(resource_id):
+    return _serve_resource_pdf(resource_id)
+
+
+@app.get('/admin/resources/<int:resource_id>/open.pdf')
+@admin_required
+def admin_open_resource_pdf(resource_id):
+    return _serve_resource_pdf(resource_id, admin=True)
+
+
+def _serve_resource_pdf(resource_id, expected_category=None, *, admin=False):
+    resource = get_resource_by_id(resource_id)
+    if not resource or not _resource_has_pdf(resource):
+        abort(404)
+    category = resource['category']
+    if (category not in CATEGORY_CONTAINER_MAP or (expected_category and category != expected_category)
+            or (not admin and (resource['status'] != 'verified' or category == 'pyq'))):
+        abort(404)
+    filename = Path((resource.get('file_name') or '').replace('\\', '/')).name
+    if not filename.isprintable() or not filename.lower().endswith('.pdf'):
+        filename = f'resource-{resource_id}.pdf'
+    return _serve_pdf_preview(filename, load_resource_preview_pdf, resource['blob_url'], category)
+
+
 @app.route('/assignments')
 def assignments():
     return _resource_catalogue('assignment', 'Assignments', 'assignments')
+
+
+@app.route('/mst-papers')
+def mst_papers():
+    return _resource_catalogue('mst', 'MST Papers', 'mst_papers')
 
 
 def _resource_catalogue(category, title, endpoint):
@@ -1029,6 +1308,7 @@ def _resource_catalogue(category, title, endpoint):
     error = None
     try:
         resources, total = get_resource_catalogue(category, branch or None, semester or None, search, page)
+        _set_resource_open_links(resources, 'open_resource_pdf', category)
         for resource in resources:
             uploader = normalize_email(resource.get('uploaded_by'))
             resource['is_admin_upload'] = uploader == 'admin' or uploader in ADMIN_EMAILS
@@ -1042,7 +1322,8 @@ def _resource_catalogue(category, title, endpoint):
         error = 'This library is temporarily unavailable. Please try again shortly.'
     return render_template('resource-catalogue.html', title=title, endpoint=endpoint,
         resources=resources, total=total, branch=branch, semester=semester, search=search,
-        page=page, error=error), 503 if error else 200
+        page=page, error=error, category=category,
+        pdf_preview_enabled=any(item['can_open_pdf'] for item in resources) and _pdf_preview_enabled()), 503 if error else 200
 
 
 def site_departments():
@@ -1078,6 +1359,7 @@ register_communications_routes(app, admin_required, csrf_protected, ADMIN_EMAILS
 register_role_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_user_manager_routes(app, csrf_protected, ADMIN_EMAILS)
 register_ui_editor_routes(app, admin_required, csrf_protected)
+register_admin_log_routes(app, admin_required)
 
 
 @app.context_processor
@@ -1089,8 +1371,11 @@ def role_workspace_context():
 
 
 @app.after_request
-def private_workspace_response(response):
-    if request.path.startswith(('/dashboard', '/admin', '/contribute')):
+def private_page_response(response):
+    if (
+        request.endpoint in {'home', 'login', 'logout', 'auth_google', 'callback'}
+        or request.path.startswith(('/dashboard', '/admin', '/contribute'))
+    ):
         response.headers['Cache-Control'] = 'private, no-store'
     return response
 

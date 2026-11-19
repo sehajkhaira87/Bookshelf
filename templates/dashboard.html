@@ -8,7 +8,7 @@
     <title>Dashboard — Bookshelf</title>
     
     <link href="https://fonts.googleapis.com/css2?family=Canela:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='3') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='roles.css') }}">
@@ -105,15 +105,15 @@
         <!-- SIDEBAR NAVIGATION -->
         <aside class="sidebar">
            <div class="sidebar-header">
-                <img src="{{ url_for('static', filename='images/logo.svg') }}" class="brand-logo" alt="Bookshelf Logo">
-                <span class="dashboard-logo-divider" aria-hidden="true"></span>
                 <button class="dashboard-college-logo" type="button"
                         aria-label="Guru Nanak Dev Engineering College — reveal original colours"
                         aria-pressed="false" data-state="pencil"
-                        data-colour-src="{{ url_for('static', filename='images/gndec-logo.png') }}">
-                    <img class="college-pencil" src="{{ url_for('static', filename='images/gndec-pencil.png') }}" width="52" height="52" alt="" loading="lazy" decoding="async">
-                    <canvas class="college-canvas" width="256" height="256" aria-hidden="true"></canvas>
+                        data-colour-src="{{ url_for('static', filename='images/gndec-crest.png') }}">
+                    <img class="college-pencil" src="{{ url_for('static', filename='images/gndec-crest-pencil.png') }}" width="52" height="52" alt="" loading="lazy" decoding="async">
+                    <canvas class="college-canvas" width="512" height="512" aria-hidden="true"></canvas>
                 </button>
+                <span class="dashboard-logo-divider" aria-hidden="true"></span>
+                <img src="{{ url_for('static', filename='images/logo.svg') }}" class="brand-logo" alt="Bookshelf Logo">
             </div>
             <div class="mobile-dock-indicator" aria-hidden="true"></div>
             <div class="mobile-dock-destination" aria-hidden="true"><span>Overview</span></div>
@@ -179,7 +179,7 @@
 
     <div class="settings-divider"></div>
 
-    <a href="{{ url_for('contribute') }}" class="settings-link" style="margin-bottom: 0;">
+    <a href="{{ url_for('my_contributions') }}" class="settings-link" style="margin-bottom: 0;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
         My Contributions
     </a>
@@ -196,18 +196,18 @@
         <main class="main-content">
             
             <header class="top-header">
-                <div class="mobile-dashboard-branding" aria-label="Bookshelf and GNDEC">
-                    <span class="mobile-bookshelf-frame">
-                        <img class="mobile-bookshelf-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf">
-                    </span>
-                    <span class="mobile-logo-divider" aria-hidden="true"></span>
+                <div class="mobile-dashboard-branding" aria-label="GNDEC and Bookshelf">
                     <button class="dashboard-college-logo" type="button" data-mobile-logo
                             aria-label="Guru Nanak Dev Engineering College — tap to reveal original colours"
                             aria-pressed="false" data-state="pencil"
-                            data-colour-src="{{ url_for('static', filename='images/gndec-logo.png') }}">
-                        <img class="college-pencil" src="{{ url_for('static', filename='images/gndec-pencil.png') }}" width="44" height="44" alt="" loading="lazy" decoding="async">
-                        <canvas class="college-canvas" width="256" height="256" aria-hidden="true"></canvas>
+                            data-colour-src="{{ url_for('static', filename='images/gndec-crest.png') }}">
+                        <img class="college-pencil" src="{{ url_for('static', filename='images/gndec-crest-pencil.png') }}" width="44" height="44" alt="" loading="lazy" decoding="async">
+                        <canvas class="college-canvas" width="512" height="512" aria-hidden="true"></canvas>
                     </button>
+                    <span class="mobile-logo-divider" aria-hidden="true"></span>
+                    <span class="mobile-bookshelf-frame">
+                        <img class="mobile-bookshelf-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf">
+                    </span>
                 </div>
                 <div class="dashboard-greeting">
                     <h1>{{ site_appearance.dashboard_title or ('Welcome back, ' ~ display_name.split(' ')[0]) }}</h1>
@@ -221,7 +221,7 @@
                         </button>
                         <section id="notificationPanel" class="notification-panel" aria-label="Notifications" hidden>
                             <div class="notification-heading"><h2>Notifications</h2><button type="button" id="closeNotifications" aria-label="Close notifications">×</button></div>
-                            <div class="notification-toolbar"><span>Official updates</span><button type="button" id="readAllNotifications" disabled>Mark all read</button></div>
+                            <div class="notification-toolbar"><span>Updates and contribution activity</span><button type="button" id="readAllNotifications" disabled>Mark all read</button></div>
                             <p id="notificationStatus" role="status">Loading notifications…</p>
                             <button type="button" id="retryNotifications" hidden>Try again</button>
                             <ul id="notificationList"></ul>
@@ -244,7 +244,7 @@
             {% set workspaces = {
                 'notification_head': ('notification_head_dashboard', 'Publish announcements and send updates to students.'),
                 'user_manager': ('user_manager_dashboard', 'Manage student accounts and review their contributions.'),
-                'ui_editor': ('ui_editor_dashboard', 'Manage website snowfall and departments.')
+                'ui_editor': ('ui_editor_dashboard', 'Manage website snowfall, PDF previews, and departments.')
             } %}
             {% for assigned_role in dashboard_roles %}
             <section class="role-workspace-card" aria-labelledby="roleWorkspaceTitle-{{ assigned_role }}">
@@ -358,8 +358,8 @@
 
     </div>
     
-    <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
-    <script src="{{ url_for('static', filename='dashboard-college-logo.js') }}"></script>
+    <script src="{{ url_for('static', filename='dashboard.js', v='2') }}"></script>
+    <script src="{{ url_for('static', filename='dashboard-college-logo.js', v='3') }}"></script>
     <script src="{{ url_for('static', filename='mobile-dashboard-dock.js') }}"></script>
     <script src="{{ url_for('static', filename='notifications.js') }}"></script>
 

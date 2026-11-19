@@ -2,15 +2,15 @@
 .panel-heading h2 { margin: 0 0 8px; color: var(--role-ink); font-size: 16px; font-weight: 600; }
 .panel-heading p { margin: 0; color: var(--role-muted); font-size: 13px; line-height: 1.6; }
 
-.snowfall-panel-body {
+.editor-setting-panel-body {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: 24px;
     align-items: start;
     padding: 24px;
 }
-.snowfall-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.snowfall-panel .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.editor-setting-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.editor-setting-panel .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .snowfall-preview { margin: 0; }
 #snowfallPreview { position: relative; overflow: hidden; min-height: 112px; border-radius: 7px; background: #26352c; }
 .snowfall-preview figcaption { margin-top: 6px; color: var(--role-muted); font-size: 12px; }
@@ -22,7 +22,13 @@
 .editor-field .field-help { margin: 8px 0 0; color: var(--role-muted); font-size: 11px; line-height: 1.6; }
 .editor-field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 
-.department-panel { margin-top: 32px; overflow: hidden; }
+.pyq-preview-panel, .department-panel { margin-top: 32px; }
+.department-panel { overflow: hidden; }
+.pyq-preview-sample { padding: 20px; border: 1px solid var(--role-border); border-radius: 12px; background: var(--role-paper); }
+.pyq-preview-sample h3 { margin: 0 0 12px; color: var(--role-ink); font-size: 14px; font-weight: 600; }
+.pyq-preview-sample-link { color: var(--role-ink); font-size: 13px; text-decoration: underline; }
+.pyq-preview-sample button.bpq-eye { width: 40px; height: 40px; min-height: 40px; padding: 0; }
+.pyq-preview-sample button.bpq-eye:disabled { opacity: .5; cursor: default; }
 .department-panel-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; padding: 24px; }
 .department-list { list-style: none; padding: 0; margin: 0; }
 .department-list li { display: flex; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--role-border); }
@@ -51,10 +57,11 @@
 .editor-message.error { border-color: #e6cbbb; background: #fff1e9; color: #833d27; }
 .editor-message a { color: inherit; text-decoration: underline; }
 
-.admin-content :is(.panel-heading, .snowfall-panel-body, .department-panel-body) { padding: 18px 20px; }
+.admin-content :is(.panel-heading, .editor-setting-panel-body, .department-panel-body) { padding: 18px 20px; }
 .admin-content .editor-field { margin-bottom: 16px; }
 .admin-content .editor-field label { margin-bottom: 6px; }
-.admin-content .department-panel { margin-top: 20px; overflow: visible; }
+.admin-content :is(.pyq-preview-panel, .department-panel) { margin-top: 20px; }
+.admin-content .department-panel { overflow: visible; }
 .admin-content :is(.department-list strong, .department-card-preview span) { color: var(--green); }
 .admin-content .department-card-preview { border-radius: var(--radius); }
 .admin-content .department-upload input[type=file]::file-selector-button { background: var(--surface-subtle); border-radius: 4px; }
@@ -66,6 +73,6 @@
     .admin-content .department-panel-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
 }
 @media (max-width: 420px) {
-    .panel-heading, .snowfall-panel-body { padding: 20px; }
+    .panel-heading, .editor-setting-panel-body { padding: 20px; }
     .editor-field-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }

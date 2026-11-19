@@ -22,16 +22,29 @@
             <tbody>
                 {% for r in resources %}
                 <tr data-category="{{ r.category }}" data-branch="{{ r.branch }}" data-status="{{ r.status }}">
-                    <td><a href="{{ r.blob_url }}" target="_blank" rel="noopener" class="file-link">{{ r.title }} {{ icon('external', 13) }}</a>{% if r.file_name %}<small class="cell-note">{{ r.file_name }}</small>{% endif %}</td>
+                    <td><a href="{{ r.open_url }}" target="_blank" rel="noopener" class="file-link"{% if r.can_open_pdf %} aria-label="Open PDF for {{ r.title }}"{% endif %}>{{ r.title }} {{ icon('external', 13) }}</a>{% if r.file_name %}<small class="cell-note">{{ r.file_name }}</small>{% endif %}</td>
                     <td>{{ r.category|capitalize }}</td>
                     <td>{{ r.branch|upper }} · Sem {{ r.semester }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>
                     <td><span class="state state-{{ r.status }}">{{ r.status|capitalize }}</span></td>
                     <td class="date-cell">{% if r.created_at %}<time datetime="{{ r.created_at[:10] }}">{{ r.created_at[:10] }}</time>{% else %}—{% endif %}</td>
                     <td><div class="row-actions">
+                        {% if r.status == 'verified' %}
+                        <details class="row-details resource-review">
+                            <summary>Unverify</summary>
+                            <form class="inline-form" action="{{ url_for('toggle_status', resource_id=r.id) }}" method="post">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="status" value="unverified">
+                                <label>Reason for the contributor (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
+                                <button type="submit" class="secondary">Unverify resource</button>
+                            </form>
+                        </details>
+                        {% else %}
                         <form action="{{ url_for('toggle_status', resource_id=r.id) }}" method="post">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="quiet">{{ 'Unverify' if r.status == 'verified' else 'Verify' }}</button>
+                            <input type="hidden" name="status" value="verified">
+                            <button type="submit" class="quiet">Verify</button>
                         </form>
+                        {% endif %}
                         <form action="{{ url_for('admin_delete', resource_id=r.id) }}" method="post" onsubmit="return confirm('Delete this resource permanently?');">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="danger-link" aria-label="Delete resource {{ r.title }}">Delete</button>

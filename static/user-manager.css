@@ -58,9 +58,11 @@
 .user-manager-workspace .contributor span { color: var(--role-muted); }
 .user-manager-workspace .resource-actions { display: flex; flex-direction: column; gap: 12px; align-items: flex-end; }
 .user-manager-workspace .resource-actions button { font-size: 12px; }
-.user-manager-workspace .delete-details { grid-column: 1 / -1; border-top: 1px solid var(--role-border); padding-top: 14px; }
+.user-manager-workspace :is(.review-details, .delete-details) { grid-column: 1 / -1; border-top: 1px solid var(--role-border); padding-top: 14px; }
+.user-manager-workspace .review-details > summary { font-size: 12px; }
 .user-manager-workspace .delete-details > summary { font-size: 12px; color: #9b3d29; }
-.user-manager-workspace .delete-details form { display: grid; justify-items: start; gap: 12px; margin-top: 15px; font-size: 12px; }
+.user-manager-workspace :is(.review-details, .delete-details) form { display: grid; justify-items: start; gap: 12px; margin-top: 15px; font-size: 12px; }
+.user-manager-workspace .review-details label { display: grid; gap: 6px; width: min(100%, 440px); }
 .user-manager-workspace .confirm-label { display: flex; align-items: flex-start; gap: 9px; font-weight: 400; }
 .user-manager-workspace .confirm-label input { width: 17px; height: 17px; margin: 1px 0 0; flex-shrink: 0; }
 .user-manager-workspace .empty-state { grid-column: 1 / -1; text-align: center; border: 1px dashed #d6c6ad; border-radius: 24px; padding: 40px 20px; background: #fff; }
