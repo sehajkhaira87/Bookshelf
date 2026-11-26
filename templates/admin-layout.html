@@ -26,6 +26,7 @@
                        ('logs', 'Logs', 'paper', url_for('admin_logs'))]),
         ('Library', [('library', 'Resources', 'library', url_for('admin_dashboard', panel='library')),
                      ('pyqs', 'Exam papers', 'paper', url_for('admin_pyqs')),
+                     ('approvals', 'Contribution approvals', 'upload', url_for('admin_contribution_approvals')),
                      ('removals', 'Removal requests', 'paper', url_for('admin_removal_requests'))]),
         ('Community', [('users', 'Students', 'users', url_for('admin_dashboard', panel='users')),
                        ('communications', 'Notices & notifications', 'bell', url_for('admin_communications')),

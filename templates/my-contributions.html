@@ -1,8 +1,8 @@
 {% extends 'contribution-history-layout.html' %}
 {% block heading %}My Contributions{% endblock %}
 {% block description %}
-    {% if total is defined %}<strong>{{ '{:,}'.format(total) }} total contribution{{ '' if total == 1 else 's' }}</strong> · Oldest first.
-    {% else %}Track your uploads and removal requests.{% endif %}
+    Track approval and removal updates for your uploads.
+    {% if total is defined %}<strong>{{ '{:,}'.format(total) }} total contribution{{ '' if total == 1 else 's' }}</strong> · Oldest first.{% endif %}
 {% endblock %}
 {% block back %}<a class="back-btn" href="{{ url_for('dashboard') }}"><span aria-hidden="true">←</span> Return to Dashboard</a>{% endblock %}
 {% block primary_action %}<a class="history-button primary" href="{{ url_for('contribute') }}">Add a contribution</a>{% endblock %}
@@ -15,6 +15,7 @@
         <div class="history-item">
             <h2>{{ item.title }}</h2>
             <p>{{ categories.get(item.category, item.category|capitalize) }} · {{ item.branch|upper }} · Semester {{ item.semester }}</p>
+            {% if item.subject_name %}<p>{{ item.subject_name }}</p>{% endif %}
             <p>{% if item.created_at %}Uploaded {{ timestamp(item.created_at) }}{% else %}Upload date unavailable{% endif %}</p>
         </div>
         <dl class="history-status">
@@ -22,8 +23,12 @@
             <dd>
                 {% if item.removed_at %}
                 <span class="history-chip removed">Removed</span>
+                {% elif item.status == 'pending' %}
+                <span class="history-chip pending">Waiting for approval</span>
                 {% elif item.status == 'verified' %}
-                <span class="history-chip live">Live</span>
+                <span class="history-chip live">Approved · Live</span>
+                {% elif item.status == 'rejected' %}
+                <span class="history-chip rejected">Rejected</span>
                 {% else %}
                 <span class="history-chip">On hold</span>
                 {% endif %}
@@ -40,7 +45,24 @@
             {% endif %}
         </div>
         {% endif %}
-        {% if not item.removed_at and (not item.removal_requested_at or item.removal_declined_at) %}
+        {% if not item.removed_at and item.status == 'rejected' and item.verification_reason %}
+        <div class="history-request">
+            <p class="history-reason"><strong>Reason for rejection</strong> {{ item.verification_reason }}</p>
+        </div>
+        {% endif %}
+        {% if not item.removed_at and item.status == 'pending' %}
+        <details class="history-action">
+            <summary>Delete pending upload</summary>
+            <form method="post" class="history-form" action="{{ url_for('delete_pending_contribution', resource_id=item.id, page=page) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <label class="history-confirm">
+                    <input type="checkbox" name="confirm_delete" value="yes" required>
+                    <span>Permanently delete this file and withdraw it from review.</span>
+                </label>
+                <button class="history-button danger" type="submit">Delete upload</button>
+            </form>
+        </details>
+        {% elif not item.removed_at and item.status in ('verified', 'unverified') and (not item.removal_requested_at or item.removal_declined_at) %}
         <details class="history-action">
             <summary>Request removal</summary>
             <form method="post" class="history-form" action="{{ url_for('request_contribution_removal', resource_id=item.id, page=page) }}">

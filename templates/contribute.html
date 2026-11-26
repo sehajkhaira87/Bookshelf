@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Contribute - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='5') }}">
     {% include 'site-effects.html' %}
 </head>
 <body>
@@ -23,12 +23,12 @@
             </a>
         </nav>
 
-        <header class="header-section">
+        <header class="header-section contribution-heading">
             <div class="page-title">
                 <h1>Contribute</h1>
-                <p>Upload notes, assignments, and papers to help build the archive.</p>
-                <p><a href="{{ url_for('my_contributions') }}">My Contributions</a></p>
+                <p>Share notes, assignments, books, and papers. Contributions go through review before they appear in the library.</p>
             </div>
+            <a class="back-btn contribution-history-link" href="{{ url_for('my_contributions') }}">My Contributions</a>
         </header>
 
         {% for category, message in get_flashed_messages(with_categories=true) %}
@@ -40,19 +40,20 @@
             <aside class="leaderboard-panel">
                 <div class="panel-header">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="gold-icon"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>
-                    <h2>Hall of Fame</h2>
+                    <div><h2>Hall of Fame</h2><small>1 point per approved contribution</small></div>
                 </div>
                 
-                <ul class="leaderboard-list">
-                    <li class="empty-fame-state">
-                        <svg aria-hidden="true" class="empty-fame-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                        <span class="empty-fame-text">The archive is currently empty.</span>
-                        <span class="empty-fame-highlight">Be the first to leave your mark.</span>
-                    </li>
+                <ul class="leaderboard-list" aria-label="Student contribution rankings">
+                    {% include 'contribution-rankings.html' %}
                 </ul>
             </aside>
 
             <section class="upload-panel">
+                {% if upload_settings is none %}
+                <p role="alert">Upload settings are temporarily unavailable. Please try again shortly.</p>
+                {% elif true not in upload_settings.values() %}
+                <p>Student uploads are paused for all categories.</p>
+                {% else %}
                 <p id="upload-feedback" class="contribution-feedback hidden" role="status" aria-live="polite" aria-atomic="true"></p>
                 
                 <div class="upload-state" id="state-start">
@@ -99,52 +100,72 @@
                         <input type="file" id="native-camera" name="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="hidden" disabled aria-label="Take a document photo">
 
                         <div class="form-row">
-                            <label class="form-field">Document Title <span class="optional-label">Optional; uses the file name if left blank</span>
-                            <input type="text" name="title" placeholder="e.g., Cyber Security — Unit 1 Notes" maxlength="500" class="book-input">
+                            <label class="form-field">Document Title <span class="optional-label">Required</span>
+                            <input type="text" name="title" placeholder="e.g., Cyber Security — Unit 1 Notes" maxlength="500" required class="book-input">
                             </label>
                         </div>
 
                         <div class="form-row">
-                            <label class="form-field">Branch
-                            <select name="branch" required class="book-input">
+                            <div class="form-field picker-field">
+                            <label for="contribution-branch" id="branch-label">Branch</label>
+                            <select id="contribution-branch" name="branch" required class="book-input">
                                 <option value="" disabled selected>Select Branch...</option>
-                                {% for department in site_departments() %}<option value="{{ department.code|lower }}">{{ department.name }} ({{ department.code }})</option>{% endfor %}
+                                {% set departments = resource_departments() %}
+                                <optgroup label="1st Year · All Branches">
+                                    <option value="as">Applied Science</option>
+                                </optgroup>
+                                <optgroup label="2nd–4th Year · Semesters 3–8">
+                                    {% for department in departments if department.code|lower != 'as' %}
+                                    <option value="{{ department.code|lower }}">{{ department.name }} ({{ department.code }})</option>
+                                    {% endfor %}
+                                </optgroup>
                             </select>
-                            </label>
-                            <label class="form-field">Category
-                            <select name="category" required class="book-input">
+                            </div>
+                            <div class="form-field picker-field">
+                            <label for="contribution-category" id="category-label">Category</label>
+                            <select id="contribution-category" name="category" required class="book-input">
                                 <option value="" disabled selected>Select Category...</option>
-                                <option value="mst">MST Papers</option>
-                                <option value="notes">Study Notes</option>
-                                <option value="assignment">Assignment</option>
+                                {% for category, label in category_labels.items() if upload_settings[category] %}
+                                <option value="{{ category }}">{{ label }}</option>
+                                {% endfor %}
                             </select>
-                            </label>
+                            </div>
                         </div>
 
                         <div class="form-row">
-                            <label class="form-field">Semester
-                            <select name="semester" required class="book-input">
-                                <option value="" disabled selected>Semester...</option>
-                                <option value="1">Semester 1</option>
-                                <option value="2">Semester 2</option>
-                                <option value="3">Semester 3</option>
-                                <option value="4">Semester 4</option>
-                                <option value="5">Semester 5</option>
-                                <option value="6">Semester 6</option>
-                                <option value="7">Semester 7</option>
-                                <option value="8">Semester 8</option>
+                            <div class="form-field picker-field">
+                            <label for="contribution-semester" id="semester-label">Semester</label>
+                            <select id="contribution-semester" name="semester" required class="book-input">
+                                <option value="" disabled selected>Select Semester...</option>
+                                {% for semester in range(1, 9) %}
+                                <option value="{{ semester }}">Semester {{ semester }}</option>
+                                {% endfor %}
                             </select>
-                            </label>
+                            </div>
                             <label class="form-field">Subject
                             <input type="text" name="subject" placeholder="e.g., Cyber Security" maxlength="255" required class="book-input">
                             </label>
                         </div>
 
+                        <fieldset class="contribution-terms">
+                            <legend>Contribution terms and conditions</legend>
+                            <ul id="contribution-terms-rules">
+                                <li>Share only material you created or have permission to distribute.</li>
+                                <li>Keep personal information, confidential material, and restricted exam papers out of your upload.</li>
+                                <li>Provide an accurate title, subject, category, branch, and semester.</li>
+                                <li>By submitting, you agree that approved material can appear in the Bookshelf library.</li>
+                            </ul>
+                            <label class="contribution-terms-acceptance">
+                                <input type="checkbox" name="accept_terms" value="yes" aria-describedby="contribution-terms-rules" required>
+                                <span>I accept the contribution terms and conditions.</span>
+                            </label>
+                        </fieldset>
+
                         <div id="upload-progress-container" class="upload-progress hidden">
                             <progress id="upload-progress" max="100" value="0" aria-label="Document upload progress"></progress>
                             <span id="upload-progress-label">Uploading…</span>
                         </div>
-                        <button type="submit" class="submit-btn">Place on the Shelf</button>
+                        <button type="submit" class="submit-btn">Submit contribution</button>
                     </form>
                 </div>
 
@@ -156,17 +177,18 @@
                     </style>
                     <p class="upload-help">Choose one PDF or up to {{ contribution_max_photos }} JPG, PNG, or WEBP photos, up to 50 MB total, and complete the document details to submit.</p>
                 </noscript>
+                {% endif %}
 
-                <p class="upload-help contribution-browse">Uploads appear in the library after they finish.<br>
-                    Browse <a href="{{ url_for('notes') }}">notes</a>,
-                    <a href="{{ url_for('assignments') }}">assignments</a>, or
+                <p class="upload-help contribution-browse">Browse <a href="{{ url_for('notes') }}">notes</a>,
+                    <a href="{{ url_for('assignments') }}">assignments</a>,
+                    <a href="{{ url_for('books') }}">books</a>, or
                     <a href="{{ url_for('mst_papers') }}">MST papers</a>.
                 </p>
 
             </section>
         </main>
     </div>
-<script src="{{ url_for('static', filename='contribute.js') }}"></script>
+<script src="{{ url_for('static', filename='contribute.js', v='7') }}"></script>
 {% include 'student-activity.html' %}
 </body>
 </html>

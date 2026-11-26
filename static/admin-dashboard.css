@@ -309,6 +309,7 @@ body.admin-app {
 .row-details summary:hover { color: var(--ink); }
 .inline-form { display: grid; gap: 9px; padding: 7px 0 4px; }
 .inline-form label { display: grid; gap: 5px; }
+.inline-form label.silent-removal { display: flex; align-items: baseline; gap: 7px; }
 .inline-form label > input, .inline-form textarea { min-width: 0; }
 .warning-list { display: grid; gap: 8px; min-width: 0; margin: 6px 0 0; padding: 0; list-style: none; }
 .warning-list li { padding-top: 8px; border-top: 1px solid var(--line); }

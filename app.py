@@ -7,6 +7,8 @@ import audit_service
 from admin_log_routes import register_routes as register_admin_log_routes
 from bookshelf_logs import configure_logging, log_event
 import communications_service
+import contribution_categories
+from contribution_review_routes import register_routes as register_contribution_review_routes
 import contribution_service
 from contribution_upload import MAX_CONTRIBUTION_PHOTOS, ContributionUploadError, prepare_contribution_upload
 import ldap_auth
@@ -36,6 +38,7 @@ from database import (
     create_tables,
     get_user_by_email,
     get_user_by_ldap_identity,
+    provision_ldap_student,
     update_user_profile,
     verify_student_login,
 )
@@ -52,17 +55,20 @@ from admin_user_service import (
     set_contributor_badge,
     unban_user,
 )
-from storage_agent import CATEGORY_CONTAINER_MAP, upload_file, delete_file
+from storage_agent import (
+    CATEGORY_CONTAINER_MAP, delete_file, is_private_contribution_url, load_private_contribution, upload_file,
+)
 from pyq_preview import (
-    MAX_PREVIEW_BYTES, load_preview_pdf, load_resource_preview_pdf, preview_storage_hosts, supports_preview_url,
+    MAX_PREVIEW_BYTES, create_pdf_preview, load_preview_pdf, load_resource_pdf, load_resource_preview_pdf,
+    open_resource_blob, preview_storage_hosts, supports_preview_url,
 )
 from pyq_service import (
     PaperStorageError, create_pyq_schema, delete_pyq, import_pdf, list_pyqs,
     get_pyq_summary, rename_pyq, query as pyq_query,
 )
 from db_agent import (
-    add_resource, get_resources, get_resource_by_id,
-    get_resource_stats, get_resource_catalogue
+    DOWNLOAD_CATEGORIES, ResourceLibraryUnavailable, add_resource, get_resources, get_resource_by_id, record_resource_download,
+    get_resource_stats, get_resource_catalogue, get_contribution_leaderboard, set_note_pin
 )
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -92,9 +98,7 @@ ALLOWED_EXTENSIONS = {
     ".pdf", ".doc", ".docx", ".ppt", ".pptx",
     ".png", ".jpg", ".jpeg", ".webp",
 }
-ALLOWED_CATEGORIES = {"assignment", "book", "notes"}
 ALLOWED_SEMESTERS = {str(value) for value in range(1, 9)}
-CONTRIBUTION_CATEGORIES = {"mst", "notes", "assignment"}
 
 
 def file_content_matches_extension(file_stream, extension):
@@ -257,10 +261,18 @@ def login():
         flash(f'Please enter your {label} and password.', 'error')
         return redirect(url_for('login'))
 
+    directory_name = None
     try:
         if directory:
-            subject_id = directory.verify_login(identifier, password)
-            user = get_user_by_ldap_identity(directory.directory_id, subject_id) if subject_id else None
+            identity = directory.verify_login(identifier, password)
+            user = None
+            if identity:
+                directory_name = identity.display_name
+                user = get_user_by_ldap_identity(directory.directory_id, identity.subject_id)
+                if user is None and identity.email and normalize_email(identity.email) not in ADMIN_EMAILS:
+                    user = provision_ldap_student(
+                        directory.directory_id, identity.subject_id, identity.email, directory_name,
+                    )
         else:
             user = verify_student_login(identifier, password)
     except LoginUnavailableError:
@@ -297,10 +309,12 @@ def login():
     session['user'] = {
         'id': user.get('id'),
         'email': email,
-        'name': user.get('display_name'),
+        'name': directory_name or user.get('display_name'),
         'crn': user.get('crn'),
         'picture': ''
     }
+    if directory_name:
+        session['user']['ldap_display_name'] = directory_name
     log_event('auth.login_succeeded', provider=provider)
     return redirect(url_for('dashboard'))
 
@@ -519,7 +533,7 @@ def complete_profile():
         flash("Your details could not be saved. Please try again.", "error")
         return redirect(url_for('dashboard'))
 
-    session['user']['name'] = updated_profile['display_name']
+    session['user']['name'] = session_user.get('ldap_display_name') or updated_profile['display_name']
     flash("Your details were saved successfully.", "success")
     return redirect(url_for('dashboard'))
 
@@ -527,15 +541,18 @@ def complete_profile():
 @admin_required
 def admin_dashboard():
     panel = request.args.get('panel')
-    if panel not in {'overview', 'upload', 'library', 'users'}:
+    if panel not in {'overview', 'upload', 'library', 'users', 'student-uploads'}:
         panel = 'users' if 'q' in request.args else 'overview'
 
     if panel == 'upload':
         return render_template('admin-dashboard.html', panel=panel)
+    if panel == 'student-uploads':
+        settings = _student_upload_settings()
+        return render_template('admin-dashboard.html', panel=panel, upload_settings=settings,
+                               category_labels=contribution_categories.CATEGORY_LABELS), 503 if settings is None else 200
     if panel == 'library':
-        resources = get_resources()
-        _set_resource_open_links(resources, 'admin_open_resource_pdf')
-        return render_template('admin-dashboard.html', panel=panel, resources=resources)
+        resources = _admin_resource_rows(admin_library=True)
+        return render_template('admin-dashboard.html', panel=panel, resources=resources), 503 if resources is None else 200
     if panel == 'users':
         users, warnings_by_user = _admin_user_directory()
         return render_template('admin-dashboard.html', panel=panel, users=users,
@@ -550,10 +567,19 @@ def admin_dashboard():
         flash('PYQ statistics are temporarily unavailable.', 'error')
     if not stats:
         flash('Resource statistics are temporarily unavailable.', 'error')
-    resources = get_resources(limit=6)
-    _set_resource_open_links(resources, 'admin_open_resource_pdf')
+    resources = _admin_resource_rows(limit=6)
     return render_template('admin-dashboard.html', panel=panel, resources=resources,
                            stats=stats, pyq_total=pyq_total)
+
+
+def _admin_resource_rows(**filters):
+    try:
+        rows = get_resources(**filters)
+    except ResourceLibraryUnavailable:
+        app.logger.exception('Could not load the admin resource list')
+        return None
+    _set_resource_open_links(rows, 'admin_open_resource_pdf')
+    return rows
 
 
 def _admin_user_directory():
@@ -689,7 +715,7 @@ def upload():
         flash("All required fields must be filled.", "error")
         return redirect(destination)
 
-    if category not in ALLOWED_CATEGORIES or branch not in {item['code'].lower() for item in site_departments()} or semester not in ALLOWED_SEMESTERS:
+    if category not in contribution_categories.CATEGORY_LABELS or branch not in {item['code'].lower() for item in site_departments()} or semester not in ALLOWED_SEMESTERS:
         flash("Invalid category, branch, or semester.", "error")
         return redirect(destination)
 
@@ -760,10 +786,55 @@ def upload():
 
 
 
+def _student_upload_settings():
+    try:
+        return contribution_categories.get_settings()
+    except Exception:
+        app.logger.exception('Could not load student upload settings')
+        return None
+
+
+@app.post('/admin/student-uploads/<category>')
+@admin_required
+@csrf_protected
+def admin_set_student_uploads(category):
+    state = request.form.get('state')
+    if category not in contribution_categories.CATEGORY_LABELS or state not in ('open', 'paused'):
+        abort(400, description='Invalid student upload setting.')
+    try:
+        contribution_categories.set_enabled(category, state == 'open', current_actor_email())
+    except Exception:
+        app.logger.exception('Could not update student upload settings')
+        flash('The upload setting could not be saved. Please try again.', 'error')
+    else:
+        flash(f'Student uploads for {contribution_categories.CATEGORY_LABELS[category]} are {state}.', 'success')
+    return redirect(url_for('admin_dashboard', panel='student-uploads'))
+
+
 def _admin_library_url():
     filters = {key: request.args[key][:200] for key in ('resource_q', 'category', 'branch', 'status')
                if request.args.get(key)}
     return url_for('admin_dashboard', panel='library', **filters)
+
+
+@app.post('/admin/notes/<int:resource_id>/pin')
+@admin_required
+@csrf_protected
+def admin_note_pin(resource_id):
+    state = request.form.get('state')
+    if state not in ('pinned', 'unpinned'):
+        abort(400, description='Choose a pin action.')
+    try:
+        saved = set_note_pin(resource_id, state == 'pinned', current_actor_email())
+    except Exception:
+        app.logger.exception('Could not update pin for note %s', resource_id)
+        flash('The pin could not be saved. Please try again.', 'error')
+    else:
+        if saved:
+            flash('Note pinned to the top.' if state == 'pinned' else 'Note unpinned.', 'success')
+        else:
+            flash('This note is unavailable for that action.', 'error')
+    return redirect(_admin_library_url())
 
 
 @app.route('/admin/toggle-status/<int:resource_id>', methods=['POST'])
@@ -794,7 +865,11 @@ def admin_delete(resource_id):
     """Remove a resource from the library and retain its history."""
     destination = _admin_library_url()
     try:
-        removed = contribution_service.remove_resource(resource_id, actor_email=current_actor_email())
+        removed = contribution_service.remove_resource(
+            resource_id, actor_email=current_actor_email(), reason=request.form.get('reason'),
+            silent=request.form.get('silent_removal') == 'yes')
+    except ValueError as error:
+        flash(str(error), 'error')
     except contribution_service.ContributionUnavailable:
         app.logger.exception('Could not remove resource %s', resource_id)
         flash('Removal could not be completed. Please try again.', 'error')
@@ -836,13 +911,15 @@ def api_resources():
     semester = request.args.get('semester')
 
     # Students only see verified resources
-    resources = get_resources(
-        category=category,
-        branch=branch,
-        semester=semester,
-        status="verified"
-    )
+    try:
+        resources = get_resources(category=category, branch=branch, semester=semester, status="verified")
+    except ResourceLibraryUnavailable:
+        app.logger.exception('Could not load the public resource list')
+        return jsonify(error='The resource library is temporarily unavailable.'), 503
 
+    for resource in resources:
+        if is_private_contribution_url(resource['blob_url']):
+            resource['blob_url'] = url_for('open_contribution_file', resource_id=resource['id'], _external=True)
     return jsonify(resources)
 
 
@@ -861,10 +938,10 @@ def _pdf_preview_enabled():
 
 @app.get('/pyqs/<int:paper_id>/preview.pdf')
 def pyq_preview_pdf(paper_id):
-    """Serve a catalogued paper to the viewer through Bookshelf's own origin."""
+    """Serve a short copy of a catalogued paper to the preview viewer."""
     if not _pdf_preview_enabled():
         return 'PDF preview is unavailable.', 404, {'Cache-Control': 'no-store'}
-    return _serve_pyq_pdf(paper_id)
+    return _serve_pyq_pdf(paper_id, preview=True)
 
 
 @app.get('/admin/pyqs/<int:paper_id>/open.pdf')
@@ -873,7 +950,7 @@ def admin_open_pyq_pdf(paper_id):
     return _serve_pyq_pdf(paper_id)
 
 
-def _serve_pyq_pdf(paper_id):
+def _serve_pyq_pdf(paper_id, *, preview=False):
     try:
         paper = pyq_query('SELECT blob_url FROM pyqs WHERE id = %s', (paper_id,), one=True)
     except Exception:
@@ -881,14 +958,17 @@ def _serve_pyq_pdf(paper_id):
         abort(503, 'This PDF is temporarily unavailable. Please try again shortly.')
     if paper is None:
         abort(404)
-    return _serve_pdf_preview(f'paper-{paper_id}.pdf', load_preview_pdf, paper['blob_url'])
+    filename = f'paper-{paper_id}.pdf'
+    if preview:
+        return _serve_inline_pdf(filename, load_preview_pdf, paper['blob_url'])
+    return _serve_inline_pdf(filename, load_resource_pdf, paper['blob_url'], 'pyq')
 
 
-def _serve_pdf_preview(filename, load, *load_args):
+def _serve_inline_pdf(filename, load, *load_args):
     try:
         document = load(*load_args)
     except (ValueError, RuntimeError):
-        app.logger.warning('PDF preview unavailable for %s', filename)
+        app.logger.warning('PDF unavailable for %s', filename)
         abort(503, 'This PDF is temporarily unavailable. Please try again shortly.')
     response = send_file(document, mimetype='application/pdf', as_attachment=False, download_name=filename)
     response.headers['Cache-Control'] = 'private, no-store'
@@ -1011,12 +1091,21 @@ def admin_delete_pyq(paper_id):
     return redirect(url_for('admin_pyqs'))
 
 
+def _leaderboard():
+    try:
+        return get_contribution_leaderboard(app.config['ADMIN_EMAILS'])
+    except Exception:
+        app.logger.exception('Could not load the contribution leaderboard')
+        return None
+
+
 def _contribution_response(message, status=400, resource_id=None):
     """Use JSON for the upload UI and flashes for ordinary form submissions."""
     if request.accept_mimetypes.best == 'application/json':
         payload = {'message': message}
         if resource_id is not None:
             payload['resource_id'] = resource_id
+            payload['leaderboard_html'] = render_template('contribution-rankings.html', leaders=_leaderboard())
         return jsonify(payload), status
     flash(message, 'success' if status < 400 else 'error')
     return redirect(url_for('my_contributions' if resource_id is not None else 'contribute'))
@@ -1024,7 +1113,8 @@ def _contribution_response(message, status=400, resource_id=None):
 
 @app.route('/contribute', methods=['GET', 'POST'])
 def contribute():
-    identity = session.get('admin_user') if is_administrator() else session.get('user')
+    admin = is_administrator()
+    identity = session.get('admin_user') if admin else session.get('user')
     email = normalize_email((identity or {}).get('email'))
     if not email:
         if request.method == 'POST' and request.accept_mimetypes.best == 'application/json':
@@ -1048,24 +1138,40 @@ def contribute():
         return redirect(url_for('login'))
 
     if request.method == 'GET':
+        labels = contribution_categories.CATEGORY_LABELS
+        settings = dict.fromkeys(labels, True) if admin else _student_upload_settings()
         return render_template('contribute.html', contribution_max_bytes=MAX_UPLOAD_BYTES,
-                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS)
+                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS, leaders=_leaderboard(),
+                               category_labels=labels, upload_settings=settings)
 
     expected_token = session.get('_csrf_token', '')
     supplied_token = request.form.get('_csrf_token', '')
     if not expected_token or not supplied_token or not secrets.compare_digest(expected_token.encode(), supplied_token.encode()):
         return _contribution_response('Your upload session expired. Refresh this page and try again.', 400)
+    if request.form.get('accept_terms') != 'yes':
+        return _contribution_response('Accept the Contribution Terms and Conditions before uploading.')
 
     category = request.form.get('category', '').strip().lower()
     branch = request.form.get('branch', '').strip().lower()
     semester = request.form.get('semester', '').strip()
     subject = request.form.get('subject', '').strip()
     title = request.form.get('title', '').strip()
-    if category not in CONTRIBUTION_CATEGORIES or semester not in ALLOWED_SEMESTERS:
+    if not title:
+        return _contribution_response('Enter a document title.')
+    if category not in contribution_categories.CATEGORY_LABELS or semester not in ALLOWED_SEMESTERS:
         return _contribution_response('Choose a valid category and semester.')
+    if not admin:
+        settings = _student_upload_settings()
+        if settings is None:
+            return _contribution_response('Upload settings are temporarily unavailable. Please try again.', 503)
+        if not settings[category]:
+            return _contribution_response(str(contribution_categories.UploadsPaused(category)), 403)
     try:
         departments = app.config.get('DEPARTMENT_LOADER', department_service.list_departments)
         valid_branches = {item['code'].lower() for item in departments()}
+        # Applied Science is a built-in choice on the first-year contribution form.
+        if semester in ('1', '2'):
+            valid_branches.add('as')
     except Exception:
         app.logger.exception('Could not validate the contribution department')
         return _contribution_response('Departments are temporarily unavailable. Please try again.', 503)
@@ -1081,7 +1187,7 @@ def contribute():
     files = [file for _, file in fields]
     try:
         with prepare_contribution_upload(files, MAX_UPLOAD_BYTES) as (stream, original_filename, file_size):
-            upload_result = upload_file(stream, original_filename, category)
+            upload_result = upload_file(stream, original_filename, category, private=True)
     except ContributionUploadError as error:
         return _contribution_response(str(error), error.status)
     except Exception:
@@ -1090,14 +1196,18 @@ def contribute():
     if not upload_result or not upload_result.get('blob_url'):
         return _contribution_response('The file could not be uploaded. Please try again.', 503)
 
-    title = title or Path(original_filename).stem
     blob_url = upload_result['blob_url']
+    save_error = 'Your contribution could not be saved. Please try again.'
+    save_status = 503
     try:
         resource_id = add_resource(
             title=title, category=category, branch=branch, semester=semester,
             blob_url=blob_url, file_name=original_filename, file_size=file_size,
-            status='verified', uploaded_by=email, subject_name=subject,
+            status='pending', uploaded_by=email, subject_name=subject, student_upload=not admin,
         )
+    except contribution_categories.UploadsPaused as error:
+        resource_id = None
+        save_error, save_status = str(error), 403
     except Exception:
         app.logger.exception('Could not save contribution metadata')
         resource_id = None
@@ -1109,9 +1219,9 @@ def contribute():
             cleanup_succeeded = False
         if not cleanup_succeeded:
             app.logger.error('Could not remove the stored contribution after its database save failed')
-        return _contribution_response('Your contribution could not be saved. Please try again.', 503)
+        return _contribution_response(save_error, save_status)
 
-    return _contribution_response('Contribution uploaded and published in the library.', 201, resource_id)
+    return _contribution_response('Contribution uploaded and waiting for approval.', 201, resource_id)
 
 
 def contribution_account_required(view):
@@ -1152,6 +1262,24 @@ def my_contributions(email):
                            more=page * contribution_service.PAGE_SIZE < total,
                            removal_reasons=contribution_service.REMOVAL_REASONS,
                            max_reason_details_length=contribution_service.MAX_REASON_DETAILS_LENGTH)
+
+
+@app.post('/dashboard/contributions/<int:resource_id>/delete-pending')
+@contribution_account_required
+@csrf_protected
+def delete_pending_contribution(email, resource_id):
+    page = contribution_page()
+    if request.form.get('confirm_delete') != 'yes':
+        abort(400, 'Confirm deletion of your pending upload.')
+    try:
+        deleted = contribution_service.delete_pending_contribution(resource_id, email)
+    except contribution_service.ContributionUnavailable:
+        app.logger.exception('Could not delete pending contribution %s', resource_id)
+        flash('The upload could not be deleted. Please try again.', 'error')
+    else:
+        flash('Pending upload deleted.' if deleted else 'This upload is no longer available to delete.',
+              'success' if deleted else 'error')
+    return redirect(url_for('my_contributions', page=page))
 
 
 @app.post('/dashboard/contributions/<int:resource_id>/request-removal')
@@ -1206,11 +1334,15 @@ def admin_removal_decision(resource_id):
     try:
         actor = current_actor_email()
         if decision == 'approve':
-            changed = contribution_service.remove_resource(resource_id, requested_at=requested_at, actor_email=actor)
+            changed = contribution_service.remove_resource(
+                resource_id, requested_at=requested_at, actor_email=actor, reason=request.form.get('reason'),
+                silent=request.form.get('silent_removal') == 'yes')
             message = 'Request approved. Contribution removed from the library.'
         else:
             changed = contribution_service.decline_removal(resource_id, requested_at, actor_email=actor)
             message = 'Request declined. Contribution kept.'
+    except ValueError as error:
+        flash(str(error), 'error')
     except contribution_service.ContributionUnavailable:
         app.logger.exception('Could not resolve removal request for contribution %s', resource_id)
         flash('The decision could not be saved. Please try again.', 'error')
@@ -1244,10 +1376,21 @@ def _set_resource_open_links(resources, pdf_endpoint, category=None):
     allowed_hosts = preview_storage_hosts() if resources else set()
     for resource in resources:
         blob_url = resource['blob_url']
-        resource['can_open_pdf'] = (_resource_has_pdf(resource)
-                                    and supports_preview_url(blob_url, category or resource['category'], allowed_hosts))
-        resource['open_url'] = (url_for(pdf_endpoint, resource_id=resource['id'])
-                                if resource['can_open_pdf'] else blob_url)
+        resource_category = category or resource['category']
+        private = is_private_contribution_url(blob_url)
+        in_storage = private or supports_preview_url(blob_url, resource_category, allowed_hosts)
+        resource['can_open_pdf'] = in_storage and _resource_has_pdf(resource)
+        resource['can_download'] = in_storage and category in DOWNLOAD_CATEGORIES
+        if resource['can_download']:
+            name = resource.get('file_name') or unquote(urlsplit(blob_url).path)
+            resource['download_only'] = name.lower().endswith(('.doc', '.docx', '.ppt', '.pptx'))
+        if resource['can_open_pdf']:
+            resource['open_url'] = url_for(pdf_endpoint, resource_id=resource['id'])
+        elif private:
+            endpoint = 'contribution_review_file' if pdf_endpoint == 'admin_open_resource_pdf' else 'open_contribution_file'
+            resource['open_url'] = url_for(endpoint, resource_id=resource['id'])
+        else:
+            resource['open_url'] = blob_url
 
 
 @app.get('/notes/<int:resource_id>/preview.pdf', defaults={'category': 'notes'})
@@ -1257,12 +1400,98 @@ def _set_resource_open_links(resources, pdf_endpoint, category=None):
 def resource_preview_pdf(resource_id, category):
     if not _pdf_preview_enabled():
         return 'PDF preview is unavailable.', 404, {'Cache-Control': 'no-store'}
-    return _serve_resource_pdf(resource_id, category)
+    return _serve_resource_pdf(resource_id, category, preview=True)
 
 
 @app.get('/resources/<int:resource_id>/open.pdf')
 def open_resource_pdf(resource_id):
     return _serve_resource_pdf(resource_id)
+
+
+@app.get('/resources/<int:resource_id>/file')
+def open_contribution_file(resource_id):
+    resource = get_resource_by_id(resource_id)
+    if (not resource or resource['status'] != 'verified'
+            or resource['category'] not in contribution_categories.CATEGORY_LABELS
+            or not is_private_contribution_url(resource['blob_url'])):
+        abort(404)
+    return _serve_private_contribution(resource)
+
+
+def _serve_private_contribution(resource, *, attachment=False, preview=False):
+    filename = secure_filename(resource.get('file_name') or '')
+    mimetype = {'.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}.get(
+        Path(filename).suffix.lower())
+    if mimetype is None:
+        abort(404)
+    try:
+        document = load_private_contribution(resource['blob_url'], MAX_UPLOAD_BYTES)
+        if preview:
+            with document as source:
+                document = create_pdf_preview(source)
+    except (ValueError, RuntimeError):
+        app.logger.warning('Contribution file unavailable for resource %s', resource['id'])
+        abort(503, 'The file is temporarily unavailable. Please try again.')
+    response = send_file(document, as_attachment=attachment, download_name=filename, mimetype=mimetype)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+def _serve_review_file(resource):
+    if is_private_contribution_url(resource['blob_url']):
+        return _serve_private_contribution(resource)
+    if supports_preview_url(resource['blob_url'], resource['category'], preview_storage_hosts()):
+        return redirect(resource['blob_url'])
+    abort(404)
+
+
+@app.post('/resources/<int:resource_id>/download')
+@csrf_protected
+def download_resource(resource_id):
+    resource = get_resource_by_id(resource_id)
+    if not resource or resource['category'] not in DOWNLOAD_CATEGORIES or resource['status'] != 'verified':
+        abort(404)
+    blob_url = resource['blob_url']
+    private = is_private_contribution_url(blob_url)
+    if not private and not supports_preview_url(blob_url, resource['category'], preview_storage_hosts()):
+        abort(404)
+    filename = resource.get('file_name') or unquote(urlsplit(blob_url).path)
+    filename = Path(filename.replace('\\', '/')).name
+    if not filename or not filename.isprintable():
+        filename = f'resource-{resource_id}'
+    blob = None
+    response = _serve_private_contribution(resource, attachment=True) if private else None
+    if not private:
+        try:
+            blob = open_resource_blob(blob_url)
+        except RuntimeError:
+            abort(503, 'The file is temporarily unavailable. Please try again.')
+    try:
+        if blob is not None:
+            response = send_file(blob.raw, as_attachment=True, download_name=filename,
+                                 mimetype='application/octet-stream', conditional=False)
+            response.headers['Cache-Control'] = 'private, no-store'
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+            for header in ('Content-Length', 'Content-Encoding'):
+                if blob.headers.get(header):
+                    response.headers[header] = blob.headers[header]
+        identity = session.get('admin_user') if is_administrator() else session.get('user')
+        identity = identity or {}
+        available = record_resource_download(resource_id, identity.get('id'), normalize_email(identity.get('email')))
+    except Exception:
+        if blob is not None:
+            blob.close()
+        elif response is not None:
+            response.close()
+        app.logger.exception('Could not start download for resource %s', resource_id)
+        abort(503, 'The download could not be started. Please try again.')
+    if not available:
+        response.close()
+        if blob is not None:
+            blob.close()
+        abort(404)
+    return response
 
 
 @app.get('/admin/resources/<int:resource_id>/open.pdf')
@@ -1271,7 +1500,7 @@ def admin_open_resource_pdf(resource_id):
     return _serve_resource_pdf(resource_id, admin=True)
 
 
-def _serve_resource_pdf(resource_id, expected_category=None, *, admin=False):
+def _serve_resource_pdf(resource_id, expected_category=None, *, admin=False, preview=False):
     resource = get_resource_by_id(resource_id)
     if not resource or not _resource_has_pdf(resource):
         abort(404)
@@ -1279,10 +1508,15 @@ def _serve_resource_pdf(resource_id, expected_category=None, *, admin=False):
     if (category not in CATEGORY_CONTAINER_MAP or (expected_category and category != expected_category)
             or (not admin and (resource['status'] != 'verified' or category == 'pyq'))):
         abort(404)
+    if is_private_contribution_url(resource['blob_url']):
+        if resource['status'] not in ('verified', 'unverified'):
+            abort(404)
+        return _serve_private_contribution(resource, preview=preview)
     filename = Path((resource.get('file_name') or '').replace('\\', '/')).name
     if not filename.isprintable() or not filename.lower().endswith('.pdf'):
         filename = f'resource-{resource_id}.pdf'
-    return _serve_pdf_preview(filename, load_resource_preview_pdf, resource['blob_url'], category)
+    load = load_resource_preview_pdf if preview else load_resource_pdf
+    return _serve_inline_pdf(filename, load, resource['blob_url'], category)
 
 
 @app.route('/assignments')
@@ -1301,7 +1535,7 @@ def _resource_catalogue(category, title, endpoint):
     search = request.args.get('q', '').strip()[:200]
     try:
         page = int(request.args.get('page', '1'))
-        if not 1 <= page <= 1000000 or (branch and branch not in {item['code'].lower() for item in site_departments()}) or (semester and semester not in ALLOWED_SEMESTERS):
+        if not 1 <= page <= 1000000 or (branch and branch not in {item['code'].lower() for item in resource_departments()}) or (semester and semester not in ALLOWED_SEMESTERS):
             raise ValueError()
     except ValueError:
         abort(400, 'Invalid department, semester or page.')
@@ -1311,7 +1545,7 @@ def _resource_catalogue(category, title, endpoint):
         _set_resource_open_links(resources, 'open_resource_pdf', category)
         for resource in resources:
             uploader = normalize_email(resource.get('uploaded_by'))
-            resource['is_admin_upload'] = uploader == 'admin' or uploader in ADMIN_EMAILS
+            resource['is_admin_upload'] = uploader == 'admin' or uploader in app.config['ADMIN_EMAILS']
             resource['uploader_label'] = (
                 'Admin' if resource['is_admin_upload']
                 else resource.get('contributor_name') or 'User'
@@ -1336,6 +1570,13 @@ def site_departments():
     return g.site_departments
 
 
+def resource_departments():
+    departments = list(site_departments())
+    if not any(item['code'].lower() == 'as' for item in departments):
+        departments.append({'code': 'AS', 'name': 'Applied Science'})
+    return departments
+
+
 @app.get('/api/site-effects')
 def site_effects():
     try:
@@ -1352,12 +1593,13 @@ def site_effects():
 @app.context_processor
 def department_context():
     # Lazy: only templates with department controls need a database read.
-    return {'site_departments': site_departments}
+    return {'site_departments': site_departments, 'resource_departments': resource_departments}
 
 
 register_communications_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_role_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_user_manager_routes(app, csrf_protected, ADMIN_EMAILS)
+register_contribution_review_routes(app, admin_required, csrf_protected, contribution_page, _serve_review_file)
 register_ui_editor_routes(app, admin_required, csrf_protected)
 register_admin_log_routes(app, admin_required)
 
@@ -1373,7 +1615,9 @@ def role_workspace_context():
 @app.after_request
 def private_page_response(response):
     if (
-        request.endpoint in {'home', 'login', 'logout', 'auth_google', 'callback'}
+        request.endpoint in {'home', 'login', 'logout', 'auth_google', 'callback',
+                             'contribution_review_file', 'open_contribution_file',
+                             'open_resource_pdf', 'resource_preview_pdf'}
         or request.path.startswith(('/dashboard', '/admin', '/contribute'))
     ):
         response.headers['Cache-Control'] = 'private, no-store'

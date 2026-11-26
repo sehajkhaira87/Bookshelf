@@ -36,6 +36,8 @@
     font-weight: 600;
 }
 .history-chip.live { background: #e0eadc; color: #32543c; }
+.history-chip.pending { background: #f7e7bf; color: #674c10; }
+.history-chip.rejected { background: #f6ddd5; color: #793b30; }
 .history-chip.removed { background: #eee1d9; color: #744639; }
 .history-request, .history-action, .history-empty { grid-column: 1 / -1; }
 .history-request, .history-action { border-top: 1px solid var(--line); padding-top: 12px; }

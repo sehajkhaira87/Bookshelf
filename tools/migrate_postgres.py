@@ -62,7 +62,7 @@ TABLE_COLUMNS = {
 PRIMARY_KEYS = {table: ("id",) for table in TABLE_COLUMNS}
 PRIMARY_KEYS["site_departments"] = ("code",)
 PRIMARY_KEYS["student_notification_recipients"] = ("notification_id", "user_id")
-TARGET_ONLY_TABLES = frozenset({"audit_events", "ldap_account_links"})
+TARGET_ONLY_TABLES = frozenset({"audit_events", "ldap_account_links", "student_upload_categories", "resource_download_accounts"})
 ROLE_COLUMNS = {
     "users": {"roles": "role"},
     "user_role_changes": {"previous_roles": "previous_role", "new_roles": "new_role"},

@@ -14,7 +14,7 @@ EVENT = re.compile(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')
 CODE = re.compile(r'[a-zA-Z0-9_./-]{1,48}')
 CODE_FIELDS = frozenset({
     'from_status', 'to_status', 'decision', 'category', 'outcome', 'scope',
-    'badge', 'audience', 'reason_code', 'reason', 'from_badge', 'to_badge',
+    'badge', 'audience', 'reason_code', 'reason', 'from_badge', 'to_badge', 'notification',
 })
 NUMBER_FIELDS = frozenset({'recipient_count', 'warning_id', 'revision', 'file_size'})
 LIST_FIELDS = frozenset({'from_roles', 'to_roles', 'previous_roles', 'new_roles', 'changed_fields'})

@@ -6,7 +6,7 @@
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} · Bookshelf</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='books.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css', v='5') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     {% if pdf_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
@@ -23,7 +23,7 @@
     {% include 'study-material-tabs.html' %}
     <form class="resource-filters" method="get" role="search">
         <label class="search-label">Search<input name="q" value="{{ search }}" maxlength="200" placeholder="Title or subject name"></label>
-        <label>Department<select name="branch"><option value="">All departments</option>{% for department in site_departments() %}<option value="{{ department.code|lower }}"{% if branch == department.code|lower %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}</select></label>
+        <label>Department<select name="branch"><option value="">All departments</option>{% for department in resource_departments() %}<option value="{{ department.code|lower }}"{% if branch == department.code|lower %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}</select></label>
         <label>Semester<select name="semester"><option value="">All semesters</option>{% for value in range(1, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}</select></label>
         <button type="submit">Search</button>
         {% if search or branch or semester %}<a href="{{ url_for(endpoint) }}">Clear filters</a>{% endif %}
@@ -33,7 +33,7 @@
     <main class="content-grid">
         {% for resource in resources %}
         <article class="resource-card">
-            <span class="resource-course">{{ resource.branch|upper }} · Semester {{ resource.semester }}</span>
+            <span class="resource-course">{{ resource.branch|upper }} · Semester {{ resource.semester }}{% if category == 'notes' and resource.pinned_at %} · <strong>Pinned by admin</strong>{% endif %}</span>
             {% if resource.is_admin_upload %}
             <span class="admin-upload-badge" title="Uploaded directly by a Bookshelf administrator.">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/></svg>
@@ -44,17 +44,27 @@
             {% endif %}
             <h2>{{ resource.title }}</h2>
             {% if resource.subject_name %}<p class="resource-subject">{{ resource.subject_name }}</p>{% endif %}
-            <p class="resource-uploader">Uploaded by <strong>{{ resource.uploader_label }}</strong></p>
-            {% if resource.file_name %}<p class="resource-filename">{{ resource.file_name }}</p>{% endif %}
+            <p class="resource-uploader">Uploaded by <strong>{{ resource.uploader_label }}</strong>{% if not resource.is_admin_upload and resource.contributor_urn %} · URN {{ resource.contributor_urn }}{% endif %}</p>
+            {% if category in ('notes', 'assignment') %}
+            <p class="resource-size">{% if resource.upload_date %}Uploaded on <time datetime="{{ resource.upload_date.isoformat() }}">{{ resource.upload_date.strftime('%d %b %Y') }}</time>{% else %}Upload date unavailable{% endif %}</p>
+            {% endif %}
             {% if resource.file_size %}<p class="resource-size">{{ '%.2f'|format(resource.file_size / 1048576) }} MB</p>{% endif %}
             {% set has_preview = pdf_preview_enabled and resource.can_open_pdf %}
-            {% if has_preview %}<div class="bpq-actions">{% endif %}
+            {% if has_preview or resource.can_download %}<div class="{{ 'resource-actions' if resource.can_download else 'bpq-actions' }}">{% endif %}
+            {% if not resource.download_only %}
                 <a class="resource-open" href="{{ resource.open_url }}" target="_blank" rel="noopener">{{ 'Open PDF' if resource.can_open_pdf else 'Open file' }} ↗</a>
+            {% endif %}
+            {% if resource.can_download %}
+                <form method="post" action="{{ url_for('download_resource', resource_id=resource.id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button class="resource-download" type="submit" aria-label="Download {{ resource.title }}">Download</button>
+                </form>
+            {% endif %}
             {% if has_preview %}
                 {{ preview_button(url_for('resource_preview_pdf', category=category, resource_id=resource.id), resource.open_url,
                                   resource.title, 'Preview ' ~ resource.title) }}
-            </div>
             {% endif %}
+            {% if has_preview or resource.can_download %}</div>{% endif %}
         </article>
         {% else %}<div class="placeholder-card"><h2>No {{ title|lower }} found</h2><p>Try another search or clear the filters. New verified uploads will appear here.</p></div>{% endfor %}
     </main>

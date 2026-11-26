@@ -13,7 +13,11 @@
 {%- endmacro %}
 {% block role_content %}
 <div class="user-manager-workspace">
-        <div class="workspace-guide"><a href="#students">01 <strong>Students</strong><span>Access, warnings & recognition</span></a><a href="#contributions">02 <strong>Contributions</strong><span>Review & moderate uploads</span></a></div>
+        <nav class="workspace-guide" aria-label="User manager sections">
+            <a href="#students"><strong>Students</strong><span>Access, warnings & recognition</span></a>
+            <a href="{{ url_for('user_manager_contribution_approvals') }}"><strong>Contribution approvals</strong><span>Review new student uploads</span></a>
+            <a href="#contributions"><strong>Review library resources</strong><span>Manage live and on-hold contributions</span></a>
+        </nav>
         {% for category, message in get_flashed_messages(with_categories=true) %}
         <p class="flash {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
         {% endfor %}
@@ -45,38 +49,47 @@
         </section>
 
         <section class="workspace-section" id="contributions" aria-labelledby="contributionsTitle">
-            <div class="section-heading"><div><p class="eyebrow">02 / SHARED LIBRARY</p><h2 id="contributionsTitle">Student contributions</h2><p class="muted">New uploads are verified automatically. Unverify a contribution to hide it and notify the student.</p></div><span class="count-label">{{ resources|length }} on this page</span></div>
+            <div class="section-heading"><div><p class="eyebrow">02 / SHARED LIBRARY</p><h2 id="contributionsTitle">Student contributions</h2><p class="muted">Put a contribution on hold to hide it from the library, or remove it permanently. The student receives a notification.</p></div><span class="count-label">{{ resources|length }} on this page</span></div>
             <form class="filter-form" method="get" action="{{ url_for('user_manager_dashboard') }}#contributions">
                 <input type="hidden" name="q" value="{{ search }}">
                 <label>Find a contribution<input type="search" name="resource_q" maxlength="200" value="{{ resource_search }}" placeholder="Title, subject or student email"></label>
-                <label class="status-filter">Status<select name="status"><option value="">All contributions</option><option value="unverified" {% if status == 'unverified' %}selected{% endif %}>Unverified</option><option value="verified" {% if status == 'verified' %}selected{% endif %}>Verified</option></select></label>
+                <label class="status-filter">Status<select name="status"><option value="">All contributions</option><option value="unverified" {% if status == 'unverified' %}selected{% endif %}>On hold</option><option value="verified" {% if status == 'verified' %}selected{% endif %}>Live</option></select></label>
                 <button class="primary" type="submit">Filter contributions</button>
             </form>
             <div class="resource-list">{% for resource in resources %}
                 <article class="resource-card role-panel">
                     <div class="resource-main"><p class="eyebrow">{{ resource.category|capitalize }} · {{ resource.branch|upper }} · Semester {{ resource.semester }}</p><h3>{{ resource.title }}</h3><p class="muted">{{ resource.subject_name or 'General resource' }}</p><p class="contributor">{{ resource.contributor_name or 'Student' }} <span>· {{ resource.uploaded_by }}</span></p></div>
-                    <div class="resource-actions"><span class="status-chip {{ 'active' if resource.status == 'verified' else 'review' }}">{{ 'Verified' if resource.status == 'verified' else 'Unverified' }}</span>
+                    <div class="resource-actions"><span class="status-chip {{ 'active' if resource.status == 'verified' else 'review' }}">{{ 'Live' if resource.status == 'verified' else 'On hold' }}</span>
                         {% if resource.preview_url %}<a class="text-link" href="{{ resource.preview_url }}" target="_blank" rel="noopener noreferrer">Open file ↗</a>{% endif %}
                         {% if resource.status != 'verified' %}
                         <form method="post" action="{{ url_for('user_manager_resource_status', resource_id=resource.id) }}">
                             {{ form_context() }}<input type="hidden" name="status" value="verified">
-                            <button class="primary" type="submit">Verify contribution</button>
+                            <button class="primary" type="submit">Restore contribution</button>
                         </form>
                         {% endif %}
                     </div>
                     {% if resource.status == 'verified' %}
                     <details class="review-details">
-                        <summary>Unverify contribution</summary>
+                        <summary>Put on hold</summary>
                         <form method="post" action="{{ url_for('user_manager_resource_status', resource_id=resource.id) }}">
                             {{ form_context() }}<input type="hidden" name="status" value="unverified">
                             <label>Reason for the student (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
-                            <button class="secondary" type="submit">Unverify and notify student</button>
+                            <button class="secondary" type="submit">Put on hold and notify student</button>
                         </form>
                     </details>
                     {% endif %}
-                    <details class="delete-details"><summary>Remove contribution</summary><form method="post" action="{{ url_for('user_manager_resource_delete', resource_id=resource.id) }}">{{ form_context() }}<p>This permanently deletes the file and marks the contribution as removed in the student’s history.</p><label class="confirm-label"><input type="checkbox" name="confirm_delete" value="yes" required> I confirm removal of this contribution.</label><button class="danger-outline" type="submit">Remove contribution</button></form></details>
+                    <details class="delete-details">
+                        <summary>Remove contribution</summary>
+                        <form method="post" action="{{ url_for('user_manager_resource_delete', resource_id=resource.id) }}">
+                            {{ form_context() }}
+                            <p>This permanently deletes the file and marks the contribution as removed in the student’s history.</p>
+                            <label class="removal-reason">Reason for the student (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
+                            <label class="confirm-label"><input type="checkbox" name="confirm_delete" value="yes" required> I confirm removal of this contribution.</label>
+                            <button class="danger-outline" type="submit">Remove contribution</button>
+                        </form>
+                    </details>
                 </article>
-                {% else %}<div class="empty-state"><h3>No contributions found</h3><p>{{ 'Try a different search or status filter.' if resource_search or status else 'Uploads from registered students will appear here.' }}</p></div>{% endfor %}
+                {% else %}<div class="empty-state"><h3>No contributions found</h3><p>{{ 'Try a different search or status filter.' if resource_search or status else 'Live and on-hold contributions will appear here.' }}</p></div>{% endfor %}
             </div>
             {% if resource_page > 1 or more_resources %}<nav class="pagination" aria-label="Contribution pages">{% if resource_page > 1 %}<a href="{{ url_for('user_manager_dashboard', q=search, page=page, resource_q=resource_search, status=status, resource_page=resource_page-1) }}#contributions">← Previous</a>{% endif %}<span>Page {{ resource_page }}</span>{% if more_resources %}<a href="{{ url_for('user_manager_dashboard', q=search, page=page, resource_q=resource_search, status=status, resource_page=resource_page+1) }}#contributions">Next →</a>{% endif %}</nav>{% endif %}
         </section>

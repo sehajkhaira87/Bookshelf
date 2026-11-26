@@ -42,7 +42,9 @@
                 {% for row in rows %}
                 <tr>
                     <td class="date-cell"><time datetime="{{ row.timestamp }}">{{ row.timestamp[:10] }}<span class="cell-note">{{ row.timestamp[11:23] }} UTC</span></time></td>
-                    <td><strong>{{ row.event }}</strong>{% if row.level %}<small class="cell-note">{{ row.level }}</small>{% endif %}</td>
+                    <td>{% if row.event == 'resource.removed' %}<strong>Contribution removed</strong><small class="cell-note">{{ row.event }}</small>
+                        {% elif row.event == 'resource.verification_changed' and row.details %}<strong>{{ 'Contribution placed on hold' if row.details.to_status == 'unverified' else 'Contribution restored' }}</strong><small class="cell-note">{{ row.event }}</small>
+                        {% else %}<strong>{{ row.event }}</strong>{% endif %}{% if row.level %}<small class="cell-note">{{ row.level }}</small>{% endif %}</td>
                     <td>{{ actor_urns.get(row.actor_id, '—') if row.actor_id is integer else '—' }}</td>
                     <td>
                         {% if row.message %}<div>{{ row.message }}</div>{% endif %}
@@ -56,8 +58,10 @@
                         {% if row.dropped_before %}<small class="cell-note">{{ row.dropped_before }} preceding entries could not be saved by this worker.</small>{% endif %}
                         {% if row.outcome or row.reason or row.provider %}<small class="cell-note">{{ [row.outcome, row.reason, row.provider]|select|join(' · ') }}</small>{% endif %}
                         {% if row.target_type %}<div>{{ row.target_type|capitalize }}{% if row.target_id %} #{{ row.target_id }}{% endif %}</div>{% endif %}
+                        {% if row.actor_id and row.details and row.details.scope == 'user_manager' %}<small class="cell-note">Manager account #{{ row.actor_id }}</small>{% endif %}
                         {% for key, value in (row.details or {}).items() %}
-                        <small class="cell-note">{{ key.replace('_', ' ')|capitalize }} {% if value is string or value is number %}{{ value }}{% else %}{{ value|join(', ') or 'None' }}{% endif %}</small>
+                        {% if key == 'scope' and value == 'user_manager' %}<small class="cell-note">Acting role · Student manager</small>{% else %}
+                        <small class="cell-note">{{ key.replace('_', ' ')|capitalize }} {% if value is string or value is number %}{{ value }}{% else %}{{ value|join(', ') or 'None' }}{% endif %}</small>{% endif %}
                         {% endfor %}
                         {% if row.request_id %}<small class="cell-note">Request <code>{{ row.request_id }}</code></small>{% endif %}
                         {% if row.exception %}<details class="row-details"><summary>{{ row.exception }}</summary><ul class="log-stack">{% for frame in row.stack %}<li><code>{{ frame }}</code></li>{% endfor %}</ul></details>{% endif %}

@@ -1,12 +1,12 @@
 {% set counts = stats.get('by_category', {}) %}
 {% set status_counts = stats.get('by_status', {}) %}
-{% set review_count = status_counts.get('unverified', 0) if stats else '—' %}
+{% set review_count = status_counts.get('pending', 0) %}
 {% set catalogue_count = stats.get('total', 0) %}
 {% set collections = [('Assignments', 'assignment'), ('Notes', 'notes'), ('Books', 'book')] %}
 {% set metrics = [
     ('library', 'Library resources', '{:,}'.format(catalogue_count) if stats else '—', 'Browse resources', url_for('admin_dashboard', panel='library')),
     ('paper', 'Exam papers', '{:,}'.format(pyq_total) if pyq_total is not none else '—', 'Open archive', url_for('admin_pyqs')),
-    ('roles', 'Awaiting review', '{:,}'.format(review_count) if stats else '—', 'Review resources', url_for('admin_dashboard', panel='library', status='unverified')),
+    ('roles', 'Awaiting approval', '{:,}'.format(review_count) if stats else '—', 'Review contributions', url_for('admin_contribution_approvals')),
     ('users', 'Active students', '—', 'Seen in the last 5 minutes', url_for('admin_dashboard', panel='users') ~ '#activeStudents')
 ] %}
 <section class="overview-metrics" aria-label="Library totals">
@@ -39,7 +39,7 @@
             </tbody>
         </table>
         {% else %}
-        <p class="empty-state">No recent uploads.</p>
+        <p class="empty-state">{{ 'Recent uploads are temporarily unavailable.' if resources is none else 'No recent uploads.' }}</p>
         {% endif %}
     </section>
 

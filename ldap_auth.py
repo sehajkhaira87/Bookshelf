@@ -1,4 +1,4 @@
-"""Check directory credentials and return a stable ID for Bookshelf's account link."""
+"""Check directory credentials and read the verified student's identity."""
 
 import os
 import re
@@ -17,6 +17,14 @@ from database import LoginUnavailableError
 
 TIMEOUT = 5
 ATTRIBUTE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9-]*')
+DISPLAY_NAME_ATTRIBUTES = ('displayName', 'cn')
+
+
+@dataclass(frozen=True)
+class LDAPIdentity:
+    subject_id: str
+    display_name: str | None = None
+    email: str | None = None
 
 
 @dataclass(frozen=True)
@@ -32,6 +40,7 @@ class LDAPAuth:
     login_attribute: str
     id_attribute: str
     user_filter: str
+    email_attribute: str | None = None
 
     @classmethod
     def from_env(cls):
@@ -63,6 +72,11 @@ class LDAPAuth:
         id_attribute = os.getenv('LDAP_ID_ATTRIBUTE', 'entryUUID').strip()
         if not all(ATTRIBUTE_NAME.fullmatch(value) for value in (login_attribute, id_attribute)):
             raise RuntimeError('Set LDAP_LOGIN_ATTRIBUTE and LDAP_ID_ATTRIBUTE to LDAP attribute names.')
+        email_attribute = None
+        if os.getenv('LDAP_PROVISION_STUDENTS') == '1':
+            email_attribute = os.getenv('LDAP_EMAIL_ATTRIBUTE', 'mail').strip()
+            if not ATTRIBUTE_NAME.fullmatch(email_attribute):
+                raise RuntimeError('Set LDAP_EMAIL_ATTRIBUTE to an LDAP attribute name.')
         user_filter = os.getenv('LDAP_USER_FILTER', '(objectClass=inetOrgPerson)').strip()
         if not (user_filter.startswith('(') and user_filter.endswith(')')):
             raise RuntimeError('Set LDAP_USER_FILTER to an LDAP filter enclosed in parentheses.')
@@ -72,10 +86,11 @@ class LDAPAuth:
             ca_file=os.getenv('LDAP_CA_FILE') or None,
             bind_dn=bind_dn, bind_password=bind_password, search_base=search_base,
             login_attribute=login_attribute, id_attribute=id_attribute, user_filter=user_filter,
+            email_attribute=email_attribute,
         )
 
     def verify_login(self, username, password):
-        """Return the directory subject ID after a successful bind as the matched user."""
+        """Return the directory identity after a successful bind as the matched user."""
         username = username.strip()
         if not username or len(username) > 254 or not password or '\x00' in password:
             return None
@@ -105,9 +120,13 @@ class LDAPAuth:
                     raise LoginUnavailableError('LDAP user bind could not finish.')
 
                 # Confirm the bound DN still identifies the original directory entry.
-                matches = self._search(user, dn, query, BASE, size_limit=1)
+                profile_attributes = DISPLAY_NAME_ATTRIBUTES
+                if self.email_attribute:
+                    profile_attributes += (self.email_attribute,)
+                matches = self._search(user, dn, query, BASE, size_limit=1, extra_attributes=profile_attributes)
                 if len(matches) == 1 and self._subject_id(matches[0]) == subject_id:
-                    return subject_id
+                    entry = matches[0]
+                    return LDAPIdentity(subject_id, self._display_name(entry), self._email(entry))
                 return None
         except (LDAPException, OSError, ValueError):
             raise LoginUnavailableError('LDAP connection or search failed.') from None
@@ -128,10 +147,10 @@ class LDAPAuth:
                 with suppress(LDAPException, OSError):
                     connection.unbind()
 
-    def _search(self, connection, base, query, scope, size_limit):
+    def _search(self, connection, base, query, scope, size_limit, extra_attributes=()):
         connection.search(
             base, query, search_scope=scope, dereference_aliases=DEREF_NEVER,
-            attributes=[self.id_attribute], size_limit=size_limit, time_limit=TIMEOUT,
+            attributes=[self.id_attribute, *extra_attributes], size_limit=size_limit, time_limit=TIMEOUT,
         )
         result = (connection.result or {}).get('result')
         if result == RESULT_SIZE_LIMIT_EXCEEDED:
@@ -150,3 +169,23 @@ class LDAPAuth:
         if self.id_attribute.casefold() == 'objectguid':
             return str(UUID(bytes_le=raw))
         return str(UUID(raw.decode('ascii')))
+
+    @staticmethod
+    def _display_name(entry):
+        for attribute in DISPLAY_NAME_ATTRIBUTES:
+            for raw in entry.entry_raw_attributes.get(attribute, []):
+                name = ' '.join(raw.decode('utf-8', errors='replace').split())
+                if name:
+                    return name[:255]
+        return None
+
+    def _email(self, entry):
+        if not self.email_attribute:
+            return None
+        values = entry.entry_raw_attributes.get(self.email_attribute, [])
+        if len(values) != 1:
+            return None
+        try:
+            return values[0].decode('utf-8')
+        except UnicodeDecodeError:
+            return None

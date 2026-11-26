@@ -1,0 +1,27 @@
+<section class="surface" aria-label="Student upload permissions">
+    {% if upload_settings is none %}
+    <p class="surface-heading" role="alert">Upload settings are temporarily unavailable. Please try again shortly.</p>
+    {% else %}
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th scope="col">Category</th><th scope="col">Student uploads</th><th scope="col">Action</th></tr></thead>
+            <tbody>
+                {% for category, label in category_labels.items() %}
+                {% set enabled = upload_settings[category] %}
+                <tr>
+                    <th scope="row">{{ label }}</th>
+                    <td><span class="state state-{{ 'verified' if enabled else 'unverified' }}">{{ 'Open' if enabled else 'Paused' }}</span></td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin_set_student_uploads', category=category) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="state" value="{{ 'paused' if enabled else 'open' }}">
+                            <button class="secondary" type="submit" aria-label="{{ 'Pause' if enabled else 'Open' }} student uploads for {{ label }}">{{ 'Pause uploads' if enabled else 'Open uploads' }}</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>

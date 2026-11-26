@@ -1,0 +1,16 @@
+{% if leaders is none %}
+<li class="empty-fame-state">Rankings are temporarily unavailable.</li>
+{% else %}
+{% for student in leaders %}
+<li class="rank-{{ student.place }}">
+    <span class="rank-num" aria-label="Rank {{ student.place }}">#{{ student.place }}</span>
+    <span class="user-info">
+        <strong class="user-name">{{ student.contributor_name or 'Student' }}</strong>
+        <span class="user-urn">URN {{ student.urn or 'unavailable' }}</span>
+    </span>
+    <span class="user-score">{{ student.points }} {{ 'point' if student.points == 1 else 'points' }}</span>
+</li>
+{% else %}
+<li class="empty-fame-state">No approved student contributions yet.</li>
+{% endfor %}
+{% endif %}

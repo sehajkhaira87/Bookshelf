@@ -10,7 +10,7 @@ import ui_settings_service
 
 
 def initialize_schema(seed=True):
-    if not database.create_tables():
+    if not database.create_tables(seed=seed):
         raise RuntimeError('Could not initialize users/resources. Check your MySQL connection.')
     department_service.create_schema(seed=seed)
     role_service.create_schema()

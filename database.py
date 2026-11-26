@@ -1,7 +1,7 @@
 import logging
 import re
 
-from mysql.connector import Error
+from mysql.connector import Error, errorcode
 from werkzeug.security import check_password_hash
 
 from db_agent import create_resources_table
@@ -40,7 +40,7 @@ def check_connection():
     return True
 
 
-def create_tables():
+def create_tables(*, seed=True):
     """Create and migration-safely extend the application's tables."""
     conn = get_connection()
     if not conn:
@@ -141,7 +141,7 @@ def create_tables():
         conn.close()
 
     # db_agent owns the resources schema and manages its own connection.
-    return create_resources_table()
+    return create_resources_table(seed=seed)
 
 
 def _normalize_email(email):
@@ -277,7 +277,7 @@ def get_user_by_email(email):
 
 
 def get_user_by_ldap_identity(directory_id, subject_id):
-    """Load a profile explicitly linked to this directory and stable user ID."""
+    """Load a profile linked to this directory and stable user ID."""
     conn = get_connection()
     if not conn:
         raise LoginUnavailableError('Your account is temporarily unavailable.')
@@ -299,6 +299,47 @@ def get_user_by_ldap_identity(directory_id, subject_id):
         if cur:
             cur.close()
         conn.close()
+
+
+def provision_ldap_student(directory_id, subject_id, email, display_name):
+    """Create a student and its LDAP link together, or resolve a concurrent sign-in."""
+    try:
+        email = _normalize_email(email)
+    except ValueError:
+        return None
+    if not re.fullmatch(r'[^@\s\x00-\x1f\x7f]+@[^@\s\x00-\x1f\x7f]+', email):
+        return None
+
+    name = _normalize_google_name(display_name, email)
+    conn = get_connection()
+    if conn is None:
+        raise LoginUnavailableError('Your account is temporarily unavailable.')
+
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute('SELECT id FROM users WHERE LOWER(email) = %s LIMIT 1', (email,))
+        if cursor.fetchone() is None:
+            cursor.execute(
+                'INSERT INTO users (email, name, google_name) VALUES (%s, %s, %s)',
+                (email, name, name),
+            )
+            cursor.execute(
+                'INSERT INTO ldap_account_links (directory_id, subject_id, user_id) VALUES (%s, %s, %s)',
+                (directory_id, subject_id, cursor.lastrowid),
+            )
+            conn.commit()
+    except Error as error:
+        conn.rollback()
+        if error.errno != errorcode.ER_DUP_ENTRY:
+            logger.error('Could not provision an LDAP student.')
+            raise LoginUnavailableError('Your account is temporarily unavailable.') from None
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
+
+    return get_user_by_ldap_identity(directory_id, subject_id)
 
 
 def update_user_profile(email, preferred_name, department, urn, crn, semester_no):

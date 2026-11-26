@@ -41,7 +41,9 @@
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="decision" value="approve">
                         <input type="hidden" name="requested_at" value="{{ requested_at }}">
+                        <label>Reason for the contributor (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
                         <label class="removal-confirm"><input type="checkbox" name="confirm_delete" value="yes" required> <span>Permanently delete the file and keep its entry in the student’s history.</span></label>
+                        <label class="silent-removal"><input type="checkbox" name="silent_removal" value="yes"> Remove silently (skip student notification)</label>
                         <button class="danger-link" type="submit">Approve and remove</button>
                     </form>
                 </details>

@@ -3,10 +3,11 @@
 import logging
 import os
 import uuid
+from io import BytesIO
 from urllib.parse import unquote, urlsplit
 
 from werkzeug.utils import secure_filename
-from azure.core.exceptions import ResourceNotFoundError
+from azure.core.exceptions import AzureError, ResourceExistsError, ResourceNotFoundError
 from azure.storage.blob import BlobServiceClient, ContentSettings
 from dotenv import load_dotenv
 
@@ -14,6 +15,7 @@ load_dotenv()
 
 CONNECTION_STRING = os.getenv("s_connection_string")
 logger = logging.getLogger(__name__)
+PRIVATE_CONTRIBUTION_CONTAINER = 'student-contributions'
 
 # Map form category values to Azure container names
 CATEGORY_CONTAINER_MAP = {
@@ -34,7 +36,68 @@ def get_blob_service():
         return None
 
 
-def upload_file(file_stream, original_filename, category):
+def _private_contribution_container(blob_service):
+    container = blob_service.get_container_client(PRIVATE_CONTRIBUTION_CONTAINER)
+    try:
+        properties = container.get_container_properties()
+    except ResourceNotFoundError:
+        try:
+            container.create_container()
+        except ResourceExistsError:
+            pass  # A concurrent upload may have created it.
+        properties = container.get_container_properties()
+    if properties.public_access:
+        raise RuntimeError('The contribution container must have private access.')
+    return container
+
+
+def _private_contribution_path(blob_url):
+    try:
+        url = urlsplit(blob_url or '')
+        container, _, name = unquote(url.path).lstrip('/').partition('/')
+        if (url.scheme == 'https' and url.hostname and not url.username and not url.password
+                and container == PRIVATE_CONTRIBUTION_CONTAINER and name
+                and '/' not in name and name not in ('.', '..')):
+            return url, name
+    except ValueError:
+        pass
+    return None
+
+
+def is_private_contribution_url(blob_url):
+    return _private_contribution_path(blob_url) is not None
+
+
+def load_private_contribution(blob_url, max_bytes):
+    """Read a bounded student upload using the configured Azure credentials."""
+    location = _private_contribution_path(blob_url)
+    if location is None:
+        raise ValueError('Invalid contribution storage URL.')
+    url, name = location
+    service = get_blob_service()
+    if service is None:
+        raise RuntimeError('File storage is unavailable.')
+    try:
+        if url.netloc.casefold() != urlsplit(service.url).netloc.casefold():
+            raise ValueError('The contribution belongs to a different storage account.')
+        client = service.get_blob_client(PRIVATE_CONTRIBUTION_CONTAINER, name)
+        download = client.download_blob(max_concurrency=1, connection_timeout=5, read_timeout=20)
+        if download.size > max_bytes:
+            raise ValueError('The contribution exceeds the file size limit.')
+        document = BytesIO()
+        for chunk in download.chunks():
+            if document.tell() + len(chunk) > max_bytes:
+                raise ValueError('The contribution exceeds the file size limit.')
+            document.write(chunk)
+        document.seek(0)
+        return document
+    except AzureError as error:
+        raise RuntimeError('Storage could not return the contribution.') from error
+    finally:
+        service.close()
+
+
+def upload_file(file_stream, original_filename, category, *, private=False):
     """
     Store a file by category and return its URL in the ``blob_url`` field.
 
@@ -42,6 +105,7 @@ def upload_file(file_stream, original_filename, category):
         file_stream: The file object / stream to upload.
         original_filename: The original name of the file.
         category: One of 'pyq', 'mst', 'assignment', 'book', 'notes'.
+        private: Store a contribution in the authenticated container.
 
     Returns:
         dict with 'blob_url', 'blob_name', 'container' on success.
@@ -63,7 +127,11 @@ def upload_file(file_stream, original_filename, category):
         blob_name = f"{unique_prefix}_{safe_filename}"
 
         # Get the container client and upload
-        container_client = blob_service.get_container_client(container_name)
+        if private:
+            container_name = PRIVATE_CONTRIBUTION_CONTAINER
+            container_client = _private_contribution_container(blob_service)
+        else:
+            container_client = blob_service.get_container_client(container_name)
         blob_client = container_client.get_blob_client(blob_name)
 
         lower_filename = safe_filename.lower()
@@ -76,7 +144,7 @@ def upload_file(file_stream, original_filename, category):
         else:
             blob_client.upload_blob(file_stream, overwrite=True)
 
-        # Build the public URL 
+        # Keep a stable storage address even for files that require credentials.
         blob_url = blob_client.url
 
         return {

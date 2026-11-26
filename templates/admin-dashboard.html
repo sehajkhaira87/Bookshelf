@@ -1,24 +1,28 @@
 {% extends 'admin-layout.html' %}
-{% set active_page = 'library' if panel == 'upload' else panel %}
+{% set active_page = 'library' if panel in ('upload', 'student-uploads') else panel %}
 {% set page_title, page_description = {
     'overview': ('Library overview', 'Monitor uploads, review resources, and see who’s using Bookshelf.'),
     'library': ('Resource library', 'Browse and review assignments, notes, books, and other course materials.'),
     'upload': ('Upload resource', ''),
+    'student-uploads': ('Student uploads', 'Choose which categories accept contributions from students.'),
     'users': ('Students', 'Look up accounts, review warnings, and manage access.')
 }[panel] %}
 {% set nav_title = {'overview': 'Overview', 'library': 'Resources'}.get(panel, page_title) %}
-{% if panel == 'upload' %}{% set page_parent = url_for('admin_dashboard', panel='library') %}{% endif %}
+{% if panel in ('upload', 'student-uploads') %}{% set page_parent = url_for('admin_dashboard', panel='library') %}{% endif %}
 
 {% block page_actions %}
 {% if panel in ('overview', 'library') %}
+<div class="row-actions">
+{% if panel == 'library' %}<a class="secondary" href="{{ url_for('admin_dashboard', panel='student-uploads') }}">Student uploads</a>{% endif %}
 <a class="primary" href="{{ url_for('admin_dashboard', panel='upload') }}">{{ icon('plus', 17) }} Upload resource</a>
+</div>
 {% elif panel == 'users' %}
 <a class="secondary" href="{{ url_for('admin_roles') }}">{{ icon('roles', 17) }} Role assignments</a>
 {% endif %}
 {% endblock %}
 
 {% block page_content %}
-{% include {'overview': 'admin-overview.html', 'library': 'admin-resources.html', 'upload': 'admin-upload.html', 'users': 'admin-students.html'}[panel] %}
+{% include {'overview': 'admin-overview.html', 'library': 'admin-resources.html', 'upload': 'admin-upload.html', 'users': 'admin-students.html', 'student-uploads': 'admin-student-uploads.html'}[panel] %}
 {% endblock %}
 
 {% block page_scripts %}

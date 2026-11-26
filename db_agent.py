@@ -5,16 +5,77 @@ create table, add/get/update/delete resources.
 """
 
 import logging
+from contextlib import closing
+from functools import wraps
 
 from mysql.connector import Error, errorcode
 
 from audit_service import record_audit
-from mysql_db import ensure_column, get_connection, transaction
+import contribution_categories
+from mysql_db import connect, ensure_column, ensure_index, get_connection, in_clause, transaction
 
 
 logger = logging.getLogger(__name__)
 
+CONTRIBUTOR_NAME = """COALESCE(NULLIF(TRIM(u.preferred_name), ''),
+    NULLIF(TRIM(u.google_name), ''), NULLIF(TRIM(u.name), ''))"""
 
+DOWNLOAD_CATEGORIES = frozenset({'notes', 'assignment'})
+DOWNLOAD_POINTS_SQL = '(SELECT COUNT(*) FROM resource_download_accounts d WHERE d.resource_id = resources.id)'
+LIBRARY_RESOURCES = "removed_at IS NULL AND (status IS NULL OR status NOT IN ('pending', 'rejected'))"
+
+
+def _download_score_sql(points=DOWNLOAD_POINTS_SQL):
+    # Fractional age gives new uploads 30 points with a 90-day half-life.
+    return f"""{points} + COALESCE(30 * POW(0.5,
+        GREATEST(0, TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP())) / (90 * 86400e0)), 0)"""
+
+
+def get_contribution_leaderboard(admin_emails):
+    placeholders, excluded = in_clause(('admin', *admin_emails))
+    with closing(connect()) as connection, transaction(connection) as cur:
+        cur.execute(f'''WITH totals AS (
+                SELECT LOWER(TRIM(uploaded_by)) AS uploaded_by, COUNT(*) AS points
+                FROM resources WHERE {LIBRARY_RESOURCES}
+                GROUP BY LOWER(TRIM(uploaded_by))
+            ), profiles AS (
+                SELECT LOWER(TRIM(email)) AS email, MIN(id) AS id
+                FROM users GROUP BY LOWER(TRIM(email))
+            )
+            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points,
+                   {CONTRIBUTOR_NAME} AS contributor_name, NULLIF(TRIM(u.urn), '') AS urn
+            FROM totals r JOIN profiles p ON p.email = r.uploaded_by
+            JOIN users u ON u.id = p.id
+            WHERE r.uploaded_by NOT IN ({placeholders})
+            ORDER BY r.points DESC, contributor_name, u.urn, u.id''', excluded)
+        return cur.fetchall()
+
+
+class ResourceLibraryUnavailable(RuntimeError):
+    """A resource listing could not be read."""
+
+
+def _recover_resource_listing(read):
+    @wraps(read)
+    def wrapped(*args, **kwargs):
+        for attempt in range(2):
+            try:
+                return read(*args, **kwargs)
+            except Error as error:
+                missing_column = (error.errno == errorcode.ER_BAD_FIELD_ERROR
+                                  and any(field in error.msg for field in ('pinned_at', 'download_count')))
+                missing_table = (error.errno == errorcode.ER_NO_SUCH_TABLE
+                                 and 'resource_download_accounts' in error.msg)
+                if attempt or not (missing_column or missing_table):
+                    raise ResourceLibraryUnavailable('Could not read the resource library.') from error
+                # The read has closed its transaction before the upgrade takes metadata locks.
+                logger.warning('Applying a missed resource schema upgrade before retrying the listing')
+                if not create_resources_table():
+                    raise ResourceLibraryUnavailable('Could not upgrade the resource library.') from error
+    return wrapped
+
+
+@_recover_resource_listing
 def get_resource_catalogue(category, branch=None, semester=None, search='', page=1):
     """Read a fresh, paginated student catalogue from verified uploads."""
     if category not in {'notes', 'assignment', 'book', 'mst'}:
@@ -32,34 +93,43 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
         where.append("(LOWER(title) LIKE LOWER(%s) ESCAPE '=' OR LOWER(subject_name) LIKE LOWER(%s) ESCAPE '=')")
         params.extend([term, term])
     clause = ' WHERE ' + ' AND '.join(where)
+    ranking_fields = ''
+    sort_columns = ['created_at', 'id']
+    if category in DOWNLOAD_CATEGORIES:
+        ranking_fields += f', {_download_score_sql()} AS download_score'
+        sort_columns.insert(0, 'download_score')
+    if category == 'notes':
+        ranking_fields += ', pinned_at'
+        sort_columns.insert(0, 'pinned_at')
+    page_order = ', '.join(f'{column} DESC' for column in sort_columns)
+    result_order = ', '.join(f'r.{column} DESC' for column in sort_columns)
     conn = get_connection()
     if conn is None:
-        raise RuntimeError('The resource library is unavailable.')
+        raise ResourceLibraryUnavailable('The resource library is unavailable.')
     try:
         with transaction(conn) as cur:
             cur.execute('SELECT COUNT(*) AS total FROM resources' + clause, params)
             total = cur.fetchone()['total']
-            cur.execute('''SELECT id, title, category, branch, semester, subject_name,
-                blob_url, file_name, file_size, created_at, uploaded_by,
-                (SELECT COALESCE(NULLIF(TRIM(u.preferred_name), ''),
-                                 NULLIF(TRIM(u.google_name), ''),
-                                 NULLIF(TRIM(u.name), ''))
-                 FROM users u
-                 WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(resources.uploaded_by))
-                 ORDER BY u.id LIMIT 1) AS contributor_name,
-                (SELECT u.contributor_badge FROM users u
-                 WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(resources.uploaded_by))
-                   AND u.is_banned=FALSE
-                 ORDER BY u.id LIMIT 1) AS contributor_badge
-                FROM resources''' + clause +
-                ' ORDER BY created_at DESC, id DESC LIMIT 50 OFFSET %s',
+            cur.execute(f'''SELECT r.*, {CONTRIBUTOR_NAME} AS contributor_name,
+                    DATE(CONVERT_TZ(r.created_at, '+00:00', '+05:30')) AS upload_date,
+                    NULLIF(TRIM(u.urn), '') AS contributor_urn,
+                    CASE WHEN u.is_banned=FALSE THEN u.contributor_badge END AS contributor_badge
+                FROM (SELECT id, title, category, branch, semester, subject_name,
+                          blob_url, file_name, file_size, created_at, uploaded_by{ranking_fields}
+                      FROM resources {clause}
+                      ORDER BY {page_order} LIMIT 50 OFFSET %s) r
+                LEFT JOIN users u ON u.id = (
+                    SELECT MIN(profile.id) FROM users profile
+                    WHERE LOWER(TRIM(profile.email)) = LOWER(TRIM(r.uploaded_by))
+                )
+                ORDER BY {result_order}''',
                 [*params, (page - 1) * 50])
             return [dict(row) for row in cur.fetchall()], total
     finally:
         conn.close()
 
 
-def create_resources_table():
+def create_resources_table(*, seed=True):
     """Create the resource catalogue and migrate contribution history fields."""
     conn = get_connection()
     if not conn:
@@ -76,16 +146,23 @@ def create_resources_table():
             blob_url TEXT NOT NULL,
             file_name VARCHAR(500),
             file_size BIGINT,
+            download_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            pinned_at DATETIME(6),
             status VARCHAR(20) DEFAULT 'verified',
             uploaded_by VARCHAR(255) DEFAULT 'admin',
             subject_name VARCHAR(255),
             created_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+            verification_reason VARCHAR(1000),
             removed_at DATETIME(6),
             removal_requested_at DATETIME(6),
             removal_reason VARCHAR(1000),
-            removal_declined_at DATETIME(6)
+            removal_declined_at DATETIME(6),
+            INDEX idx_resources_approval_queue (status, removed_at, created_at, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs""")
             for name, definition in (
+                ('download_count', 'BIGINT UNSIGNED NOT NULL DEFAULT 0'),
+                ('pinned_at', 'DATETIME(6)'),
+                ('verification_reason', 'VARCHAR(1000)'),
                 ('removed_at', 'DATETIME(6)'),
                 ('removal_requested_at', 'DATETIME(6)'),
                 ('removal_reason', 'VARCHAR(1000)'),
@@ -97,10 +174,23 @@ def create_resources_table():
                     # Another worker may have added the column during startup.
                     if error.errno != errorcode.ER_DUP_FIELDNAME:
                         raise
+            try:
+                ensure_index(cur, 'resources', 'idx_resources_approval_queue', 'status, removed_at, created_at, id')
+            except Error as error:
+                if error.errno != errorcode.ER_DUP_KEYNAME:
+                    raise
             cur.execute("""SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns
                 WHERE table_schema=DATABASE() AND table_name='resources' AND column_name='uploaded_by'""")
             if cur.fetchone()[0] < 255:
                 cur.execute("ALTER TABLE resources MODIFY COLUMN uploaded_by VARCHAR(255) DEFAULT 'admin'")
+            cur.execute("""CREATE TABLE IF NOT EXISTS resource_download_accounts (
+                resource_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                PRIMARY KEY (resource_id, user_id),
+                FOREIGN KEY (resource_id) REFERENCES resources(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB""")
+            contribution_categories.create_schema(cur, seed=seed)
         return True
 
     except Exception:
@@ -112,7 +202,7 @@ def create_resources_table():
 
 def add_resource(title, category, branch, semester, blob_url,
                  file_name=None, file_size=None, status="verified",
-                 uploaded_by="admin", subject_name=None):
+                 uploaded_by="admin", subject_name=None, *, student_upload=False):
     """
     Inserts a new resource record into the database.
 
@@ -131,6 +221,8 @@ def add_resource(title, category, branch, semester, blob_url,
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         with transaction(conn, dictionary=False) as cur:
+            if student_upload:
+                contribution_categories.require_enabled_at_save(cur, category)
             cur.execute(insert_query, (
                 title, category, branch, int(semester), blob_url,
                 file_name, file_size, status, uploaded_by, subject_name
@@ -140,6 +232,8 @@ def add_resource(title, category, branch, semester, blob_url,
                          target_id=resource_id, category=category, to_status=status)
         return resource_id
 
+    except contribution_categories.UploadsPaused:
+        raise
     except Exception:
         logger.exception('Could not save the resource record')
         return None
@@ -147,19 +241,51 @@ def add_resource(title, category, branch, semester, blob_url,
         conn.close()
 
 
-def get_resources(category=None, branch=None, semester=None, status=None, *, limit=None):
-    """
-    Fetches resources with optional filters.
+def record_resource_download(resource_id, user_id, email=''):
+    """Count a download and credit an active account once, in the same transaction."""
+    with closing(connect()) as conn, transaction(conn, dictionary=False) as cur:
+        cur.execute("""UPDATE resources SET download_count = download_count + 1
+            WHERE id = %s AND category IN ('notes', 'assignment')
+              AND status = 'verified' AND removed_at IS NULL""", (resource_id,))
+        if not cur.rowcount:
+            return False
+        if user_id is not None or email:
+            cur.execute("""INSERT INTO resource_download_accounts (resource_id, user_id)
+                SELECT %s, id FROM users WHERE is_banned = FALSE
+                    AND (id = %s OR (%s IS NULL AND email = %s))
+                ON DUPLICATE KEY UPDATE user_id = resource_download_accounts.user_id""",
+                (resource_id, user_id, user_id, email))
+    return True
 
-    Returns:
-        List of resource dicts, or empty list on failure.
-    """
+
+def set_note_pin(resource_id, pinned, actor_email):
+    """Set a note's pin and log the change once, even if the form is retried."""
+    with closing(connect()) as conn, transaction(conn) as cur:
+        cur.execute("""SELECT pinned_at, status FROM resources
+            WHERE id = %s AND category = 'notes' AND removed_at IS NULL FOR UPDATE""", (resource_id,))
+        note = cur.fetchone()
+        if not note or (pinned and note['status'] != 'verified'):
+            return False
+        if (note['pinned_at'] is not None) != pinned:
+            cur.execute("UPDATE resources SET pinned_at = IF(%s, UTC_TIMESTAMP(6), NULL) WHERE id = %s",
+                        (pinned, resource_id))
+            record_audit(cur, 'resource.pinned' if pinned else 'resource.unpinned', actor_email=actor_email,
+                         target_type='resource', target_id=resource_id, category='notes')
+    return True
+
+
+@_recover_resource_listing
+def get_resources(category=None, branch=None, semester=None, status=None, *, limit=None, admin_library=False):
+    """Fetch matching resources or raise ResourceLibraryUnavailable on a database failure."""
     conn = get_connection()
     if not conn:
-        return []
+        raise ResourceLibraryUnavailable('The resource library is unavailable.')
 
     try:
-        query = "SELECT id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at FROM resources WHERE removed_at IS NULL"
+        fields = 'id, title, category, branch, semester, blob_url, file_name, file_size, status, uploaded_by, subject_name, created_at'
+        if admin_library:
+            fields += f', pinned_at, download_count, {DOWNLOAD_POINTS_SQL} AS download_points'
+        query = f'SELECT {fields} FROM resources WHERE {LIBRARY_RESOURCES}'
         params = []
 
         if category:
@@ -170,42 +296,34 @@ def get_resources(category=None, branch=None, semester=None, status=None, *, lim
             params.append(branch)
         if semester:
             query += " AND semester = %s"
-            params.append(int(semester))
+            try:
+                params.append(int(semester))
+            except (TypeError, ValueError):
+                return []
         if status:
             query += " AND status = %s"
             params.append(status)
 
-        query += " ORDER BY created_at DESC"
+        ordering = ''
+        if admin_library or category in DOWNLOAD_CATEGORIES:
+            score = _download_score_sql('download_points' if admin_library else DOWNLOAD_POINTS_SQL)
+            ordering = f'{score} DESC, '
+        if admin_library or category == 'notes':
+            ordering = 'pinned_at DESC, ' + ordering
+        query += f' ORDER BY {ordering}created_at DESC, id DESC'
         if limit is not None:
             query += " LIMIT %s"
             params.append(limit)
 
-        with transaction(conn, dictionary=False) as cur:
+        with transaction(conn) as cur:
             cur.execute(query, params)
             rows = cur.fetchall()
 
-        resources = []
         for row in rows:
-            resources.append({
-                "id": row[0],
-                "title": row[1],
-                "category": row[2],
-                "branch": row[3],
-                "semester": row[4],
-                "blob_url": row[5],
-                "file_name": row[6],
-                "file_size": row[7],
-                "status": row[8],
-                "uploaded_by": row[9],
-                "subject_name": row[10],
-                "created_at": str(row[11]) if row[11] else None,
-            })
+            if row['created_at']:
+                row['created_at'] = str(row['created_at'])
+        return rows
 
-        return resources
-
-    except Exception:
-        logger.exception('Could not load resources')
-        return []
     finally:
         conn.close()
 
@@ -312,10 +430,10 @@ def get_resource_stats():
 
     try:
         with transaction(conn, dictionary=False) as cur:
-            cur.execute("SELECT COUNT(*) FROM resources WHERE removed_at IS NULL")
+            cur.execute(f'SELECT COUNT(*) FROM resources WHERE {LIBRARY_RESOURCES}')
             total = cur.fetchone()[0]
 
-            cur.execute("SELECT category, COUNT(*) FROM resources WHERE removed_at IS NULL GROUP BY category")
+            cur.execute(f'SELECT category, COUNT(*) FROM resources WHERE {LIBRARY_RESOURCES} GROUP BY category')
             by_category = dict(cur.fetchall())
 
             cur.execute("SELECT status, COUNT(*) FROM resources WHERE removed_at IS NULL GROUP BY status")

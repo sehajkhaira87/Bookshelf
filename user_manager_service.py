@@ -31,7 +31,7 @@ def is_manageable_student(user, admin_emails, actor_email):
     return bool(email and email not in protected)
 
 
-def _scope(admin_emails, actor_email):
+def student_scope(admin_emails, actor_email):
     protected = sorted({normalize_email(value) for value in admin_emails} |
                        {'admin', normalize_email(actor_email)})
     placeholders, parameters = in_clause(protected)
@@ -76,7 +76,7 @@ def _page(value):
 
 
 def list_students(search, page, admin_emails, actor_email):
-    clause, params = _scope(admin_emails, actor_email)
+    clause, params = student_scope(admin_emails, actor_email)
     pattern, page = _search(search), _page(page)
     rows = _query(f"""
         SELECT u.id, u.email, u.role, u.roles, u.name, u.google_name, u.preferred_name,
@@ -97,14 +97,14 @@ def list_students(search, page, admin_emails, actor_email):
 
 
 def get_student(user_id, admin_emails, actor_email):
-    clause, params = _scope(admin_emails, actor_email)
+    clause, params = student_scope(admin_emails, actor_email)
     rows = _query(f"""SELECT u.id, u.email, u.role, u.roles, u.is_banned
         FROM users u WHERE {clause} AND u.id = %s""", [*params, user_id])
     return rows[0] if rows else None
 
 
 def list_student_resources(search, status, page, admin_emails, actor_email):
-    clause, params = _scope(admin_emails, actor_email)
+    clause, params = student_scope(admin_emails, actor_email)
     pattern, page = _search(search), _page(page)
     if status not in ('', 'verified', 'unverified'):
         raise AdminUserValidationError('Choose a valid resource status.')
@@ -122,6 +122,7 @@ def list_student_resources(search, status, page, admin_emails, actor_email):
         FROM resources r
         JOIN users u ON LOWER(TRIM(u.email)) = LOWER(TRIM(r.uploaded_by))
         WHERE {clause} AND r.category IN ({category_placeholders}) AND r.removed_at IS NULL
+          AND r.status IN ('verified', 'unverified')
           AND (LOWER(r.title) LIKE LOWER(%s) ESCAPE '!'
                OR LOWER(COALESCE(r.subject_name, '')) LIKE LOWER(%s) ESCAPE '!'
                OR LOWER(r.uploaded_by) LIKE LOWER(%s) ESCAPE '!') {status_clause}

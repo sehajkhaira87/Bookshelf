@@ -1,4 +1,7 @@
 <section class="surface" aria-label="Resources">
+    {% if resources is none %}
+    <p class="empty-state" role="alert">The resource library is temporarily unavailable. Please try again shortly.</p>
+    {% else %}
     <div class="table-toolbar" id="resourceFilters">
         <label class="search-input"><span class="sr-only">Search resources</span>{{ icon('search', 17) }}<input id="resourceSearch" type="search" placeholder="Search titles, subjects or filenames" value="{{ request.args.get('resource_q', '') }}"></label>
         <label><span class="sr-only">Category</span><select id="filterCategory" data-filter="category">
@@ -18,7 +21,7 @@
     {% if resources %}
     <div class="table-scroll" tabindex="0" role="region" aria-label="Resource list">
         <table class="data-table resource-table" id="resourceTable">
-            <thead><tr><th scope="col">Resource</th><th scope="col">Category</th><th scope="col">Course</th><th scope="col">Status</th><th scope="col">Uploaded</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr><th scope="col">Resource</th><th scope="col">Category</th><th scope="col">Course</th><th scope="col">Status</th><th scope="col" title="Each distinct account adds one ranking point. Freshness starts at 30 points and decreases gradually to 15 over 90 days.">Downloads</th><th scope="col">Uploaded</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for r in resources %}
                 <tr data-category="{{ r.category }}" data-branch="{{ r.branch }}" data-status="{{ r.status }}">
@@ -26,8 +29,19 @@
                     <td>{{ r.category|capitalize }}</td>
                     <td>{{ r.branch|upper }} · Sem {{ r.semester }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>
                     <td><span class="state state-{{ r.status }}">{{ r.status|capitalize }}</span></td>
+                    <td>{% if r.category in ('notes', 'assignment') %}
+                        {{ '{:,}'.format(r.download_count|default(0)) }}
+                        <small class="cell-note">{{ '{:,}'.format(r.download_points|default(0)) }} unique account{{ '' if r.download_points == 1 else 's' }}</small>
+                    {% else %}<span aria-label="Downloads are not tracked for this category">—</span>{% endif %}</td>
                     <td class="date-cell">{% if r.created_at %}<time datetime="{{ r.created_at[:10] }}">{{ r.created_at[:10] }}</time>{% else %}—{% endif %}</td>
                     <td><div class="row-actions">
+                        {% if r.category == 'notes' and (r.status == 'verified' or r.pinned_at) %}
+                        <form action="{{ url_for('admin_note_pin', resource_id=r.id) }}" method="post">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="state" value="{{ 'unpinned' if r.pinned_at else 'pinned' }}">
+                            <button type="submit" class="quiet" aria-label="{{ 'Unpin' if r.pinned_at else 'Pin to top' }} · {{ r.title }}">{{ 'Unpin' if r.pinned_at else 'Pin to top' }}</button>
+                        </form>
+                        {% endif %}
                         {% if r.status == 'verified' %}
                         <details class="row-details resource-review">
                             <summary>Unverify</summary>
@@ -45,10 +59,15 @@
                             <button type="submit" class="quiet">Verify</button>
                         </form>
                         {% endif %}
-                        <form action="{{ url_for('admin_delete', resource_id=r.id) }}" method="post" onsubmit="return confirm('Delete this resource permanently?');">
-                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="danger-link" aria-label="Delete resource {{ r.title }}">Delete</button>
-                        </form>
+                        <details class="row-details resource-review">
+                            <summary aria-label="Delete resource {{ r.title }}">Delete</summary>
+                            <form class="inline-form" action="{{ url_for('admin_delete', resource_id=r.id) }}" method="post" onsubmit="return confirm('Delete this resource permanently?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <label>Reason for the contributor (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
+                                <label class="silent-removal"><input type="checkbox" name="silent_removal" value="yes"> Remove silently (skip student notification)</label>
+                                <button type="submit" class="danger-link">Delete resource</button>
+                            </form>
+                        </details>
                     </div></td>
                 </tr>
                 {% endfor %}
@@ -58,5 +77,6 @@
     <p class="empty-state" id="resourceFilterEmpty" hidden>No resources match these filters.</p>
     {% else %}
     <p class="empty-state">No resources have been uploaded yet.</p>
+    {% endif %}
     {% endif %}
 </section>
