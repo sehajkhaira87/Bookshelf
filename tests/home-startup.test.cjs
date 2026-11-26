@@ -11,16 +11,22 @@ function mediaQuery(matches) {
         this.matches = value; listeners.forEach(fn => fn());
     } };
 }
-function startup(phone, fail = '', reduced = false, intro) {
+function startup(phone, fail = '', reduced = false, intro, withDots = false) {
     const media = mediaQuery(phone), scripts = [], dataset = {};
     const timers = new Map(), classes = new Set(), listeners = {};
     let loaderRemoved = false;
+    let now = 0;
     let finishLogo;
     const logo = { decode: () => Promise.resolve(), getAnimations: () => [{
         finished: new Promise(resolve => { finishLogo = resolve; })
     }] };
+    const dots = withDots ? { width: 104, height: 32, getContext: () => ({
+        createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+        clearRect() {}
+    }) } : null;
     const loader = {
-        remove() { loaderRemoved = true; }, querySelector: () => logo,
+        remove() { loaderRemoved = true; }, querySelector: selector => selector === 'img' ? logo : dots,
+        getBoundingClientRect: withDots ? () => ({ bottom: 800, height: 800 }) : undefined,
         classList: { add(name) { classes.add(name); } },
         addEventListener(type, fn) { listeners[type] = fn; }
     };
@@ -39,10 +45,13 @@ function startup(phone, fail = '', reduced = false, intro) {
     vm.runInNewContext(bootstrap, {
         document, window: { matchMedia: query => query.includes('reduced-motion') ? { matches: reduced } : media },
         console: { error() {} },
+        performance: { now: () => now },
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame() {},
         setTimeout(fn, ms) { const id = {}; timers.set(id, { fn, ms }); return id; },
         clearTimeout(id) { timers.delete(id); }
     });
-    return { media, scripts, dataset, classes, finishLogo,
+    return { media, scripts, dataset, classes, finishLogo, setTime(value) { now = value; },
         transition(propertyName = 'transform') { listeners.transitionend({ target: loader, propertyName }); },
         expire(ms) {
             const entry = [...timers].find(([, timer]) => timer.ms === ms);
@@ -76,7 +85,7 @@ test('reduced motion skips the mobile loader animation without loading desktop e
 
 test('a stalled mobile asset or missing transition event cannot trap the loader', async () => {
     const home = startup(true);
-    home.expire(3500); await flush();
+    home.expire(5000); await flush();
     assert.equal(home.classes.has('hide-loader'), true);
     home.expire(1250);
     assert.equal(home.loaderRemoved, true);
@@ -133,6 +142,21 @@ test('the mobile letter rise starts with the curtain and returns to normal text 
     assert.ok(intro.lines.every(line => line.children.length === 0));
 });
 
+test('ready artwork finishes the current dot merge and times the heading to the curtain edge', async () => {
+    const intro = headingIntro();
+    intro.selectors['.hero-title'].getBoundingClientRect = () => ({ top: 400 });
+    const home = startup(true, '', false, intro, true);
+    home.setTime(1500);
+    home.finishLogo();
+    await flush();
+    assert.equal(home.classes.has('hide-loader'), false);
+    assert.equal(intro.animations.length, 0);
+    home.expire(990);
+    await flush();
+    assert.equal(home.classes.has('hide-loader'), true);
+    assert.equal(intro.animations[0].options.delay, 600);
+});
+
 test('reduced motion leaves the mobile heading readable without splitting or animating it', async () => {
     const intro = headingIntro(), home = startup(true, '', true, intro);
     await flush();
@@ -159,7 +183,7 @@ test('desktop startup preserves vendor execution order and loads all existing ef
     assert.match(home.scripts[2].src, /ScrollTrigger/);
     assert.match(home.scripts[3].src, /split-type/);
     await flush();
-    for (const filename of ['hero-intro.js', 'three.js', 'bulb-physics.js', 'script.js', 'grid-bg.js', 'page-wheel.js', 'page2-narrative.js']) {
+    for (const filename of ['hero-intro.js?v=2', 'three.js', 'bulb-physics.js', 'script.js', 'grid-bg.js', 'page-wheel.js', 'page2-narrative.js']) {
         assert.ok(home.scripts.some(s => s.src === '/static/' + filename), filename);
     }
     assert.equal(home.scripts.find(s => s.src === '/static/three.js').type, 'module');

@@ -7,20 +7,23 @@
     <title>BOOKSHELF</title>
     <link rel="preload" href="{{ url_for('static', filename='font/Canela-Light-Trial.otf') }}" as="font" type="font/otf" crossorigin>
     <link rel="preload" href="{{ url_for('static', filename='font/inter-latin-variable.woff2') }}" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="{{ url_for('static', filename='static.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v=2) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='home-after-hours.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-book.css') }}" media="(min-width: 821px)">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-shelf.css') }}" media="(min-width: 821px)">
     <meta name="view-transition" content="same-origin">
     {% include 'site-effects.html' %}
-    <script src="{{ url_for('static', filename='home-bootstrap.js') }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
+    <script src="{{ url_for('static', filename='home-bootstrap.js', v=2) }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
 </head>
 
 <body>
     
     <!-- LOADER -->
-    <div id="loader">
-        <img src="{{ url_for('static', filename='images/logoblack.png') }}" alt="Bookshelf Logo">
+    <div id="loader" role="status" aria-label="Loading Bookshelf">
+        <div class="loader-lockup">
+            <img src="{{ url_for('static', filename='images/logoblack.png') }}" alt="Bookshelf Logo" width="688" height="559">
+            <canvas class="loader-dots" width="104" height="32" aria-hidden="true"></canvas>
+        </div>
     </div>
 
     <!-- PAGE 1 START -->
@@ -187,9 +190,9 @@
         <div class="page2-navbar-wrap">
             <nav class="page2-navbar" id="page2Navbar">
                 <div class="p2nav-left">
-                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf Logo" class="p2nav-logo">
-                    <span class="p2nav-logo-divider" aria-hidden="true"></span>
                     <img src="{{ url_for('static', filename='images/gndec-mobile.webp') }}" alt="Guru Nanak Dev Engineering College, Ludhiana" class="p2nav-college-logo" width="74" height="74">
+                    <span class="p2nav-logo-divider" aria-hidden="true"></span>
+                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf Logo" class="p2nav-logo">
                 </div>
                 <div class="p2nav-links">
                     <a href="#" data-nav>Notes</a>
