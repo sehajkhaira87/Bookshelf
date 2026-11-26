@@ -174,6 +174,7 @@
         } else requestAnimationFrame(draw);
     }
     drawLoop = window.createDesktopAnimationLoop?.(page2, draw);
-    if (drawLoop) drawLoop.request(); else draw();
+    // Paint once behind the loader even though the second section is offscreen.
+    if (size.width && size.height) draw();
     if (drawLoop) new ResizeObserver(resize).observe(page2);
 })();

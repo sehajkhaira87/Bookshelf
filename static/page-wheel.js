@@ -175,12 +175,13 @@
         } else requestAnimationFrame(layout);
     }
     layoutLoop = window.createDesktopAnimationLoop?.(container, layout);
+    // Give the offscreen cards their starting positions before the first scroll.
+    if (height) layout();
     if (layoutLoop) {
         new ResizeObserver(() => {
             height = container.clientHeight;
             dirty = true;
             layoutLoop.request();
         }).observe(container);
-        layoutLoop.request();
-    } else layout();
+    }
 })();

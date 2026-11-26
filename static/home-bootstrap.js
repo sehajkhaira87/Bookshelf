@@ -3,9 +3,141 @@
     const root = document.documentElement;
     const base = document.currentScript.dataset.staticBase;
     const mobile = window.matchMedia('(max-width: 820px)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const loader = document.getElementById('loader');
+    const logo = loader?.querySelector('img');
+    const logoReady = logo?.getAnimations?.()[0]?.finished.catch(() => {});
+    const dots = reducedMotion.matches ? null : startLoaderDots(loader?.querySelector('.loader-dots'));
+    const liftDuration = 1200;
+    const startupTimeout = 10000;
+    let loaderFinished = !loader, desktopWatchdog;
+    let finishLoading, timedOut = false;
+    const finished = loader ? new Promise(resolve => { finishLoading = resolve; }) : Promise.resolve();
     let mobileStarted = false, desktopStarted = false;
     let mobileReady, mobileLoaderStarted = false;
     let mobileIntroCleanup;
+
+    function ease(t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * t * (t * (6 * t - 15) + 10);
+    }
+
+    function startLoaderDots(canvas) {
+        const ctx = canvas?.getContext?.('2d');
+        if (!ctx) return;
+        const width = canvas.width, height = canvas.height;
+        const image = ctx.createImageData(width, height);
+        image.data.fill(156);
+        const start = performance.now() + 460;
+        const cycle = 2080;
+        const positions = [-13.5, 0, 13.5];
+        const ramp = (from, to, time) => ease((time - from) / (to - from));
+        let frame;
+
+        function draw(now) {
+            if (!loader.isConnected) return;
+            const elapsed = now - start;
+            if (elapsed >= 0) {
+                const beat = elapsed % cycle;
+                const gather = ramp(820, 1570, beat);
+                const fade = ramp(1690, 2030, beat);
+                const blend = 5.8 * ramp(820, 1120, beat) * (1 - ramp(1440, 1600, beat));
+                const shapes = positions.map((position, index) => {
+                    const offset = index * 160;
+                    const appear = ramp(offset, offset + 300, beat);
+                    const settle = ramp(offset + 270, offset + 450, beat);
+                    return {
+                        x: position * (1 - gather),
+                        y: (1 - appear) * 1.4 - (appear - settle) * .55 - fade * 1.5,
+                        radius: (3.15 * appear + .14 * (appear - settle) + (index === 1 ? .8 * gather : 0)) * (1 - fade)
+                    };
+                }).filter(dot => dot.radius > .03);
+                const alpha = 255 * (1 - .86 * fade);
+                for (let row = 0, pixel = 3; row < height; row++) {
+                    const y = (row + .5 - height / 2) / 2;
+                    for (let col = 0; col < width; col++, pixel += 4) {
+                        const x = (col + .5 - width / 2) / 2;
+                        let distance = Infinity;
+                        for (const dot of shapes) {
+                            const dx = x - dot.x, dy = y - dot.y;
+                            const next = Math.sqrt(dx * dx + dy * dy) - dot.radius;
+                            const overlap = blend ? Math.max(0, blend - Math.abs(next - distance)) : 0;
+                            distance = Math.min(distance, next);
+                            if (overlap) distance -= overlap * overlap / (4 * blend);
+                        }
+                        image.data[pixel] = alpha * Math.min(1, Math.max(0, .5 - distance * 2));
+                    }
+                }
+                ctx.putImageData(image, 0, 0);
+            }
+            frame = requestAnimationFrame(draw);
+        }
+
+        frame = requestAnimationFrame(draw);
+        return {
+            finishCycle() {
+                const elapsed = performance.now() - start;
+                if (elapsed < 0 || elapsed % cycle >= 2030) return;
+                return new Promise(resolve => setTimeout(resolve, 2030 - elapsed % cycle));
+            },
+            stop() { cancelAnimationFrame(frame); ctx.clearRect(0, 0, width, height); }
+        };
+    }
+
+    function headingDelay() {
+        const heading = document.querySelector('.hero-title')?.getBoundingClientRect?.();
+        const curtain = loader.getBoundingClientRect?.();
+        if (!heading || !curtain?.height) return mobile.matches ? 500 : 900;
+
+        // Invert the curtain's ease-in-out curve at the height of the first line.
+        const progress = Math.max(0, Math.min(1, (curtain.bottom - heading.top) / curtain.height));
+        let low = 0, high = 1;
+        for (let i = 0; i < 14; i++) {
+            const t = (low + high) / 2;
+            if (t * t * (3 - 2 * t) < progress) low = t;
+            else high = t;
+        }
+        const t = (low + high) / 2;
+        const u = 1 - t;
+        const time = 3 * u * u * t * .42 + 3 * u * t * t * .58 + t * t * t;
+        return Math.round(time * liftDuration);
+    }
+
+    function removeLoader() {
+        loaderFinished = true;
+        clearTimeout(desktopWatchdog);
+        dots?.stop();
+        loader?.remove();
+        finishLoading?.();
+    }
+
+    function liftCurtain(startHeading) {
+        if (loaderFinished) return false;
+        if (reducedMotion.matches) {
+            removeLoader();
+            return true;
+        }
+        if (startHeading) startHeading(headingDelay());
+        loaderFinished = true;
+        clearTimeout(desktopWatchdog);
+        dots?.stop();
+        const remove = () => { clearTimeout(fallback); loader.remove(); finishLoading(); };
+        loader.addEventListener('transitionend', event => {
+            if (event.target === loader && event.propertyName === 'transform') remove();
+        });
+        const fallback = setTimeout(remove, liftDuration + 50);
+        loader.classList.add('hide-loader');
+        return true;
+    }
+
+    window.bookshelfLoader = {
+        get active() { return !loaderFinished; },
+        get timedOut() { return timedOut; },
+        finished,
+        logoReady,
+        finishCycle: () => dots?.finishCycle(),
+        liftCurtain
+    };
 
     function load(src, type) {
         return new Promise((resolve, reject) => {
@@ -19,7 +151,17 @@
         });
     }
 
-    function animateMobileText() {
+    function prepareFirstScreen(desktop) {
+        const images = Array.from(document.querySelectorAll('.page1 img, #loader img'));
+        if (desktop) {
+            const background = document.createElement('img');
+            background.src = base + 'images/hero-background.webp';
+            images.push(background);
+        }
+        return Promise.allSettled([document.fonts?.ready, ...images.map(img => img.decode?.())]);
+    }
+
+    function animateMobileText(delay) {
         const title = document.querySelector('.hero-title');
         if (!title?.animate) return;
         const lines = Array.from(title.querySelectorAll(':scope > span'));
@@ -51,7 +193,7 @@
                     animate(char, [
                         { opacity: 0, transform: 'translateY(28px)' },
                         { opacity: 1, transform: 'translateY(0)' }
-                    ], { duration: 820, delay: 500 + index++ * 30, easing });
+                    ], { duration: 820, delay: delay + index++ * 30, easing });
                 }
             });
             animate(document.querySelector('.tag-line'), [
@@ -72,45 +214,37 @@
     }
 
     async function revealMobile(ready) {
-        const loader = document.getElementById('loader');
-        if (!loader || mobileLoaderStarted) return;
+        if (loaderFinished || mobileLoaderStarted) return;
         mobileLoaderStarted = true;
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            loader.remove();
-            return;
-        }
-
-        // Keep the original CSS logo animation and upward curtain reveal.
-        // Native animation completion needs none of the desktop libraries.
-        const images = Array.from(document.querySelectorAll('.hero img, #loader img'));
-        const logo = loader.querySelector('img');
-        const animation = logo?.getAnimations?.()[0];
         const prepared = Promise.allSettled([
-            ready, document.fonts?.ready, animation?.finished,
-            ...images.map(img => img.decode?.())
+            ready, prepareFirstScreen(false), reducedMotion.matches ? null : logoReady
         ]);
         let deadline;
         await Promise.race([
-            prepared,
-            new Promise(resolve => { deadline = setTimeout(resolve, 3500); })
+            prepared.then(() => {
+                if (mobile.matches && !loaderFinished) return dots?.finishCycle();
+            }),
+            new Promise(resolve => { deadline = setTimeout(resolve, startupTimeout); })
         ]);
         clearTimeout(deadline);
-        if (!mobile.matches) return; // Desktop now owns the existing loader.
-
-        // Start text and curtain together, after fonts and artwork are ready.
-        mobileIntroCleanup = animateMobileText();
-        const remove = () => { clearTimeout(fallback); loader.remove(); };
-        loader.addEventListener('transitionend', event => {
-            if (event.target === loader && event.propertyName === 'transform') remove();
-        });
-        loader.classList.add('hide-loader');
-        const fallback = setTimeout(remove, 1250);
+        mobileLoaderStarted = false;
+        if (mobile.matches) liftCurtain(delay => { mobileIntroCleanup = animateMobileText(delay); });
     }
 
     async function startDesktop() {
+        root.dataset.homeRuntime = 'desktop';
+        if (!loaderFinished && desktopWatchdog == null) {
+            desktopWatchdog = setTimeout(() => {
+                desktopWatchdog = undefined;
+                if (!mobile.matches) {
+                    timedOut = true;
+                    liftCurtain();
+                }
+            }, startupTimeout);
+        }
         if (desktopStarted) return;
         desktopStarted = true;
-        root.dataset.homeRuntime = 'desktop';
+        const firstScreen = prepareFirstScreen(true);
         try {
             // async=false preserves execution order while downloads overlap.
             await Promise.all([
@@ -119,18 +253,26 @@
                 'https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js',
                 'https://unpkg.com/split-type'
             ].map(src => load(src)));
-            await load(base + 'hero-intro.js');
-            // Module imports and model preparation may proceed alongside the
-            // desktop scripts, just as they did before this startup split.
-            load(base + 'three.js', 'module').catch(error => console.error('[Book3D]', error));
-            await load(base + 'bulb-physics.js');
-            await load(base + 'script.js');
-            await load(base + 'creators-shelf.js').catch(error => console.error('[CreatorsBook]', error));
-            await load(base + 'grid-bg.js');
-            await load(base + 'page-wheel.js');
-            await load(base + 'page2-narrative.js');
+            await load(base + 'hero-intro.js?v=3');
+            const intro = window.bookshelfIntro;
+            intro?.hold(firstScreen);
+            const bulb = load(base + 'bulb-physics.js');
+            const core = load(base + 'script.js?v=3');
+            const optional = (file, label) => load(base + file).catch(error => console.error(label, error));
+            const sections = Promise.all([
+                bulb, core,
+                optional('creators-shelf.js', '[CreatorsBook]'),
+                optional('grid-bg.js?v=3', '[Grid]'),
+                optional('page-wheel.js?v=3', '[PageWheel]'),
+                optional('page2-narrative.js', '[PageNarrative]')
+            ]);
+            const book = core.then(() => load(base + 'three.js?v=3', 'module')).catch(error => console.error('[Book3D]', error));
+            intro?.hold(book);
+            intro?.hold(sections);
+            await sections;
         } catch (error) {
-            document.getElementById('loader')?.remove();
+            await Promise.race([firstScreen, finished]);
+            if (!mobile.matches && !loaderFinished) removeLoader();
             console.error('Desktop effects could not start:', error);
         }
     }

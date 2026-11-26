@@ -28,30 +28,14 @@ window.createDesktopAnimationLoop = function (element, render, isEnabled = () =>
  return { request, cancel, get desktop() { return desktop.matches; } };
 };
 
-// This script is now loaded on demand; it may arrive after window.load.
-function whenHomeLoaded(callback) {
- if (document.readyState === 'complete') callback();
- else window.addEventListener('load', callback, { once: true });
-}
-
 gsap.registerPlugin(ScrollTrigger);
+// Startup owns the first refresh, after the homepage assets settle. An
+// unrelated late load event should not repin both sections after the reveal.
+ScrollTrigger.config({ autoRefreshEvents: 'visibilitychange,resize' });
 if ("scrollRestoration" in history) {
  history.scrollRestoration = "manual";
 }
 
-whenHomeLoaded(() => {
-
- requestAnimationFrame(() => {
- window.scrollTo(0, 0);
-
- lenis.scrollTo(0, {
- immediate: true
- });
-
- ScrollTrigger.refresh();
- });
-
-});
 const lenis = new Lenis({
  duration: 1.2,
  smoothWheel: true
@@ -64,9 +48,6 @@ gsap.ticker.add((time) => {
 });
 
 gsap.ticker.lagSmoothing(0);
-
-// Prepare the heading and critical assets behind the loader, then reveal once.
-window.bookshelfIntro.start({ gsap, SplitType, refresh: () => ScrollTrigger.refresh() });
 
 // BULB PHYSICS & INTERACTION
 const bulbEl = document.querySelector('.bulb');
@@ -555,8 +536,7 @@ ScrollTrigger.create({
 
 //  PAGE 2 LOADER/CURTAIN EFFECT //
 
-whenHomeLoaded(() => {
-
+function createHomeScrollEffects() {
     if (window.innerWidth > 820) {
         ScrollTrigger.create({
             trigger: ".page1",
@@ -597,9 +577,7 @@ whenHomeLoaded(() => {
     }
 
 
-    ScrollTrigger.refresh();
-
-});
+}
 // SCROLL CUE (jumping book) 
 
 const scrollCue = document.getElementById("scrollCue");
@@ -657,7 +635,8 @@ if (scrollCue) {
 
 
 
-whenHomeLoaded(() => {
+createHomeScrollEffects();
+window.bookshelfIntro.start({ gsap, SplitType, refresh() {
+    lenis.scrollTo(0, { immediate: true });
     ScrollTrigger.refresh();
-    setTimeout(() => ScrollTrigger.refresh(), 300);
-});
+} });

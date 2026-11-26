@@ -67,7 +67,22 @@ body{
     transition: transform 1.2s ease-in-out;
 }
 
+#loader .loader-lockup {
+    position: relative;
+}
+
+#loader .loader-dots {
+    position: absolute;
+    width: 52px;
+    height: 16px;
+    top: calc(70% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
 #loader img{
+    display: block;
     width: 280px;
     height: auto;
     animation: fadeIn 1.5s ease;
@@ -75,6 +90,10 @@ body{
 
 .hide-loader{
     transform: translateY(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #loader img { animation: none; }
 }
 
 @keyframes fadeIn{
@@ -286,7 +305,7 @@ body{
     width: 100%;
     height: 100vh;
     overflow: hidden;
-    background-image: url("images/back.png");
+    background-image: url("images/hero-background.webp");
     background-repeat: no-repeat;
     background-position: center;
     background-size: cover;
@@ -849,10 +868,14 @@ body.mobile-exit {
     display: block;
 }
 
-/* Static college branding, scoped to the second-page header. */
+/* Logo placement in the second-page navbar. */
+.page2-navbar .p2nav-logo {
+    left: 62px;
+}
+
 .page2-navbar .p2nav-logo-divider {
     position: absolute;
-    left: 51px;
+    left: 64px;
     top: 50%;
     transform: translateY(-50%);
     width: 1px;
@@ -862,7 +885,7 @@ body.mobile-exit {
 
 .page2-navbar .p2nav-college-logo {
     position: absolute;
-    left: 64px;
+    left: -22px;
     top: 50%;
     transform: translateY(-50%);
     width: 74px;

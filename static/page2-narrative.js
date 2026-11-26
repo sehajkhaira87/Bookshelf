@@ -11,9 +11,9 @@
     ];
 
     const STATS = [
-        { value: 2000, suffix: '+', label: 'Resources' },
+        { value: 6000, suffix: '+', label: 'Resources' },
         { value: 8,    suffix: '',  label: 'Semesters' },
-        { value: 5,    suffix: '',  label: 'Branches' },
+        { value: 6,    suffix: '',  label: 'Branches' },
         { value: 100,  suffix: '%', label: 'Senior verified' }
     ];
 
