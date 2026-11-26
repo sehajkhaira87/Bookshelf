@@ -9,7 +9,10 @@
     const logoReady = logo?.getAnimations?.()[0]?.finished.catch(() => {});
     const dots = reducedMotion.matches ? null : startLoaderDots(loader?.querySelector('.loader-dots'));
     const liftDuration = 1200;
+    const startupTimeout = 10000;
     let loaderFinished = !loader, desktopWatchdog;
+    let finishLoading, timedOut = false;
+    const finished = loader ? new Promise(resolve => { finishLoading = resolve; }) : Promise.resolve();
     let mobileStarted = false, desktopStarted = false;
     let mobileReady, mobileLoaderStarted = false;
     let mobileIntroCleanup;
@@ -105,6 +108,7 @@
         clearTimeout(desktopWatchdog);
         dots?.stop();
         loader?.remove();
+        finishLoading?.();
     }
 
     function liftCurtain(startHeading) {
@@ -117,7 +121,7 @@
         loaderFinished = true;
         clearTimeout(desktopWatchdog);
         dots?.stop();
-        const remove = () => { clearTimeout(fallback); loader.remove(); };
+        const remove = () => { clearTimeout(fallback); loader.remove(); finishLoading(); };
         loader.addEventListener('transitionend', event => {
             if (event.target === loader && event.propertyName === 'transform') remove();
         });
@@ -128,6 +132,8 @@
 
     window.bookshelfLoader = {
         get active() { return !loaderFinished; },
+        get timedOut() { return timedOut; },
+        finished,
         logoReady,
         finishCycle: () => dots?.finishCycle(),
         liftCurtain
@@ -143,6 +149,16 @@
             script.onerror = () => reject(new Error(`Could not load ${src}`));
             document.body.appendChild(script);
         });
+    }
+
+    function prepareFirstScreen(desktop) {
+        const images = Array.from(document.querySelectorAll('.page1 img, #loader img'));
+        if (desktop) {
+            const background = document.createElement('img');
+            background.src = base + 'images/hero-background.webp';
+            images.push(background);
+        }
+        return Promise.allSettled([document.fonts?.ready, ...images.map(img => img.decode?.())]);
     }
 
     function animateMobileText(delay) {
@@ -200,22 +216,15 @@
     async function revealMobile(ready) {
         if (loaderFinished || mobileLoaderStarted) return;
         mobileLoaderStarted = true;
-        if (reducedMotion.matches) {
-            removeLoader();
-            return;
-        }
-
-        const images = Array.from(document.querySelectorAll('.hero img, #loader img'));
         const prepared = Promise.allSettled([
-            ready, document.fonts?.ready, logoReady,
-            ...images.map(img => img.decode?.())
+            ready, prepareFirstScreen(false), reducedMotion.matches ? null : logoReady
         ]);
         let deadline;
         await Promise.race([
             prepared.then(() => {
                 if (mobile.matches && !loaderFinished) return dots?.finishCycle();
             }),
-            new Promise(resolve => { deadline = setTimeout(resolve, 5000); })
+            new Promise(resolve => { deadline = setTimeout(resolve, startupTimeout); })
         ]);
         clearTimeout(deadline);
         mobileLoaderStarted = false;
@@ -224,19 +233,19 @@
 
     async function startDesktop() {
         root.dataset.homeRuntime = 'desktop';
-        if (!loaderFinished && reducedMotion.matches) removeLoader();
         if (!loaderFinished && desktopWatchdog == null) {
             desktopWatchdog = setTimeout(() => {
                 desktopWatchdog = undefined;
-                if (!mobile.matches) liftCurtain();
-            }, 5800);
+                if (!mobile.matches) {
+                    timedOut = true;
+                    liftCurtain();
+                }
+            }, startupTimeout);
         }
         if (desktopStarted) return;
         desktopStarted = true;
+        const firstScreen = prepareFirstScreen(true);
         try {
-            const background = document.createElement('img');
-            background.src = base + 'images/back.png';
-            const backgroundReady = background.decode?.().catch(() => {});
             // async=false preserves execution order while downloads overlap.
             await Promise.all([
                 'https://unpkg.com/lenis@1.3.11/dist/lenis.min.js',
@@ -244,22 +253,25 @@
                 'https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js',
                 'https://unpkg.com/split-type'
             ].map(src => load(src)));
-            await load(base + 'hero-intro.js?v=2');
+            await load(base + 'hero-intro.js?v=3');
             const intro = window.bookshelfIntro;
-            intro?.hold(backgroundReady);
-            const book = load(base + 'three.js', 'module').catch(error => console.error('[Book3D]', error));
+            intro?.hold(firstScreen);
+            const bulb = load(base + 'bulb-physics.js');
+            const core = load(base + 'script.js?v=3');
+            const optional = (file, label) => load(base + file).catch(error => console.error(label, error));
+            const sections = Promise.all([
+                bulb, core,
+                optional('creators-shelf.js', '[CreatorsBook]'),
+                optional('grid-bg.js?v=3', '[Grid]'),
+                optional('page-wheel.js?v=3', '[PageWheel]'),
+                optional('page2-narrative.js', '[PageNarrative]')
+            ]);
+            const book = core.then(() => load(base + 'three.js?v=3', 'module')).catch(error => console.error('[Book3D]', error));
             intro?.hold(book);
-            const sections = (async () => {
-                await load(base + 'bulb-physics.js');
-                await load(base + 'script.js');
-                await load(base + 'creators-shelf.js').catch(error => console.error('[CreatorsBook]', error));
-                await load(base + 'grid-bg.js');
-                await load(base + 'page-wheel.js');
-                await load(base + 'page2-narrative.js');
-            })();
             intro?.hold(sections);
             await sections;
         } catch (error) {
+            await Promise.race([firstScreen, finished]);
             if (!mobile.matches && !loaderFinished) removeLoader();
             console.error('Desktop effects could not start:', error);
         }

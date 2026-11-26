@@ -11,7 +11,7 @@ function mediaQuery(matches) {
         this.matches = value; listeners.forEach(fn => fn());
     } };
 }
-function startup(phone, fail = '', reduced = false, intro, withDots = false) {
+function startup(phone, fail = '', reduced = false, intro, withDots = false, artwork = Promise.resolve()) {
     const media = mediaQuery(phone), scripts = [], dataset = {};
     const timers = new Map(), classes = new Set(), listeners = {};
     let loaderRemoved = false;
@@ -33,7 +33,7 @@ function startup(phone, fail = '', reduced = false, intro, withDots = false) {
     const document = {
         documentElement: { dataset }, currentScript: { dataset: { staticBase: '/static/' } },
         getElementById() { return loaderRemoved ? null : loader; },
-        querySelectorAll: () => [logo], fonts: { ready: Promise.resolve() },
+        querySelectorAll: () => [logo, { decode: () => artwork }], fonts: { ready: Promise.resolve() },
         querySelector: selector => intro?.selectors[selector] ?? null,
         createElement: tag => tag === 'span' && intro ? intro.makeElement() : {},
         createDocumentFragment() { return { children: [], appendChild(child) { this.children.push(child); } }; },
@@ -78,14 +78,14 @@ test('a phone keeps the Bookshelf animation and reveals using only the local mob
 
 test('reduced motion skips the mobile loader animation without loading desktop effects', async () => {
     const home = startup(true, '', true);
-    assert.equal(home.loaderRemoved, true);
     await flush();
+    assert.equal(home.loaderRemoved, true);
     assert.deepEqual(home.scripts.map(s => s.src), ['/static/mobile-home.js']);
 });
 
 test('a stalled mobile asset or missing transition event cannot trap the loader', async () => {
     const home = startup(true);
-    home.expire(5000); await flush();
+    home.expire(10000); await flush();
     assert.equal(home.classes.has('hide-loader'), true);
     home.expire(1250);
     assert.equal(home.loaderRemoved, true);
@@ -157,6 +157,21 @@ test('ready artwork finishes the current dot merge and times the heading to the 
     assert.equal(intro.animations[0].options.delay, 600);
 });
 
+test('the curtain stays up while homepage artwork is still decoding, including with reduced motion', async () => {
+    for (const reduced of [false, true]) {
+        let decoded;
+        const artwork = new Promise(resolve => { decoded = resolve; });
+        const home = startup(true, '', reduced, undefined, false, artwork);
+        home.finishLogo();
+        await flush();
+        assert.equal(home.classes.has('hide-loader'), false);
+        assert.equal(home.loaderRemoved, false);
+        decoded();
+        await flush();
+        assert.equal(reduced ? home.loaderRemoved : home.classes.has('hide-loader'), true);
+    }
+});
+
 test('reduced motion leaves the mobile heading readable without splitting or animating it', async () => {
     const intro = headingIntro(), home = startup(true, '', true, intro);
     await flush();
@@ -183,10 +198,10 @@ test('desktop startup preserves vendor execution order and loads all existing ef
     assert.match(home.scripts[2].src, /ScrollTrigger/);
     assert.match(home.scripts[3].src, /split-type/);
     await flush();
-    for (const filename of ['hero-intro.js?v=2', 'three.js', 'bulb-physics.js', 'script.js', 'grid-bg.js', 'page-wheel.js', 'page2-narrative.js']) {
-        assert.ok(home.scripts.some(s => s.src === '/static/' + filename), filename);
+    for (const filename of ['hero-intro.js', 'three.js', 'bulb-physics.js', 'script.js', 'grid-bg.js', 'page-wheel.js', 'page2-narrative.js']) {
+        assert.ok(home.scripts.some(s => s.src.split('?')[0] === '/static/' + filename), filename);
     }
-    assert.equal(home.scripts.find(s => s.src === '/static/three.js').type, 'module');
+    assert.equal(home.scripts.find(s => s.src.split('?')[0] === '/static/three.js').type, 'module');
 });
 
 test('crossing the breakpoint does not download or initialize the same runtime twice', async () => {
@@ -195,14 +210,14 @@ test('crossing the breakpoint does not download or initialize the same runtime t
     home.media.change(false); await flush();
     home.media.change(true); home.media.change(false); await flush();
     assert.equal(home.scripts.filter(s => s.src === '/static/mobile-home.js').length, 1);
-    assert.equal(home.scripts.filter(s => s.src === '/static/script.js').length, 1);
+    assert.equal(home.scripts.filter(s => s.src.split('?')[0] === '/static/script.js').length, 1);
 });
 
 test('a missing optional creators script does not stop the remaining desktop effects', async () => {
     const home = startup(false, 'creators-shelf.js');
     await flush();
     for (const filename of ['grid-bg.js', 'page-wheel.js', 'page2-narrative.js']) {
-        assert.ok(home.scripts.some(script => script.src === '/static/' + filename), filename);
+        assert.ok(home.scripts.some(script => script.src.split('?')[0] === '/static/' + filename), filename);
     }
 });
 

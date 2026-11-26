@@ -1,9 +1,7 @@
 (function () {
-    const startedAt = performance.now();
     const holds = new Set();
     let phase = 'loading', started = false, finish;
     const ready = new Promise(resolve => { finish = resolve; });
-    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const frame = () => new Promise(requestAnimationFrame);
 
     // GPU preparation can join the loader, or wait for the finished reveal if
@@ -35,16 +33,7 @@
             };
 
             try {
-                this.hold(loader.logoReady);
-                if (document.fonts) {
-                    this.hold(Promise.allSettled([
-                        document.fonts.load('300 72px "Canela"'),
-                        document.fonts.load('500 14px "Inter"')
-                    ]));
-                }
-                document.querySelectorAll('.hero img, #loader img').forEach(img => {
-                    if (img.decode) this.hold(img.decode());
-                });
+                if (!reduced.matches) this.hold(loader.logoReady);
 
                 const waitForAssets = async () => {
                     // A module may register another hold while fonts are loading.
@@ -54,15 +43,14 @@
                         await Promise.allSettled([...holds]);
                     } while (holds.size !== count);
                 };
-                const assetsReady = await Promise.race([
-                    waitForAssets().then(() => true),
-                    delay(Math.max(0, 5000 - (performance.now() - startedAt))).then(() => false)
-                ]);
-                if (assetsReady && loader.active && !mobile.matches && !reduced.matches) await loader.finishCycle();
+                await Promise.race([waitForAssets(), loader.finished]);
+                if (loader.active && !mobile.matches && !reduced.matches) await loader.finishCycle();
 
                 if (!loader.active || mobile.matches || reduced.matches) {
-                    refresh();
-                    if (reduced.matches && !mobile.matches) loader.liftCurtain();
+                    if (loader.active && reduced.matches && !mobile.matches) {
+                        refresh();
+                        loader.liftCurtain();
+                    }
                     complete();
                     return ready;
                 }

@@ -21,18 +21,30 @@ if (bookCanvas && page2El) {
  prepareVisibleBook();
 }
 
-async function waitForIntroQuiet() {
- // A late model must not compile/upload in the middle of the text reveal.
+async function waitForIntroQuiet(section) {
+ const loader = window.bookshelfLoader;
+ if (loader && !loader.active) await loader.finished;
  if (window.bookshelfIntro?.phase === 'revealing') await window.bookshelfIntro.ready;
+ // After the safety timeout, let the visitor use the first screen without a
+ // late WebGL allocation. The downloaded model is ready to prepare on approach.
+ if (!loader?.timedOut || !section || section.getBoundingClientRect().top < window.innerHeight + 160) return;
+ await new Promise(resolve => {
+ const observer = new IntersectionObserver(entries => {
+ if (!entries.some(entry => entry.isIntersecting)) return;
+ observer.disconnect();
+ resolve();
+ }, { rootMargin: '160px' });
+ observer.observe(section);
+ });
 }
 
-async function prepareBookShaders(renderer, scene, camera) {
- await waitForIntroQuiet();
+async function prepareBookShaders(renderer, scene, camera, section) {
+ await waitForIntroQuiet(section);
  // Three r160 polls parallel shader compilation instead of immediately
  // blocking on program readiness. Keep the fallback for older renderers.
  if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
  else renderer.compile(scene, camera);
- await waitForIntroQuiet();
+ await waitForIntroQuiet(section);
 }
 
 async function finishBookWarmup(renderer) {
@@ -118,7 +130,11 @@ function instanceStaticBookPages(root) {
 
 async function initBook3D(canvas, container) {
 
- await waitForIntroQuiet();
+ // Start the download before allocating a WebGL context or building the scene.
+ const response = await fetch('/static/models/book.glb');
+ if (!response.ok) throw new Error(`Book download failed (${response.status})`);
+ const data = await response.arrayBuffer();
+ await waitForIntroQuiet(container);
 
  container.style.backgroundColor = '#16100c';
 
@@ -212,14 +228,8 @@ async function initBook3D(canvas, container) {
 
  const loader = new GLTFLoader();
  const preparation = (async () => {
- const response = await fetch('/static/models/book.glb');
- if (!response.ok) throw new Error(`Book download failed (${response.status})`);
- const data = await response.arrayBuffer();
- // Download independently, but keep GLTF parsing and scene construction out
- // of a reveal already in progress on a slow connection.
- await waitForIntroQuiet();
  const gltf = await loader.parseAsync(data, '/static/models/');
- await waitForIntroQuiet();
+ await waitForIntroQuiet(container);
  const bookGroup = gltf.scene;
 
  const box = new THREE.Box3().setFromObject(bookGroup);
@@ -249,7 +259,7 @@ async function initBook3D(canvas, container) {
  scene.add(bookPivot);
 
  bookPivot.rotation.set(0.3, 0, 0.1);
- await prepareBookShaders(renderer, scene, camera);
+ await prepareBookShaders(renderer, scene, camera, container);
  // A compile alone leaves texture uploads and shadow/depth programs for the
  // first visible frame. Warm those now, then restore the hidden intro pose
  // before the browser can paint, so entering this section does not stall.
