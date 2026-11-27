@@ -57,6 +57,10 @@
                         </button>
                     </form>
 
+                    {% if config['LDAP_AUTH'] %}
+                    <p class="login-terms">Use <strong>demo_user</strong> and its Bookshelf password to sign in when OpenLDAP is offline.</p>
+                    {% endif %}
+
                     <p class="login-terms">
                         By continuing, you agree to Bookshelf's
                         <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.

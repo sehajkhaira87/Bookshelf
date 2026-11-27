@@ -296,6 +296,50 @@ class AppStartupTests(unittest.TestCase):
                     self.assertNotIn('user', session)
                     self.assertNotIn('admin_user', session)
 
+    def test_demo_user_can_sign_in_locally_with_ldap_offline(self):
+        with self.assertLogs('app', level='WARNING'):
+            module, _, _, _ = self.load_app()
+        directory = SimpleNamespace(verify_login=MagicMock(side_effect=module.LoginUnavailableError))
+        module.app.config['LDAP_AUTH'] = directory
+        client = module.app.test_client()
+        profile = {'id': 1, 'username': 'demo_user', 'email': 'demo@example.test',
+                   'role': 'student', 'roles': [], 'display_name': 'Demo User'}
+        credentials = {'username': ' Demo_User ', 'password': 'test-password'}
+        with patch.object(module, 'verify_student_login', return_value=profile) as verify:
+            self.assertEqual(client.post('/login', data=credentials).status_code, 400)
+            verify.assert_not_called()
+            self.assertIn(b'demo_user', client.get('/login').data)
+            with client.session_transaction() as session:
+                credentials['_csrf_token'] = session['_csrf_token']
+            self.assertEqual(client.post('/login', data=credentials).location, '/dashboard')
+            verify.assert_called_once_with('demo_user', 'test-password')
+        with client.session_transaction() as session:
+            self.assertEqual(session['user']['email'], profile['email'])
+            self.assertFalse(session['is_admin'])
+        directory.verify_login.assert_not_called()
+
+    def test_demo_login_rejects_invalid_or_privileged_local_accounts(self):
+        with self.assertLogs('app', level='WARNING'):
+            module, _, _, _ = self.load_app()
+        directory = SimpleNamespace(verify_login=MagicMock())
+        module.app.config['LDAP_AUTH'] = directory
+        profile = {'username': 'demo_user', 'email': 'demo@example.test', 'role': 'student', 'roles': []}
+        for candidate in (None, dict(profile, username=None), dict(profile, roles=['user_manager']),
+                          dict(profile, email='admin@example.test'), dict(profile, is_banned=True)):
+            with self.subTest(candidate=candidate), patch.object(module, 'verify_student_login', return_value=candidate):
+                client = module.app.test_client()
+                client.get('/login')
+                with client.session_transaction() as session:
+                    token = session['_csrf_token']
+                response = client.post('/login', data={
+                    'username': 'demo_user', 'password': 'test-password', '_csrf_token': token,
+                })
+                self.assertEqual(response.location, '/login')
+                with client.session_transaction() as session:
+                    self.assertNotIn('user', session)
+                    self.assertNotIn('admin_user', session)
+        directory.verify_login.assert_not_called()
+
     def test_ldap_provisions_only_an_unlinked_student_with_a_directory_email(self):
         with self.assertLogs('app', level='WARNING'):
             module, _, _, _ = self.load_app()

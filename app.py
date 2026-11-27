@@ -159,6 +159,7 @@ student_auth = os.getenv('BOOKSHELF_STUDENT_AUTH', 'local').strip().lower()
 if student_auth not in {'local', 'ldap'}:
     raise RuntimeError('BOOKSHELF_STUDENT_AUTH must be local or ldap.')
 app.config['LDAP_AUTH'] = ldap_auth.LDAPAuth.from_env() if student_auth == 'ldap' else None
+DEMO_USERNAME = 'demo_user'
 
 
 # Existing administrator accounts were created using Google and may have no
@@ -248,12 +249,13 @@ def login():
         return render_template('login.html')
 
     directory = app.config['LDAP_AUTH']
-    provider = 'ldap' if directory else 'local'
     if directory:
         validate_csrf_token()
 
     identifier = request.form.get('username') or request.form.get('crn')
     password = request.form.get('password')
+    demo_login = bool(directory and (identifier or '').strip().casefold() == DEMO_USERNAME)
+    provider = 'local_demo' if demo_login else 'ldap' if directory else 'local'
 
     if not identifier or not password:
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='missing_credentials')
@@ -263,7 +265,13 @@ def login():
 
     directory_name = None
     try:
-        if directory:
+        if demo_login:
+            user = verify_student_login(DEMO_USERNAME, password)
+            if user and ((user.get('username') or '').casefold() != DEMO_USERNAME
+                         or user.get('role') != 'student' or user.get('roles') != []
+                         or user.get('is_hidden_from_admin')):
+                user = None
+        elif directory:
             identity = directory.verify_login(identifier, password)
             user = None
             if identity:
@@ -283,7 +291,9 @@ def login():
     email = normalize_email(user.get('email')) if user else ''
     if not user or (directory and email in ADMIN_EMAILS):
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='credentials_rejected')
-        if directory:
+        if demo_login:
+            message = 'Demo sign-in failed. Check your Bookshelf password.'
+        elif directory:
             message = 'Directory sign-in failed. Check your credentials or contact Bookshelf support.'
         else:
             message = 'Incorrect username, CRN, or password. Please try again.'
