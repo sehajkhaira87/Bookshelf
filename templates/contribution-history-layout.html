@@ -17,9 +17,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ self.heading() }} · Bookshelf</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='mobile-select.css') }}">
+    {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contribution-history.css', v='3') }}">
-    <script defer src="{{ url_for('static', filename='mobile-select.js', v='2') }}"></script>
     {% include 'site-effects.html' %}
 </head>
 <body>

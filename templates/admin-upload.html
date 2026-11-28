@@ -5,19 +5,28 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <label>Title<input type="text" name="title" placeholder="e.g. Data Structures lab manual" maxlength="500" required></label>
             <div class="form-grid">
-                <label>Category<select name="category" required>
+                <div class="picker-field picker-control picker-stacked">
+                    <label id="upload-category-label" for="upload-category">Category</label>
+                    <select id="upload-category" name="category" required>
                     <option value="" disabled selected>Select category</option>
                     <option value="assignment">Assignment / Lab File</option><option value="book">Digital Book</option><option value="notes">Notes</option>
                     <option value="mst">MST Papers</option>
-                </select></label>
-                <label>Branch<select name="branch" required>
+                </select>
+                </div>
+                <div class="picker-field picker-control picker-stacked">
+                    <label id="upload-branch-label" for="upload-branch">Branch</label>
+                    <select id="upload-branch" name="branch" required>
                     <option value="" disabled selected>Select branch</option>
                     {% for department in resource_departments() %}<option value="{{ department.code|lower }}">{{ department.name }} ({{ department.code }})</option>{% endfor %}
-                </select></label>
-                <label>Semester<select name="semester" required>
+                </select>
+                </div>
+                <div class="picker-field picker-control picker-stacked">
+                    <label id="upload-semester-label" for="upload-semester">Semester</label>
+                    <select id="upload-semester" name="semester" required>
                     <option value="" disabled selected>Select semester</option>
                     {% for semester in range(1, 9) %}<option value="{{ semester }}">Semester {{ semester }}</option>{% endfor %}
-                </select></label>
+                </select>
+                </div>
                 <label><span>Subject name <small class="muted">(optional)</small></span><input type="text" name="subject_name" maxlength="255" placeholder="e.g. Data Structures"></label>
             </div>
             <label class="file-field">File

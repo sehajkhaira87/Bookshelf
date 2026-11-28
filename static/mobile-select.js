@@ -1,11 +1,16 @@
 (() => {
-    const mobileMenus = window.matchMedia('(max-width: 820px)');
-    const pickers = [];
+    const mobileMenus = window.matchMedia('(max-width: 820px), (hover: none) and (pointer: coarse)');
+    let activePicker;
+    window.addEventListener('resize', () => activePicker?.position());
+    window.addEventListener('scroll', event => {
+        if (event.target !== activePicker?.menu) activePicker?.position();
+    }, { capture: true, passive: true });
 
     function enhanceSelect(select) {
         const field = select.closest('.picker-field');
         const label = field.querySelector('label');
         const fieldName = label?.textContent.trim() || select.getAttribute('aria-label');
+        const description = select.getAttribute('aria-describedby');
         const id = select.id || select.name;
         const trigger = document.createElement('button');
         trigger.type = 'button';
@@ -23,6 +28,8 @@
         menu.setAttribute('role', 'listbox');
         if (label) menu.setAttribute('aria-labelledby', label.id);
         else menu.setAttribute('aria-label', fieldName);
+        const topLayer = typeof menu.showPopover === 'function';
+        if (topLayer) menu.setAttribute('popover', 'manual');
         menu.hidden = true;
 
         const error = document.createElement('span');
@@ -31,9 +38,32 @@
         error.textContent = select.dataset.pickerError || 'Choose your ' + fieldName.toLowerCase() + '.';
         error.hidden = true;
         let choices = [];
+        const picker = { menu, close, position: positionMenu };
+
+        function positionMenu() {
+            if (!topLayer || menu.hidden) return;
+            const { top, bottom, left, width } = trigger.getBoundingClientRect();
+            const viewportHeight = document.documentElement.clientHeight;
+            const viewportWidth = document.documentElement.clientWidth;
+            if (bottom <= 0 || top >= viewportHeight) {
+                close();
+                return;
+            }
+            const below = viewportHeight - bottom - 15;
+            const above = top - 15;
+            const opensAbove = below < menu.scrollHeight && above > below;
+            const menuWidth = Math.min(Math.max(width, 190), viewportWidth - 16);
+            menu.style.width = `${menuWidth}px`;
+            menu.style.left = `${Math.max(8, Math.min(left, viewportWidth - menuWidth - 8))}px`;
+            menu.style.setProperty('--picker-room', `${Math.max(44, opensAbove ? above : below)}px`);
+            menu.style.top = opensAbove ? 'auto' : `${bottom + 7}px`;
+            menu.style.bottom = opensAbove ? `${viewportHeight - top + 7}px` : 'auto';
+        }
 
         function close(restoreFocus = false) {
+            if (topLayer && !menu.hidden) menu.hidePopover();
             menu.hidden = true;
+            if (activePicker === picker) activePicker = undefined;
             trigger.setAttribute('aria-expanded', 'false');
             if (restoreFocus) trigger.focus({ preventScroll: true });
         }
@@ -60,10 +90,11 @@
             const selected = select.selectedOptions[0];
             trigger.textContent = selected?.textContent || 'Select...';
             if (!label) trigger.setAttribute('aria-label', fieldName + ': ' + trigger.textContent);
-            trigger.disabled = select.disabled;
+            trigger.disabled = select.matches(':disabled');
             trigger.classList.toggle('is-placeholder', !selected || selected.disabled);
             trigger.removeAttribute('aria-invalid');
-            trigger.removeAttribute('aria-describedby');
+            if (description) trigger.setAttribute('aria-describedby', description);
+            else trigger.removeAttribute('aria-describedby');
             error.hidden = true;
             choices = [];
             menu.replaceChildren();
@@ -98,9 +129,13 @@
         }
 
         function open(last = false) {
-            if (!mobileMenus.matches || select.disabled || !choices.length) return;
-            pickers.forEach(picker => picker.close());
+            if (!mobileMenus.matches || select.matches(':disabled') || !choices.length) return;
+            activePicker?.close();
+            activePicker = picker;
             menu.hidden = false;
+            if (topLayer) menu.showPopover();
+            positionMenu();
+            if (menu.hidden) return;
             trigger.setAttribute('aria-expanded', 'true');
             const selected = choices.find(choice => choice.dataset.value === select.value);
             focusChoice(selected || choices[last ? choices.length - 1 : 0]);
@@ -145,7 +180,7 @@
             event.preventDefault();
             error.hidden = false;
             trigger.setAttribute('aria-invalid', 'true');
-            trigger.setAttribute('aria-describedby', error.id);
+            trigger.setAttribute('aria-describedby', [description, error.id].filter(Boolean).join(' '));
             trigger.focus();
         });
         function updateLabel() {
@@ -157,10 +192,7 @@
         window.addEventListener('pageshow', refresh);
         refresh();
         updateLabel();
-        return { close };
     }
 
-    document.querySelectorAll('.picker-field > select').forEach(select => {
-        pickers.push(enhanceSelect(select));
-    });
+    document.querySelectorAll('.picker-field > select').forEach(enhanceSelect);
 })();

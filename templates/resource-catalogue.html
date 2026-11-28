@@ -6,7 +6,8 @@
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} · Bookshelf</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='books.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css', v='6') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css', v='7') }}">
+    {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     {% if pdf_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
@@ -23,8 +24,20 @@
     {% include 'study-material-tabs.html' %}
     <form class="resource-filters" method="get" role="search">
         <label class="search-label">Search<input name="q" value="{{ search }}" maxlength="200" placeholder="Title or subject name"></label>
-        <label>Department<select name="branch"><option value="">All departments</option>{% for department in resource_departments() %}<option value="{{ department.code|lower }}"{% if branch == department.code|lower %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}</select></label>
-        <label{% if branch == 'as' %} hidden{% endif %}>Semester<select name="semester"{% if branch == 'as' %} disabled{% endif %}><option value="">All semesters</option>{% for value in range(1, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}</select></label>
+        <div class="picker-field picker-control">
+            <label id="resource-branch-label" for="resource-branch">Department</label>
+            <select id="resource-branch" name="branch">
+                <option value="">All departments</option>
+                {% for department in resource_departments() %}<option value="{{ department.code|lower }}"{% if branch == department.code|lower %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}
+            </select>
+        </div>
+        <div class="picker-field picker-control"{% if branch == 'as' %} hidden{% endif %}>
+            <label id="resource-semester-label" for="resource-semester">Semester</label>
+            <select id="resource-semester" name="semester"{% if branch == 'as' %} disabled{% endif %}>
+                <option value="">All semesters</option>
+                {% for value in range(1, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}
+            </select>
+        </div>
         <button type="submit">Search</button>
         {% if search or branch or semester %}<a href="{{ url_for(endpoint) }}">Clear filters</a>{% endif %}
     </form>
@@ -79,9 +92,10 @@
         const { branch, semester } = document.querySelector('.resource-filters').elements;
         const sync = () => {
             const appliedScience = branch.value === 'as';
-            semester.closest('label').hidden = appliedScience;
+            semester.closest('.picker-field').hidden = appliedScience;
             semester.disabled = appliedScience;
             if (appliedScience) semester.value = '';
+            semester.dispatchEvent(new Event('change', { bubbles: true }));
         };
         branch.addEventListener('change', sync);
         window.addEventListener('pageshow', sync);

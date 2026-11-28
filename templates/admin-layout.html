@@ -13,6 +13,7 @@
     </script>
     <link rel="stylesheet" href="{{ url_for('static', filename='admin-dashboard.css') }}">
     {% block page_styles %}{% endblock %}
+    {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}
     <script src="{{ url_for('static', filename='admin-shell.js') }}" defer></script>
 </head>

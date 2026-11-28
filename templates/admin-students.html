@@ -79,11 +79,11 @@
                             <form class="inline-form" action="{{ url_for('admin_contributor_badge', user_id=student.id) }}" method="post">
                                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="q" value="{{ request.args.get('q', '') }}">
-                                <label><span class="sr-only">Contributor badge for {{ student_name }}</span><select name="badge">
+                                <div class="picker-field picker-control"><select id="admin-badge-{{ student.id }}" name="badge" aria-label="Contributor badge for {{ student_name }}">
                                     <option value="">No badge</option>
                                     <option value="trusted"{% if student.contributor_badge == 'trusted' %} selected{% endif %}>Trusted</option>
                                     <option value="best_contributor"{% if student.contributor_badge == 'best_contributor' %} selected{% endif %}>Best Contributor</option>
-                                </select></label>
+                                </select></div>
                                 <button class="secondary" type="submit">Save badge</button>
                             </form>
                         </details>

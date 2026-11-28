@@ -133,7 +133,8 @@ class ContributionRoutesTests(unittest.TestCase):
                 response = self.client.get('/notes?' + query)
                 self.assertEqual(response.status_code, 200)
                 catalogue.assert_called_once_with('notes', 'as', None, '', 1)
-                self.assertIn(b'<label hidden>Semester<select name="semester" disabled>', response.data)
+                self.assertIn(b'<div class="picker-field picker-control" hidden>', response.data)
+                self.assertIn(b'<select id="resource-semester" name="semester" disabled>', response.data)
                 self.assertIn(b'href="/assignments?branch=as"', response.data)
                 self.assertEqual(response.data.count(b'class="resource-course">Applied Science</span>'), 3)
                 for resource in resources:

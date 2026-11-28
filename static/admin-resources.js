@@ -7,9 +7,10 @@ if (uploadForm) {
     const { branch, semester } = uploadForm.elements;
     function syncSemester() {
         const appliedScience = branch.value === 'as';
-        semester.closest('label').hidden = appliedScience;
+        semester.closest('.picker-field').hidden = appliedScience;
         semester.disabled = appliedScience;
         if (appliedScience) semester.value = '';
+        semester.dispatchEvent(new Event('change', { bubbles: true }));
     }
     branch.addEventListener('change', syncSemester);
     syncSemester();

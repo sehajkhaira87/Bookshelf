@@ -31,8 +31,8 @@
                         <input type="hidden" name="revision" value="{{ revisions.snowfall_enabled }}">
                         <fieldset{% if unavailable %} disabled{% endif %}>
                             <legend class="sr-only">Snowfall settings</legend>
-                            <div class="editor-field">
-                                <label for="snowfallEnabled">Snowfall effect</label>
+                            <div class="editor-field picker-field picker-control">
+                                <label id="snowfall-enabled-label" for="snowfallEnabled">Snowfall effect</label>
                                 <select id="snowfallEnabled" name="snowfall_enabled">
                                     <option value="off"{% if not snowfall_enabled %} selected{% endif %}>Off</option>
                                     <option value="on"{% if snowfall_enabled %} selected{% endif %}>On</option>
@@ -55,8 +55,8 @@
                         <input type="hidden" name="revision" value="{{ revisions.pyq_preview_enabled }}">
                         <fieldset{% if unavailable %} disabled{% endif %}>
                             <legend class="sr-only">PDF preview settings</legend>
-                            <div class="editor-field">
-                                <label for="pyqPreviewEnabled">PDF preview</label>
+                            <div class="editor-field picker-field picker-control">
+                                <label id="pyq-preview-enabled-label" for="pyqPreviewEnabled">PDF preview</label>
                                 <select id="pyqPreviewEnabled" name="pyq_preview_enabled" aria-describedby="pyqPreviewHelp">
                                     <option value="off"{% if not pyq_preview_enabled %} selected{% endif %}>Off</option>
                                     <option value="on"{% if pyq_preview_enabled %} selected{% endif %}>On</option>
@@ -89,7 +89,7 @@
                             <legend>Add a department</legend>
                             <div class="editor-field-row">
                                 <div class="editor-field"><label for="departmentCode">Short code</label><input id="departmentCode" name="code" minlength="2" maxlength="12" pattern="[A-Za-z][A-Za-z0-9]{1,11}" value="{{ department_draft.get('code', '') }}" placeholder="e.g. AI" required aria-describedby="departmentCodeHelp"><p class="field-help" id="departmentCodeHelp">2–12 letters or numbers. Each code must be unique.</p></div>
-                                <div class="editor-field"><label for="departmentIcon">Card icon</label><select id="departmentIcon" name="icon">{% for key, item in department_icons.items() %}<option value="{{ key }}" data-icon-url="{{ url_for('static', filename=item[1]) }}"{% if department_draft.get('icon', 'books') == key %} selected{% endif %}>{{ item[0] }}</option>{% endfor %}</select></div>
+                                <div class="editor-field picker-field picker-control"><label id="department-icon-label" for="departmentIcon">Card icon</label><select id="departmentIcon" name="icon">{% for key, item in department_icons.items() %}<option value="{{ key }}" data-icon-url="{{ url_for('static', filename=item[1]) }}"{% if department_draft.get('icon', 'books') == key %} selected{% endif %}>{{ item[0] }}</option>{% endfor %}</select></div>
                             </div>
                             <div class="editor-field"><label for="departmentName">Department name</label><input id="departmentName" name="name" minlength="2" maxlength="80" value="{{ department_draft.get('name', '') }}" placeholder="e.g. Artificial Intelligence" required></div>
                             <div class="editor-field department-upload">

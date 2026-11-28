@@ -9,6 +9,7 @@
     
     <link href="https://fonts.googleapis.com/css2?family=Canela:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='9') }}">
+    {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='roles.css') }}">
@@ -71,16 +72,16 @@
 
                 
                 <div class="input-row">
-                    <div class="input-group">
-                        <label for="branch">Branch</label>
+                    <div class="input-group picker-field picker-control">
+                        <label id="profile-branch-label" for="branch">Branch</label>
                         <select id="branch" name="department" required>
                             <option value="" disabled{% if not dashboard_user.department %} selected{% endif %}>Select Branch</option>
                             {% for department in site_departments() %}<option value="{{ department.code }}"{% if dashboard_user.department == department.code %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}
                         </select>
                     </div>
                     
-                    <div class="input-group">
-                        <label for="semester">Semester</label>
+                    <div class="input-group picker-field picker-control">
+                        <label id="profile-semester-label" for="semester">Semester</label>
                         <select id="semester" name="semester_no" required>
                             <option value="" disabled{% if not dashboard_user.semester_no %} selected{% endif %}>Select Sem</option>
                             <option value="1"{% if dashboard_user.semester_no == 1 %} selected{% endif %}>1st</option>

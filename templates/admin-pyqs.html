@@ -24,10 +24,10 @@
 <section class="surface" aria-label="Exam paper archive">
     <form class="table-toolbar" method="get" role="search">
         <label class="search-input"><span class="sr-only">Subject code or name</span>{{ icon('search', 17) }}<input type="search" name="q" value="{{ search }}" placeholder="Search subject code or name" maxlength="200"></label>
-        <label><span class="sr-only">Exam year</span><select name="year"><option value="">All years</option>
+        <div class="picker-field picker-control"><select id="admin-exam-year" name="year" aria-label="Exam year"><option value="">All years</option>
             {% for available_year in archive.years %}<option value="{{ available_year }}"{% if year == available_year %} selected{% endif %}>{{ available_year }}</option>{% endfor %}
             {% if year and year not in archive.years %}<option value="{{ year }}" selected>{{ year }}</option>{% endif %}
-        </select></label>
+        </select></div>
         <button type="submit" class="secondary">Search</button>
         {% if search or year %}<a class="quiet" href="{{ url_for('admin_pyqs') }}">Clear</a>{% endif %}
         <span class="result-count">{{ '{:,}'.format(total) }} paper{{ '' if total == 1 else 's' }}</span>

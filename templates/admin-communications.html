@@ -39,7 +39,10 @@
                 <label>Title<input name="title" required maxlength="160" value="{{ submitted.get('title', '') }}" placeholder="e.g. New study materials are available"></label>
                 <label>Message<textarea name="body" required maxlength="2000" rows="5">{{ submitted.get('body', '') }}</textarea></label>
                 <label><span>Link <span class="muted">(optional)</span></span><input name="link_url" maxlength="2000" value="{{ submitted.get('link_url', '') }}" placeholder="https://… or /notes"></label>
-                <label>Send to<select name="audience" id="notificationAudience"><option value="all">All students</option><option value="selected" {% if submitted.get('audience') == 'selected' %}selected{% endif %}>Selected students</option></select></label>
+                <div class="picker-field picker-control picker-stacked">
+                    <label id="notification-audience-label" for="notificationAudience">Send to</label>
+                    <select name="audience" id="notificationAudience" aria-describedby="audienceHint"><option value="all">All students</option><option value="selected" {% if submitted.get('audience') == 'selected' %}selected{% endif %}>Selected students</option></select>
+                </div>
                 <p class="muted" id="audienceHint">All currently registered, active students. Administrators are excluded.</p>
                 <div id="recipientPicker" data-search-url="{{ url_for('notification_head_students' if is_notification_head else 'notification_students') }}" hidden>
                     <label>Find students<input type="search" id="recipientSearch" maxlength="200" placeholder="Name, email, URN or CRN" autocomplete="off"></label>

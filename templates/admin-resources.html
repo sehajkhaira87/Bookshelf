@@ -4,18 +4,18 @@
     {% else %}
     <div class="table-toolbar" id="resourceFilters">
         <label class="search-input"><span class="sr-only">Search resources</span>{{ icon('search', 17) }}<input id="resourceSearch" type="search" placeholder="Search titles, subjects or filenames" value="{{ request.args.get('resource_q', '') }}"></label>
-        <label><span class="sr-only">Category</span><select id="filterCategory" data-filter="category">
+        <div class="picker-field picker-control"><select id="filterCategory" aria-label="Category" data-filter="category">
             <option value="">All categories</option>
             {% for value, label in [('assignment', 'Assignments'), ('notes', 'Notes'), ('book', 'Books'), ('mst', 'MST papers'), ('pyq', 'PYQs')] %}<option value="{{ value }}"{% if request.args.get('category') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select></label>
-        <label><span class="sr-only">Branch</span><select id="filterBranch" data-filter="branch">
+        </select></div>
+        <div class="picker-field picker-control"><select id="filterBranch" aria-label="Branch" data-filter="branch">
             <option value="">All branches</option>
             {% for department in site_departments() %}<option value="{{ department.code|lower }}"{% if request.args.get('branch') == department.code|lower %} selected{% endif %}>{{ department.code }}</option>{% endfor %}
-        </select></label>
-        <label><span class="sr-only">Status</span><select id="filterStatus" data-filter="status">
+        </select></div>
+        <div class="picker-field picker-control"><select id="filterStatus" aria-label="Status" data-filter="status">
             <option value="">Any status</option>
             {% for value in ('verified', 'unverified') %}<option value="{{ value }}"{% if request.args.get('status') == value %} selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}
-        </select></label>
+        </select></div>
         <span id="resourceCount" class="result-count" role="status">{{ resources|length }} resources</span>
     </div>
     {% if resources %}

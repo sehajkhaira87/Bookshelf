@@ -4,7 +4,7 @@
 {% set page_description = 'Review administrative changes and service activity. Dates and times are shown in UTC.' %}
 
 {% block page_styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='admin-logs.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-logs.css', v='2') }}">
 {% endblock %}
 
 {% block page_content %}
@@ -20,9 +20,12 @@
         <label>From date <input type="date" name="from" value="{{ start_date }}" required></label>
         <label>Through date <input type="date" name="to" value="{{ end_date }}" required></label>
         {% if kind == 'operational' %}
-        <label>Level <select name="level"><option value="">All levels</option>
+        <div class="picker-field picker-control picker-stacked">
+            <label id="log-level-label" for="log-level">Level</label>
+            <select id="log-level" name="level"><option value="">All levels</option>
             {% for option in levels %}<option{% if option == level %} selected{% endif %}>{{ option }}</option>{% endfor %}
-        </select></label>
+        </select>
+        </div>
         {% else %}
         {% if kind == 'audit' %}<label>Event name <input name="event" value="{{ event_filter }}" maxlength="80" placeholder="e.g. resource.uploaded"></label>{% endif %}
         <label>Actor ID <input name="actor" value="{{ actor_filter }}" inputmode="numeric" maxlength="19"></label>
