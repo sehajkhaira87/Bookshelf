@@ -3,6 +3,7 @@
 .library-tabs a[aria-current] { background: #f2c14e; color: #251b10; border-color: #f2c14e; }
 .resource-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin-bottom: 24px; }
 .resource-filters label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #d1c2ab; }
+.resource-filters label[hidden] { display: none; }
 .resource-filters .search-label { flex: 1 1 240px; }
 .resource-filters input, .resource-filters select, .resource-filters button { padding: 12px; border: 1px solid #675039; border-radius: 8px; background: #291f16; color: #f4efe3; font: inherit; min-width: 0; }
 .resource-filters button { cursor: pointer; background: #f2c14e; color: #251b10; }

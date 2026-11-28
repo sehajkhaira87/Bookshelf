@@ -31,7 +31,7 @@
             <tbody>
                 {% for resource in resources %}
                 <tr>
-                    <td><a class="file-link" href="{{ resource.open_url }}" target="_blank" rel="noopener"{% if resource.can_open_pdf %} aria-label="Open PDF for {{ resource.title }}"{% endif %}>{{ resource.title }}</a><small class="cell-note">{{ resource.category|capitalize }} · {{ resource.branch|upper }} · Sem {{ resource.semester }}</small></td>
+                    <td><a class="file-link" href="{{ resource.open_url }}" target="_blank" rel="noopener"{% if resource.can_open_pdf %} aria-label="Open PDF for {{ resource.title }}"{% endif %}>{{ resource.title }}</a><small class="cell-note">{{ resource.category|capitalize }} · {{ resource.branch|resource_scope(resource.semester, short=true) }}</small></td>
                     <td><span class="state state-{{ resource.status }}">{{ resource.status|capitalize }}</span></td>
                     <td class="date-cell">{% if resource.created_at %}<time datetime="{{ resource.created_at[:10] }}">{{ resource.created_at[:10] }}</time>{% else %}—{% endif %}</td>
                 </tr>

@@ -37,7 +37,7 @@
         <li class="approval-item">
             <div class="approval-resource">
                 <div class="approval-resource-info">
-                    <p class="approval-meta">{{ category_labels.get(item.category, item.category|capitalize) if category_labels is defined else item.category|capitalize }} · {{ item.branch|upper }} · Semester {{ item.semester }}</p>
+                    <p class="approval-meta">{{ category_labels.get(item.category, item.category|capitalize) if category_labels is defined else item.category|capitalize }} · {{ item.branch|resource_scope(item.semester) }}</p>
                     <h3 id="contribution-{{ item.id }}">{{ item.title }}</h3>
                     {% if item.subject_name %}<p>{{ item.subject_name }}</p>{% endif %}
                     <p class="approval-meta">{{ item.uploaded_by }}{% if item.created_at %} · {{ timestamp(item.created_at) if item.created_at.isoformat is defined else item.created_at }}{% endif %}</p>

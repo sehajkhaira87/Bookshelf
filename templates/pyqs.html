@@ -6,7 +6,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Previous Papers - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='mobile-select.css') }}">
+    <script defer src="{{ url_for('static', filename='mobile-select.js') }}"></script>
     {% if pyq_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='liquid-glass.css') }}">
@@ -16,7 +18,7 @@
     {% set pyq_context = {} %}
     {% for key in ['branch', 'semester'] %}
         {% set value = request.args.get(key, '')|trim|lower %}
-        {% if value %}{% set _ = pyq_context.update({key: value}) %}{% endif %}
+        {% if value and (key != 'semester' or pyq_context.get('branch') != 'as') %}{% set _ = pyq_context.update({key: value}) %}{% endif %}
     {% endfor %}
 
     <div class="page-wrapper">
@@ -42,13 +44,15 @@
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
                 <input name="q" value="{{ search }}" aria-label="Subject code or name" class="minimal-search-input" placeholder="Subject code or name" maxlength="200">
-                <select name="year" aria-label="Exam year">
-                    <option value="">All years</option>
-                    {% for available_year in archive.years %}
-                    <option value="{{ available_year }}"{% if year == available_year %} selected{% endif %}>{{ available_year }}</option>
-                    {% endfor %}
-                    {% if year and year not in archive.years %}<option value="{{ year }}" selected>{{ year }}</option>{% endif %}
-                </select>
+                <div class="picker-field year-picker">
+                    <select name="year" aria-label="Exam year">
+                        <option value="">All years</option>
+                        {% for available_year in archive.years %}
+                        <option value="{{ available_year }}"{% if year == available_year %} selected{% endif %}>{{ available_year }}</option>
+                        {% endfor %}
+                        {% if year and year not in archive.years %}<option value="{{ year }}" selected>{{ year }}</option>{% endif %}
+                    </select>
+                </div>
                 <button type="submit">Search</button>
                 {% if search or year %}<a class="clear-search" href="{{ url_for('admin_pyqs' if admin else 'pyqs', **pyq_context) }}">Clear</a>{% endif %}
             </form>

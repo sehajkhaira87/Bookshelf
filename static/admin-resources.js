@@ -4,6 +4,15 @@ if (uploadForm) {
     const input = document.getElementById('fileInput');
     const dropZone = document.getElementById('dropZone');
     const submit = document.getElementById('submitBtn');
+    const { branch, semester } = uploadForm.elements;
+    function syncSemester() {
+        const appliedScience = branch.value === 'as';
+        semester.closest('label').hidden = appliedScience;
+        semester.disabled = appliedScience;
+        if (appliedScience) semester.value = '';
+    }
+    branch.addEventListener('change', syncSemester);
+    syncSemester();
     input.addEventListener('change', () => {
         const file = input.files[0];
         document.getElementById('fileName').textContent = file ? file.name : 'Choose a file or drag it here';
@@ -34,6 +43,7 @@ if (uploadForm) {
         submit.disabled = false;
         submit.textContent = 'Publish resource';
         input.dispatchEvent(new Event('change'));
+        syncSemester();
     });
 }
 

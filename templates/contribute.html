@@ -5,7 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Contribute - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='5') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='7') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='mobile-select.css') }}">
     {% include 'site-effects.html' %}
 </head>
 <body>
@@ -137,7 +138,7 @@
                             <label for="contribution-semester" id="semester-label">Semester</label>
                             <select id="contribution-semester" name="semester" required class="book-input">
                                 <option value="" disabled selected>Select Semester...</option>
-                                {% for semester in range(1, 9) %}
+                                {% for semester in range(3, 9) %}
                                 <option value="{{ semester }}">Semester {{ semester }}</option>
                                 {% endfor %}
                             </select>
@@ -188,7 +189,8 @@
             </section>
         </main>
     </div>
-<script src="{{ url_for('static', filename='contribute.js', v='7') }}"></script>
+<script defer src="{{ url_for('static', filename='mobile-select.js') }}"></script>
+<script defer src="{{ url_for('static', filename='contribute.js', v='9') }}"></script>
 {% include 'student-activity.html' %}
 </body>
 </html>

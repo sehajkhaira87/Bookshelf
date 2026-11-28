@@ -8,6 +8,7 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 import contribution_service
+import db_agent
 import department_service
 
 
@@ -55,41 +56,57 @@ class ContributionRoutesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         submit.assert_called_once_with(42, 'student@example.test', 'Old version', reason_option='new-version')
 
-    def test_student_upload_uses_session_owner_and_starts_unverified(self):
+    def test_student_upload_uses_session_owner_and_starts_pending(self):
         self.sign_in()
         with patch.object(self.module, 'get_user_by_email', return_value={'is_banned': False}), \
+                patch.object(self.module, '_student_upload_settings', return_value={'mst': True}), \
                 patch.object(self.module, 'upload_file', return_value={'blob_url': 'https://example.test/file.pdf'}), \
                 patch.object(self.module, 'add_resource', return_value=42) as save:
             response = self.client.post('/contribute', data={
                 '_csrf_token': 'test-token', 'category': 'mst', 'branch': 'cse', 'semester': '5',
-                'subject': 'Networks', 'file': (BytesIO(b'%PDF-1.7\ntest'), 'networks.pdf'),
+                'title': 'Network Basics', 'subject': 'Networks', 'accept_terms': 'yes',
+                'file': (BytesIO(b'%PDF-1.7\ntest'), 'networks.pdf'),
                 'uploaded_by': 'other@example.test', 'status': 'verified',
             })
         self.assertEqual(response.location, '/dashboard/contributions')
         self.assertEqual(save.call_args.kwargs['uploaded_by'], 'student@example.test')
-        self.assertEqual(save.call_args.kwargs['status'], 'unverified')
+        self.assertEqual(save.call_args.kwargs['semester'], '5')
+        self.assertEqual(save.call_args.kwargs['status'], 'pending')
 
-    def test_applied_science_contributions_save_the_first_year_branch(self):
+    def test_applied_science_contributions_store_no_semester(self):
         self.sign_in()
-        for semester in ('1', '2'):
-            with self.subTest(semester=semester), \
+        for fields in ({}, {'semester': '1'}, {'semester': '2'}):
+            with self.subTest(fields=fields), \
                     patch.object(self.module, 'get_user_by_email', return_value={'is_banned': False}), \
+                    patch.object(self.module, '_student_upload_settings', return_value={'notes': True}), \
                     patch.object(self.module, 'upload_file', return_value={'blob_url': 'https://example.test/file.pdf'}), \
                     patch.object(self.module, 'add_resource', return_value=42) as save:
                 response = self.client.post('/contribute', data={
-                    '_csrf_token': 'test-token', 'category': 'notes', 'branch': 'as', 'semester': semester,
-                    'subject': 'Applied Physics', 'file': (BytesIO(b'%PDF-1.7\ntest'), 'physics.pdf'),
+                    '_csrf_token': 'test-token', 'category': 'notes', 'branch': 'as', **fields,
+                    'title': 'Physics Notes', 'subject': 'Applied Physics', 'accept_terms': 'yes',
+                    'file': (BytesIO(b'%PDF-1.7\ntest'), 'physics.pdf'),
                 })
                 self.assertEqual(response.location, '/dashboard/contributions')
                 self.assertEqual(save.call_args.kwargs['branch'], 'as')
-                self.assertEqual(save.call_args.kwargs['semester'], semester)
-                self.assertEqual(save.call_args.kwargs['status'], 'unverified')
+                self.assertEqual(save.call_args.kwargs['semester'], 0)
+                self.assertEqual(save.call_args.kwargs['status'], 'pending')
+
+    def test_admin_can_publish_applied_science_without_a_semester(self):
+        self.sign_in(admin=True)
+        with patch.object(self.module, 'upload_file', return_value={'blob_url': 'https://example.test/file.pdf'}), \
+                patch.object(self.module, 'add_resource', return_value=42) as save:
+            response = self.client.post('/upload', data={
+                '_csrf_token': 'test-token', 'category': 'notes', 'branch': 'as',
+                'title': 'Physics Notes', 'file_upload': (BytesIO(b'%PDF-1.7\ntest'), 'physics.pdf'),
+            })
+        self.assertEqual(response.location, '/admin-dashboard?panel=upload')
+        self.assertEqual(save.call_args.kwargs['semester'], 0)
+        self.assertEqual(save.call_args.kwargs['status'], 'verified')
 
     def test_contribution_semester_must_match_the_branch_before_uploading(self):
         self.sign_in()
         branches = [item['code'].lower() for item in department_service.DEFAULT_DEPARTMENTS]
-        invalid_choices = [(branch, semester) for branch in branches for semester in ('1', '2')]
-        invalid_choices += [('as', str(semester)) for semester in range(3, 9)]
+        invalid_choices = [(branch, semester) for branch in branches for semester in ('', '1', '2')]
         with patch.object(self.module, 'get_user_by_email', return_value={'is_banned': False}), \
                 patch.object(self.module, 'upload_file') as upload, \
                 patch.object(self.module, 'add_resource') as save:
@@ -97,19 +114,30 @@ class ContributionRoutesTests(unittest.TestCase):
                 with self.subTest(branch=branch, semester=semester):
                     response = self.client.post('/contribute', data={
                         '_csrf_token': 'test-token', 'category': 'notes', 'branch': branch,
-                        'semester': semester, 'subject': 'Physics',
+                        'semester': semester, 'title': 'Physics Notes', 'subject': 'Physics', 'accept_terms': 'yes',
                         'file': (BytesIO(b'%PDF-1.7\ntest'), 'physics.pdf'),
                     })
                     self.assertEqual(response.location, '/contribute')
             upload.assert_not_called()
             save.assert_not_called()
 
-    def test_applied_science_uploads_are_available_in_the_catalogue(self):
-        with patch.object(self.module, 'get_resource_catalogue', return_value=([], 0)) as catalogue:
-            response = self.client.get('/notes?branch=as&semester=1')
-        self.assertEqual(response.status_code, 200)
-        catalogue.assert_called_once_with('notes', 'as', '1', '', 1)
-        self.assertIn(b'value="as" selected>Applied Science (AS)</option>', response.data)
+    def test_applied_science_catalogue_includes_old_and_new_uploads_without_semester_labels(self):
+        resources = [{'id': number + 1, 'branch': branch, 'semester': number,
+                      'title': title, 'blob_url': 'https://example.test/file.pdf', 'uploaded_by': 'admin'}
+                     for number, (branch, title) in enumerate((('as', 'New Applied Science Notes'),
+                                                               ('cse', 'Earlier Physics Notes'),
+                                                               ('ece', 'Earlier Chemistry Notes')))]
+        for query in ('branch=as', 'branch=as&semester=1', 'branch=as&semester=2'):
+            with self.subTest(query=query), \
+                    patch.object(self.module, 'get_resource_catalogue', return_value=(resources, 3)) as catalogue:
+                response = self.client.get('/notes?' + query)
+                self.assertEqual(response.status_code, 200)
+                catalogue.assert_called_once_with('notes', 'as', None, '', 1)
+                self.assertIn(b'<label hidden>Semester<select name="semester" disabled>', response.data)
+                self.assertIn(b'href="/assignments?branch=as"', response.data)
+                self.assertEqual(response.data.count(b'class="resource-course">Applied Science</span>'), 3)
+                for resource in resources:
+                    self.assertIn(resource['title'].encode(), response.data)
 
     def test_only_admin_can_approve_the_selected_request(self):
         path = '/admin/contributions/42/removal-decision'
@@ -127,6 +155,20 @@ class ContributionRoutesTests(unittest.TestCase):
 
 
 class ContributionStorageTests(unittest.TestCase):
+    def test_applied_science_query_keeps_legacy_first_year_uploads_from_any_branch(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value
+        cursor.fetchone.return_value = {'total': 0}
+        cursor.fetchall.return_value = []
+        with patch.object(db_agent, 'get_connection', return_value=connection):
+            db_agent.get_resource_catalogue('notes', 'as', '2')
+        self.assertEqual(cursor.execute.call_count, 2)
+        for call in cursor.execute.call_args_list:
+            statement, params = call.args
+            self.assertIn('(branch = %s OR semester IN (1, 2))', statement)
+            self.assertNotIn('semester = %s', statement)
+            self.assertEqual(params[:3], ['notes', 'verified', 'as'])
+
     def test_storage_failure_keeps_the_file_entry_and_pending_request(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value

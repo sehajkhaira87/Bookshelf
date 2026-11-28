@@ -27,7 +27,7 @@
                 <tr data-category="{{ r.category }}" data-branch="{{ r.branch }}" data-status="{{ r.status }}">
                     <td><a href="{{ r.open_url }}" target="_blank" rel="noopener" class="file-link"{% if r.can_open_pdf %} aria-label="Open PDF for {{ r.title }}"{% endif %}>{{ r.title }} {{ icon('external', 13) }}</a>{% if r.file_name %}<small class="cell-note">{{ r.file_name }}</small>{% endif %}</td>
                     <td>{{ r.category|capitalize }}</td>
-                    <td>{{ r.branch|upper }} · Sem {{ r.semester }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>
+                    <td>{{ r.branch|resource_scope(r.semester, short=true) }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>
                     <td><span class="state state-{{ r.status }}">{{ r.status|capitalize }}</span></td>
                     <td>{% if r.category in ('notes', 'assignment') %}
                         {{ '{:,}'.format(r.download_count|default(0)) }}

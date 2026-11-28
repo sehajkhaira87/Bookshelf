@@ -29,6 +29,6 @@
 {% if panel in ('overview', 'users') %}
 <script src="{{ url_for('static', filename='admin-presence.js') }}" defer></script>
 {% else %}
-<script src="{{ url_for('static', filename='admin-resources.js') }}" defer></script>
+<script src="{{ url_for('static', filename='admin-resources.js', v='2') }}" defer></script>
 {% endif %}
 {% endblock %}

@@ -82,12 +82,18 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
         raise ValueError('Invalid resource category.')
     where = ['category = %s', 'status = %s', 'removed_at IS NULL']
     params = [category, 'verified']
-    if branch:
+    if branch == 'as':
+        # The old first-year dashboard linked to semesters 1 and 2 across branches.
+        where.append('(branch = %s OR semester IN (1, 2))')
+        params.append(branch)
+    elif branch:
         where.append('branch = %s')
         params.append(branch)
-    if semester:
+    if semester and branch != 'as':
         where.append('semester = %s')
         params.append(int(semester))
+        if not branch:
+            where.append("branch <> 'as'")
     if search:
         term = '%' + search.replace('=', '==').replace('%', '=%').replace('_', '=_') + '%'
         where.append("(LOWER(title) LIKE LOWER(%s) ESCAPE '=' OR LOWER(subject_name) LIKE LOWER(%s) ESCAPE '=')")
@@ -291,15 +297,20 @@ def get_resources(category=None, branch=None, semester=None, status=None, *, lim
         if category:
             query += " AND category = %s"
             params.append(category)
-        if branch:
+        if branch == 'as':
+            query += ' AND (branch = %s OR semester IN (1, 2))'
+            params.append(branch)
+        elif branch:
             query += " AND branch = %s"
             params.append(branch)
-        if semester:
+        if semester and branch != 'as':
             query += " AND semester = %s"
             try:
                 params.append(int(semester))
             except (TypeError, ValueError):
                 return []
+            if not branch:
+                query += " AND branch <> 'as'"
         if status:
             query += " AND status = %s"
             params.append(status)

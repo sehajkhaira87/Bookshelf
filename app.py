@@ -99,6 +99,9 @@ ALLOWED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".webp",
 }
 ALLOWED_SEMESTERS = {str(value) for value in range(1, 9)}
+CONTRIBUTION_SEMESTERS = ALLOWED_SEMESTERS - {'1', '2'}
+# MySQL requires an integer semester. Zero means unscoped.
+APPLIED_SCIENCE_SEMESTER = 0
 
 
 def file_content_matches_extension(file_stream, extension):
@@ -721,13 +724,19 @@ def upload():
     subject_name = request.form.get('subject_name', '').strip() or None
     file = request.files.get('file_upload')
 
-    if not all([category, branch, semester, title, file]):
+    if not all([category, branch, title, file]):
         flash("All required fields must be filled.", "error")
         return redirect(destination)
 
-    if category not in contribution_categories.CATEGORY_LABELS or branch not in {item['code'].lower() for item in site_departments()} or semester not in ALLOWED_SEMESTERS:
+    if category not in contribution_categories.CATEGORY_LABELS or (
+        branch != 'as' and (semester not in ALLOWED_SEMESTERS or branch not in {
+            item['code'].lower() for item in site_departments()
+        })
+    ):
         flash("Invalid category, branch, or semester.", "error")
         return redirect(destination)
+    if branch == 'as':
+        semester = APPLIED_SCIENCE_SEMESTER
 
     if len(title) > 500 or (subject_name and len(subject_name) > 255):
         flash("The title or subject name is too long.", "error")
@@ -917,7 +926,7 @@ def api_resources():
     category = request.args.get('category')
     if category == 'pyq':
         return api_pyqs()
-    branch = request.args.get('branch')
+    branch = request.args.get('branch', '').strip().lower() or None
     semester = request.args.get('semester')
 
     # Students only see verified resources
@@ -928,6 +937,8 @@ def api_resources():
         return jsonify(error='The resource library is temporarily unavailable.'), 503
 
     for resource in resources:
+        if branch == 'as' or resource['branch'].lower() == 'as':
+            resource['semester'] = None
         if is_private_contribution_url(resource['blob_url']):
             resource['blob_url'] = url_for('open_contribution_file', resource_id=resource['id'], _external=True)
     return jsonify(resources)
@@ -1168,25 +1179,27 @@ def contribute():
     title = request.form.get('title', '').strip()
     if not title:
         return _contribution_response('Enter a document title.')
-    if category not in contribution_categories.CATEGORY_LABELS or semester not in ALLOWED_SEMESTERS:
-        return _contribution_response('Choose a valid category and semester.')
+    if category not in contribution_categories.CATEGORY_LABELS:
+        return _contribution_response('Choose a valid category.')
+    if branch == 'as':
+        semester = APPLIED_SCIENCE_SEMESTER
+    elif semester not in CONTRIBUTION_SEMESTERS:
+        return _contribution_response('Choose a valid semester for this branch.')
     if not admin:
         settings = _student_upload_settings()
         if settings is None:
             return _contribution_response('Upload settings are temporarily unavailable. Please try again.', 503)
         if not settings[category]:
             return _contribution_response(str(contribution_categories.UploadsPaused(category)), 403)
-    try:
-        departments = app.config.get('DEPARTMENT_LOADER', department_service.list_departments)
-        valid_branches = {item['code'].lower() for item in departments()}
-        # Applied Science is a built-in choice on the first-year contribution form.
-        if semester in ('1', '2'):
-            valid_branches.add('as')
-    except Exception:
-        app.logger.exception('Could not validate the contribution department')
-        return _contribution_response('Departments are temporarily unavailable. Please try again.', 503)
-    if branch not in valid_branches:
-        return _contribution_response('Choose a valid branch.')
+    if branch != 'as':
+        try:
+            departments = app.config.get('DEPARTMENT_LOADER', department_service.list_departments)
+            valid_branches = {item['code'].lower() for item in departments()}
+        except Exception:
+            app.logger.exception('Could not validate the contribution department')
+            return _contribution_response('Departments are temporarily unavailable. Please try again.', 503)
+        if branch not in valid_branches:
+            return _contribution_response('Choose a valid branch.')
     if not subject or len(subject) > 255 or len(title) > 500 or '\x00' in subject or '\x00' in title:
         return _contribution_response('Enter a subject of up to 255 characters and a title of up to 500 characters.')
 
@@ -1541,7 +1554,7 @@ def mst_papers():
 
 def _resource_catalogue(category, title, endpoint):
     branch = request.args.get('branch', '').strip().lower()
-    semester = request.args.get('semester', '').strip()
+    semester = '' if branch == 'as' else request.args.get('semester', '').strip()
     search = request.args.get('q', '').strip()[:200]
     try:
         page = int(request.args.get('page', '1'))
@@ -1585,6 +1598,14 @@ def resource_departments():
     if not any(item['code'].lower() == 'as' for item in departments):
         departments.append({'code': 'AS', 'name': 'Applied Science'})
     return departments
+
+
+@app.template_filter('resource_scope')
+def resource_scope(branch, semester, short=False):
+    if branch.lower() == 'as':
+        return 'Applied Science'
+    label = 'Sem' if short else 'Semester'
+    return f'{branch.upper()} · {label} {semester}'
 
 
 @app.get('/api/site-effects')

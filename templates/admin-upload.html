@@ -12,7 +12,7 @@
                 </select></label>
                 <label>Branch<select name="branch" required>
                     <option value="" disabled selected>Select branch</option>
-                    {% for department in site_departments() %}<option value="{{ department.code|lower }}">{{ department.name }} ({{ department.code }})</option>{% endfor %}
+                    {% for department in resource_departments() %}<option value="{{ department.code|lower }}">{{ department.name }} ({{ department.code }})</option>{% endfor %}
                 </select></label>
                 <label>Semester<select name="semester" required>
                     <option value="" disabled selected>Select semester</option>
@@ -32,7 +32,7 @@
     </section>
     <aside class="upload-note">
         <h2>Where it goes</h2>
-        <p>Admin uploads are verified immediately. Students can find this file under the selected category, branch, and semester.</p>
+        <p>Admin uploads are verified immediately. Students can find this file under the selected category and branch.</p>
         <a class="text-link" href="{{ url_for('admin_pyqs') }}">Uploading an exam paper? {{ icon('arrow', 15) }}</a>
     </aside>
 </div>

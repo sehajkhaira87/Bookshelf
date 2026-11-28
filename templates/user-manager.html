@@ -58,7 +58,7 @@
             </form>
             <div class="resource-list">{% for resource in resources %}
                 <article class="resource-card role-panel">
-                    <div class="resource-main"><p class="eyebrow">{{ resource.category|capitalize }} · {{ resource.branch|upper }} · Semester {{ resource.semester }}</p><h3>{{ resource.title }}</h3><p class="muted">{{ resource.subject_name or 'General resource' }}</p><p class="contributor">{{ resource.contributor_name or 'Student' }} <span>· {{ resource.uploaded_by }}</span></p></div>
+                    <div class="resource-main"><p class="eyebrow">{{ resource.category|capitalize }} · {{ resource.branch|resource_scope(resource.semester) }}</p><h3>{{ resource.title }}</h3><p class="muted">{{ resource.subject_name or 'General resource' }}</p><p class="contributor">{{ resource.contributor_name or 'Student' }} <span>· {{ resource.uploaded_by }}</span></p></div>
                     <div class="resource-actions"><span class="status-chip {{ 'active' if resource.status == 'verified' else 'review' }}">{{ 'Live' if resource.status == 'verified' else 'On hold' }}</span>
                         {% if resource.preview_url %}<a class="text-link" href="{{ resource.preview_url }}" target="_blank" rel="noopener noreferrer">Open file ↗</a>{% endif %}
                         {% if resource.status != 'verified' %}
