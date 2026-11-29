@@ -230,7 +230,9 @@ class AppStartupTests(unittest.TestCase):
         client = module.app.test_client()
 
         self.assertEqual(client.get('/').data.count(b'href="/login"'), 2)
-        self.assertIn(b'Directory username', client.get('/login').data)
+        login_page = client.get('/login').data
+        self.assertIn(b'placeholder="Username" aria-label="Username"', login_page)
+        self.assertIn(b'Enter your username and password', login_page)
         with client.session_transaction() as session:
             token = session['_csrf_token']
 
@@ -308,7 +310,7 @@ class AppStartupTests(unittest.TestCase):
         with patch.object(module, 'verify_student_login', return_value=profile) as verify:
             self.assertEqual(client.post('/login', data=credentials).status_code, 400)
             verify.assert_not_called()
-            self.assertIn(b'demo_user', client.get('/login').data)
+            self.assertNotIn(b'demo_user', client.get('/login').data)
             with client.session_transaction() as session:
                 credentials['_csrf_token'] = session['_csrf_token']
             self.assertEqual(client.post('/login', data=credentials).location, '/dashboard')

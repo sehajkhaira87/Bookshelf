@@ -30,8 +30,8 @@
                         class="login-logo">
 
                     <h1>Welcome back</h1>
-                    {% set identifier = 'Directory username' if config['LDAP_AUTH'] else 'Username or CRN' %}
-                    <p class="login-subtext">Enter your {{ 'directory username' if config['LDAP_AUTH'] else 'username or CRN' }} and password to pick up right where you left off.</p>
+                    {% set identifier = 'Username' if config['LDAP_AUTH'] else 'Username or CRN' %}
+                    <p class="login-subtext">Enter your {{ 'username' if config['LDAP_AUTH'] else 'username or CRN' }} and password to pick up right where you left off.</p>
 
                     {% with messages = get_flashed_messages(with_categories=true) %}
                         {% for category, message in messages %}
@@ -56,10 +56,6 @@
                             <span class="login-google-arrow">→</span>
                         </button>
                     </form>
-
-                    {% if config['LDAP_AUTH'] %}
-                    <p class="login-terms">Use <strong>demo_user</strong> and its Bookshelf password to sign in when OpenLDAP is offline.</p>
-                    {% endif %}
 
                     <p class="login-terms">
                         By continuing, you agree to Bookshelf's

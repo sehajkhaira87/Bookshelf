@@ -263,7 +263,7 @@ def login():
 
     if not identifier or not password:
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='missing_credentials')
-        label = 'directory username' if directory else 'username or CRN'
+        label = 'username' if directory else 'username or CRN'
         flash(f'Please enter your {label} and password.', 'error')
         return redirect(url_for('login'))
 
