@@ -1,0 +1,23 @@
+<div class="desktop-search-slot" hidden></div>
+<svg class="dashboard-search-lens-definitions" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs id="dashboard-search-lens-definitions"></defs>
+</svg>
+<section class="dashboard-search-results" aria-label="Suggested results" data-url="{{ url_for('library_search_suggestions') }}" hidden>
+  <ul class="dashboard-search-matches" aria-live="polite"></ul>
+</section>
+<button type="button" class="dashboard-search-dismiss" hidden>Close search</button>
+<template id="dashboard-search-ui">
+  <button type="button" class="nav-item dashboard-search-trigger" aria-expanded="false" aria-controls="dashboard-search-field" hidden>
+    <i class="dashboard-search-lens" aria-hidden="true"></i><span>Search</span>
+  </button>
+  <div class="dashboard-search-surface" aria-hidden="true" inert>
+    <div class="dashboard-search-optics"><div class="dashboard-search-lens-sample"></div></div>
+    <div class="dashboard-search-rim-sweep"></div>
+  </div>
+  <form id="dashboard-search-field" class="dashboard-search-field" role="search" action="{{ url_for('search_library') }}" inert>
+    <input type="search" name="q" aria-label="Search Bookshelf" placeholder="Search" autocomplete="off" enterkeyhint="search" maxlength="120" required>
+    <button class="dashboard-search-submit" type="submit" aria-label="Show all results" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+    </button>
+  </form>
+</template>

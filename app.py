@@ -12,6 +12,7 @@ from contribution_review_routes import register_routes as register_contribution_
 import contribution_service
 from contribution_upload import MAX_CONTRIBUTION_PHOTOS, ContributionUploadError, prepare_contribution_upload
 import ldap_auth
+import library_search
 from communications_routes import register_routes as register_communications_routes
 from role_access import current_actor_email, is_administrator, profile_roles, ROLE_LABELS
 from role_routes import register_routes as register_role_routes
@@ -1608,6 +1609,84 @@ def resource_scope(branch, semester, short=False):
     return f'{branch.upper()} · {label} {semester}'
 
 
+def _search_file_url(url):
+    try:
+        parts = urlsplit(url or '')
+        if parts.scheme in ('http', 'https') and parts.hostname and not (parts.username or parts.password):
+            return url
+    except ValueError:
+        pass
+    return None
+
+
+@app.get('/search')
+def search_library():
+    query = library_search.normalize_query(request.args.get('q', ''))
+    category = request.args.get('category') or None
+    try:
+        page = int(request.args.get('page', 1))
+    except ValueError:
+        abort(400, 'Invalid page.')
+    if (category and category not in library_search.GROUPS) or not 1 <= page <= 100000:
+        abort(400, 'Invalid resource type or page.')
+    page = page if category else 1
+    limit = library_search.PAGE_SIZE if category else library_search.GROUP_LIMIT
+    groups = []
+    error = None
+    if query:
+        try:
+            rows = library_search.find_matches(query, category=category, offset=(page - 1) * limit, limit=limit)
+        except Exception:
+            app.logger.exception('Could not search the study-material catalogues')
+            rows = []
+            error = 'Search is temporarily unavailable. Please try again shortly.'
+        by_category = {}
+        for row in rows:
+            by_category.setdefault(row['category'], []).append(row)
+        for kind, (anchor, label) in library_search.GROUPS.items():
+            items = by_category.get(kind)
+            if not items:
+                continue
+            if kind != 'pyq':
+                _set_resource_open_links(items, 'open_resource_pdf', kind)
+            for item in items:
+                if kind == 'pyq':
+                    item['open_url'] = _search_file_url(item['blob_url'])
+                    item['metadata'] = f"Exam year · {item['year']}"
+                    item['open_label'] = 'Open PDF'
+                else:
+                    if item['open_url'] == item['blob_url']:
+                        item['open_url'] = _search_file_url(item['blob_url'])
+                    item['metadata'] = resource_scope(item['branch'], item['semester'])
+                    item['open_label'] = 'Open PDF' if item['can_open_pdf'] else 'Open file'
+            groups.append({'category': kind, 'anchor': anchor, 'label': label,
+                           'items': items, 'total': items[0]['total']})
+    return render_template(
+        'library-search.html', query=query, groups=groups, category=category,
+        category_label=library_search.GROUPS[category][1] if category else None,
+        total=sum(group['total'] for group in groups), query_limit=library_search.QUERY_LIMIT,
+        page=page, has_next=bool(category and groups and page * limit < groups[0]['total']),
+        error=error,
+    ), 503 if error else 200
+
+
+@app.get('/api/search/suggestions')
+def library_search_suggestions():
+    query = library_search.normalize_query(request.args.get('q', ''))
+    if len(query) < 2:
+        return jsonify(items=[])
+    try:
+        rows = library_search.find_matches(query, limit=1)
+    except Exception:
+        app.logger.warning('Search suggestions are temporarily unavailable')
+        return jsonify(items=[]), 503
+    by_category = {row['category']: row for row in rows}
+    return jsonify(items=[
+        {'title': by_category[kind]['title'], 'category': label}
+        for kind, (_, label) in library_search.GROUPS.items() if kind in by_category
+    ][:3])
+
+
 @app.get('/api/site-effects')
 def site_effects():
     try:
@@ -1648,7 +1727,7 @@ def private_page_response(response):
     if (
         request.endpoint in {'home', 'login', 'logout', 'auth_google', 'callback',
                              'contribution_review_file', 'open_contribution_file',
-                             'open_resource_pdf', 'resource_preview_pdf'}
+                             'open_resource_pdf', 'resource_preview_pdf', 'search_library', 'library_search_suggestions'}
         or request.path.startswith(('/dashboard', '/admin', '/contribute'))
     ):
         response.headers['Cache-Control'] = 'private, no-store'
