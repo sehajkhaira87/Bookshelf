@@ -33,6 +33,7 @@
   let motion = null;
   let suggestionTimer, suggestionRequest;
   let viewportFrame;
+  let keyboardOffset = 0, resultsDockHeight;
   let lensCopy, lensSize, lensDisplacement, scrollFrame, settleBy, lensRefresh;
   let reflectionPointer, reflectionFrame, reflectionTime;
   let reflectionRight = 54, reflectionY = 26, reflectionStrength = 0;
@@ -124,6 +125,10 @@
 
   function queueLensTracking() {
     if ((mode === 'dock' && host === dock) || !lensCopy) return;
+    if (host === dock) {
+      queueViewportUpdate();
+      return;
+    }
     settleBy = performance.now() + 240;
     if (!scrollFrame) scrollFrame = requestAnimationFrame(trackLens);
   }
@@ -234,10 +239,11 @@
     if (host === dock) nav.inert = footer.inert = inert;
   }
 
-  function positionResults() {
+  function positionResults(dockHeight) {
     const spacing = parseFloat(getComputedStyle(dock).bottom);
-    const bottom = `${spacing + dock.offsetHeight + 10}px`;
+    const bottom = `${spacing + dockHeight + 10}px`;
     answers.style.bottom = dismiss.style.bottom = bottom;
+    resultsDockHeight = dockHeight;
   }
 
   function clearSuggestions() {
@@ -290,10 +296,17 @@
     viewportFrame = undefined;
     if (mode === 'dock' && host === dock) return;
     if (host === dock) {
-      const keyboardOffset = viewport && viewport.scale === 1
-        ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
-      dock.style.setProperty('--search-keyboard-offset', `${keyboardOffset}px`);
-      positionResults();
+      const trackingKeyboard = document.activeElement === input || (mode === 'closing' && keyboardOffset > 0);
+      const viewportShrink = trackingKeyboard && viewport?.scale === 1 ? innerHeight - viewport.height : 0;
+      // A swipe also resizes the visual viewport as the browser toolbar moves.
+      const nextOffset = viewportShrink > 120 ? Math.max(0, Math.round(viewportShrink - viewport.offsetTop)) : 0;
+      const offsetChanged = nextOffset !== keyboardOffset;
+      if (offsetChanged) {
+        keyboardOffset = nextOffset;
+        dock.style.setProperty('--search-keyboard-offset', `${keyboardOffset}px`);
+      }
+      const dockHeight = dock.offsetHeight;
+      if (offsetChanged || resultsDockHeight !== dockHeight) positionResults(dockHeight);
     }
     if (lensCopy && host.clientWidth !== optics.offsetWidth) showLens();
     else alignLens();
@@ -390,6 +403,8 @@
       if (focusInput) input.focus({preventScroll:true});
     } else {
       if (!onDesktop) clearLens();
+      keyboardOffset = 0;
+      resultsDockHeight = undefined;
       dock.style.removeProperty('--search-keyboard-offset');
       if (restoreFocus) button.focus({preventScroll:true});
     }
@@ -401,6 +416,8 @@
       motion = null;
       pending?.forEach(animation => animation.cancel());
       delete host.dataset.searchMode;
+      keyboardOffset = 0;
+      resultsDockHeight = undefined;
       dock.style.removeProperty('--search-keyboard-offset');
       field.inert = dismiss.hidden = true;
       setControlsInert(false);
@@ -448,6 +465,8 @@
     animate(false, {restoreFocus:host === dock});
   }, true);
   input.addEventListener('input', showResults);
+  input.addEventListener('focus', queueViewportUpdate);
+  input.addEventListener('blur', queueViewportUpdate);
   field.addEventListener('submit', event => {
     input.value = input.value.trim();
     if (!input.value) event.preventDefault();

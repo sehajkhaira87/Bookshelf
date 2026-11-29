@@ -126,6 +126,9 @@ body.dark-mode .dashboard-search-field input::placeholder { color:#f1e0c5; }
 }
 
 @media (max-width: 820px) {
+  html:has(.sidebar.mobile-dock-search[data-search-mode=search]) {
+    overscroll-behavior-y:none;
+  }
   .dashboard-page:not(.expanded-mobile-nav) .sidebar.mobile-dock-search {
     grid-template-columns:repeat(6,minmax(0,1fr));
   }
