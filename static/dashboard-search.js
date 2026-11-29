@@ -9,6 +9,7 @@
   const surface = ui.querySelector('.dashboard-search-surface');
   const field = ui.querySelector('.dashboard-search-field');
   const rim = ui.querySelector('.dashboard-search-rim-sweep');
+  const reflection = ui.querySelector('.dashboard-search-reflection');
   const optics = ui.querySelector('.dashboard-search-optics');
   const lensSample = optics.querySelector('.dashboard-search-lens-sample');
   const backdrop = document.querySelector('main.main-content');
@@ -21,6 +22,7 @@
   const nav = dock.querySelector('.sidebar-nav');
   const footer = dock.querySelector('.sidebar-footer');
   const mobile = matchMedia('(max-width: 820px)');
+  const hover = matchMedia('(hover: hover)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedTransparency = matchMedia('(prefers-reduced-transparency: reduce)');
   const viewport = window.visualViewport;
@@ -31,8 +33,11 @@
   let motion = null;
   let suggestionTimer, suggestionRequest;
   let viewportFrame;
-  let lensCopy, lensSize, scrollFrame, settleBy;
+  let lensCopy, lensSize, lensDisplacement, scrollFrame, settleBy, lensRefresh;
+  let reflectionPointer, reflectionFrame, reflectionTime;
+  let reflectionRight = 54, reflectionY = 26, reflectionStrength = 0;
   const pad = 18;
+  const baseDisplacement = 104;
 
   function filterNode(name, attributes) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -51,7 +56,6 @@
     const radius = (height - 2 * pad) / 2;
     const halfFlat = Math.max(0, width / 2 - pad - radius);
     const bevel = Math.min(19, radius * .58);
-    const range = 104;
 
     for (let row = 0; row < height; row++) {
       const y = row + .5 - height / 2;
@@ -70,8 +74,8 @@
         const dy = -.105 * y * progress - normalY * curve;
         const edgeClarity = .72 * (.6 + .4 * cap) * rolloff;
         const index = (row * width + col) * 4;
-        image.data[index] = Math.round(255 * (.5 + dx / range));
-        image.data[index + 1] = Math.round(255 * (.5 + dy / range));
+        image.data[index] = Math.round(255 * (.5 + dx / baseDisplacement));
+        image.data[index + 1] = Math.round(255 * (.5 + dy / baseDisplacement));
         image.data[index + 2] = Math.round(255 * edgeClarity);
         image.data[index + 3] = 255;
       }
@@ -79,11 +83,12 @@
     context.putImageData(image, 0, 0);
     const filter = filterNode('filter', {id:'dashboard-search-curved-glass', x:0,y:0,width,height,
       filterUnits:'userSpaceOnUse', primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'});
+    lensDisplacement = filterNode('feDisplacementMap', {in:'SourceGraphic', in2:'refraction',
+      scale:baseDisplacement, xChannelSelector:'R', yChannelSelector:'G', result:'bent'});
     // Red and green bend the live backdrop. Blue preserves detail on the bevel.
     filter.append(
       filterNode('feImage', {href:map.toDataURL(),x:0,y:0,width,height,preserveAspectRatio:'none',result:'refraction'}),
-      filterNode('feDisplacementMap', {in:'SourceGraphic',in2:'refraction',scale:range,
-        xChannelSelector:'R',yChannelSelector:'G',result:'bent'}),
+      lensDisplacement,
       filterNode('feGaussianBlur', {in:'bent',stdDeviation:1.65,edgeMode:'duplicate',result:'softened'}),
       filterNode('feColorMatrix', {in:'refraction',type:'matrix',
         values:'0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0',result:'bevelMask'}),
@@ -91,6 +96,7 @@
       filterNode('feComposite', {in:'bevel',in2:'softened',operator:'over'})
     );
     lensDefs.replaceChildren(filter);
+    updateDisplacement();
     lensSample.style.setProperty('--dashboard-search-lens-filter','url(#dashboard-search-curved-glass)');
     lensSize = `${width}/${height}`;
   }
@@ -100,18 +106,24 @@
     const source = backdrop.getBoundingClientRect();
     const sample = lensSample.getBoundingClientRect();
     lensCopy.style.transform = `translate3d(${source.left - sample.left}px,${source.top - sample.top}px,0)`;
-    if (host === desktop) lensCopy.scrollTop = backdrop.scrollTop;
+    if (host === desktop) {
+      const width = `${source.width}px`;
+      const height = `${source.height}px`;
+      if (lensCopy.style.width !== width) lensCopy.style.width = width;
+      if (lensCopy.style.height !== height) lensCopy.style.height = height;
+      lensCopy.scrollTop = backdrop.scrollTop;
+    }
   }
 
   function trackLens(time) {
     scrollFrame = null;
-    if (mode === 'dock' || !lensCopy) return;
+    if ((mode === 'dock' && host === dock) || !lensCopy) return;
     alignLens();
     if (time < settleBy) scrollFrame = requestAnimationFrame(trackLens);
   }
 
   function queueLensTracking() {
-    if (mode === 'dock' || !lensCopy) return;
+    if ((mode === 'dock' && host === dock) || !lensCopy) return;
     settleBy = performance.now() + 240;
     if (!scrollFrame) scrollFrame = requestAnimationFrame(trackLens);
   }
@@ -137,9 +149,84 @@
     optics.dataset.ready = '';
   }
 
+  function queueDesktopLensRefresh() {
+    if (host !== desktop || reducedTransparency.matches || lensRefresh) return;
+    lensRefresh = requestAnimationFrame(() => {
+      lensRefresh = undefined;
+      if (host === desktop) showLens();
+    });
+  }
+
+  function updateDisplacement() {
+    if (!lensDisplacement) return;
+    const scale = (baseDisplacement + 13 * reflectionStrength).toFixed(1);
+    if (lensDisplacement.getAttribute('scale') !== scale) lensDisplacement.setAttribute('scale', scale);
+  }
+
+  function queueReflection() {
+    if (!reflectionFrame) reflectionFrame = requestAnimationFrame(paintReflection);
+  }
+
+  function paintReflection(time) {
+    reflectionFrame = undefined;
+    const rect = surface.getBoundingClientRect();
+    const pointer = reflectionPointer;
+    const inside = pointer && pointer.x >= rect.left && pointer.x <= rect.right &&
+      pointer.y >= rect.top && pointer.y <= rect.bottom;
+    // The right edge stays fixed through the morph, so the light stays under a stationary cursor.
+    const right = inside ? rect.right - pointer.x : reflectionRight;
+    const y = inside ? pointer.y - rect.top : reflectionY;
+    const strength = inside ? 1 : 0;
+    const elapsed = reflectionTime === undefined ? 16 : Math.min(40, time - reflectionTime);
+    const ease = 1 - Math.exp(-elapsed / 48);
+    reflectionRight += (right - reflectionRight) * ease;
+    reflectionY += (y - reflectionY) * ease;
+    reflectionStrength += (strength - reflectionStrength) * ease;
+    const settled = Math.abs(right - reflectionRight) < .2 && Math.abs(y - reflectionY) < .2 &&
+      Math.abs(strength - reflectionStrength) < .003;
+    if (settled) {
+      reflectionRight = right;
+      reflectionY = y;
+      reflectionStrength = strength;
+    }
+    reflection.style.setProperty('--glass-hover-x', `calc(100% - ${reflectionRight.toFixed(2)}px)`);
+    reflection.style.setProperty('--glass-hover-right', `${reflectionRight.toFixed(2)}px`);
+    reflection.style.setProperty('--glass-hover-y', `${reflectionY.toFixed(2)}px`);
+    reflection.style.setProperty('--glass-hover-strength', reflectionStrength.toFixed(3));
+    updateDisplacement();
+
+    const morphing = mode === 'opening' || mode === 'closing';
+    if (!inside && !morphing) reflectionPointer = undefined;
+    reflectionTime = settled ? undefined : time;
+    if (!settled || morphing) queueReflection();
+  }
+
+  function followPointer(event) {
+    if (host !== desktop || !hover.matches || reduced.matches || reducedTransparency.matches ||
+        event.pointerType === 'touch') return;
+    if (!reflectionPointer && !desktop.contains(event.target) && mode !== 'opening' && mode !== 'closing') return;
+    reflectionPointer = {x:event.clientX, y:event.clientY};
+    queueReflection();
+  }
+
+  function releaseReflection() {
+    if (!reflectionPointer && !reflectionStrength) return;
+    reflectionPointer = undefined;
+    queueReflection();
+  }
+
+  function resetReflection() {
+    if (reflectionFrame) cancelAnimationFrame(reflectionFrame);
+    reflectionPointer = reflectionFrame = reflectionTime = undefined;
+    reflectionStrength = 0;
+    reflection.style.removeProperty('--glass-hover-strength');
+    updateDisplacement();
+  }
+
   function updateMode(next) {
     mode = next;
     host.dataset.searchMode = next;
+    if (host === desktop && (reflectionPointer || reflectionStrength)) queueReflection();
   }
 
   function setControlsInert(inert) {
@@ -201,14 +288,14 @@
 
   function updateViewport() {
     viewportFrame = undefined;
-    if (mode === 'dock') return;
+    if (mode === 'dock' && host === dock) return;
     if (host === dock) {
       const keyboardOffset = viewport && viewport.scale === 1
         ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
       dock.style.setProperty('--search-keyboard-offset', `${keyboardOffset}px`);
       positionResults();
     }
-    if (mode === 'search' && lensCopy && host.clientWidth !== optics.offsetWidth) showLens();
+    if (lensCopy && host.clientWidth !== optics.offsetWidth) showLens();
     else alignLens();
   }
 
@@ -237,7 +324,7 @@
     updateMode(open ? 'opening' : 'closing');
     const animations = [];
     motion = animations;
-    if (open) {
+    if (open && !onDesktop) {
       const openingHost = host;
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (host === openingHost && (motion === animations || mode === 'search')) showLens();
@@ -261,7 +348,7 @@
         {offset:.96, '--dashboard-search-glass-mix':'1'},
         {offset:1, '--dashboard-search-glass-mix':'1'}
       ], options));
-      if (!reducedTransparency.matches) animations.push(optics.animate([
+      if (!onDesktop && !reducedTransparency.matches) animations.push(optics.animate([
         {offset:0,opacity:0},
         {offset:.65,opacity:0,easing:release},
         {offset:.97,opacity:1},
@@ -302,7 +389,7 @@
       showResults();
       if (focusInput) input.focus({preventScroll:true});
     } else {
-      clearLens();
+      if (!onDesktop) clearLens();
       dock.style.removeProperty('--search-keyboard-offset');
       if (restoreFocus) button.focus({preventScroll:true});
     }
@@ -317,6 +404,7 @@
       dock.style.removeProperty('--search-keyboard-offset');
       field.inert = dismiss.hidden = true;
       setControlsInert(false);
+      resetReflection();
       clearLens();
       clearSuggestions();
     }
@@ -339,8 +427,10 @@
     button.hidden = false;
     button.setAttribute('aria-expanded', 'false');
     updateMode('dock');
-    // Warm the filter before the first tap. Capture the live backdrop once motion starts.
-    if (!reducedTransparency.matches && window.requestIdleCallback) {
+    // Desktop keeps one optical layer mounted through the entire morph.
+    if (host === desktop) {
+      queueDesktopLensRefresh();
+    } else if (!reducedTransparency.matches && window.requestIdleCallback) {
       requestIdleCallback(() => {
         if (mode === 'dock') fitLensFilter(host.clientWidth + 2 * pad, host.clientHeight + 2 * pad);
       });
@@ -371,6 +461,29 @@
   window.addEventListener('scroll', queueLensTracking, {passive:true});
   window.addEventListener('scrollend', queueLensTracking, {passive:true});
   backdrop.addEventListener('scroll', queueLensTracking, {passive:true});
+  backdrop.addEventListener('animationend', event => {
+    if (event.target === backdrop && host === desktop) alignLens();
+  });
+  const flow = backdrop.querySelector('.dashboard-flow');
+  if (flow) {
+    new MutationObserver(queueDesktopLensRefresh).observe(flow, {
+      subtree:true, childList:true, attributes:true, attributeFilter:['class', 'hidden']
+    });
+  }
+  // Pointer targets change while the button fades out and the field takes over.
+  document.addEventListener('pointermove', followPointer, {passive:true});
+  document.addEventListener('pointerdown', followPointer, {passive:true});
+  document.addEventListener('pointerout', event => { if (!event.relatedTarget) releaseReflection(); });
+  document.addEventListener('pointercancel', releaseReflection);
+  window.addEventListener('blur', releaseReflection);
+  hover.addEventListener('change', resetReflection);
+  reduced.addEventListener('change', resetReflection);
+  reducedTransparency.addEventListener('change', () => {
+    resetReflection();
+    if (host !== desktop) return;
+    if (reducedTransparency.matches) clearLens();
+    else queueDesktopLensRefresh();
+  });
   mobile.addEventListener('change', configure);
   configure();
 })();

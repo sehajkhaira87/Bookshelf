@@ -16,7 +16,7 @@
     {% include 'site-appearance.html' %}
     {% include 'site-effects.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='mobile-dashboard-dock.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard-search.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard-search.css', v='2') }}">
 </head>
 
     {% set dashboard_user = profile if profile is defined and profile else user %}
@@ -378,7 +378,7 @@
     <script src="{{ url_for('static', filename='mobile-dashboard-dock.js', v='3') }}"></script>
     {% if profile_is_complete %}
         {% include 'dashboard-search.html' %}
-        <script src="{{ url_for('static', filename='dashboard-search.js') }}"></script>
+        <script src="{{ url_for('static', filename='dashboard-search.js', v='2') }}"></script>
     {% endif %}
     <script src="{{ url_for('static', filename='notifications.js') }}"></script>
 
