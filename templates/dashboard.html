@@ -8,7 +8,7 @@
     <title>Dashboard — Bookshelf</title>
     
     <link href="https://fonts.googleapis.com/css2?family=Canela:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='9') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='11') }}">
     {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
@@ -27,10 +27,9 @@
 <body class="dashboard-page{% if dashboard_roles %} expanded-mobile-nav{% endif %}" data-profile-complete="{{ 'true' if profile_is_complete else 'false' }}">
     
     
-    <div id="loader">
-        <video class="video-loader" autoplay muted playsinline>
-            <source src="{{ url_for('static', filename='videos/bookshelf-loader.mp4') }}" type="video/mp4">
-        </video>
+    <div id="loader" role="status" aria-label="Loading dashboard">
+        <img class="dashboard-loader-art" src="{{ url_for('static', filename='images/dashboard-loader.png') }}"
+             width="448" height="406" alt="" fetchpriority="high">
     </div>
 
     

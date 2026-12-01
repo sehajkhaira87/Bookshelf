@@ -14,7 +14,7 @@
     const shelfTilt = -14;
     let reader, world, carrier, pivot, shade, glow, status, returnButton, authorRoot, authorScreen, engine;
     let loading, ticket = 0, phaseName = 'day', returning = false, geometry, coverGeometry, shelfProjection, viewportScale = 1;
-    let animations = [], unlockPage = null, lastFocused = null;
+    let animations = [], unlockPage = null;
     let positionFrame = null;
     let homeZoom = 1, homeTransform = '';
 
@@ -272,7 +272,6 @@
         if (phaseName !== 'night' || trigger.disabled || !isNight()) return;
         const currentTicket = ++ticket;
         animations.forEach(animation => animation.cancel());
-        lastFocused = document.activeElement;
         trigger.disabled = true;
         trigger.style.opacity = '0';
         trigger.setAttribute('aria-hidden', 'true');
@@ -336,12 +335,8 @@
         if (currentTicket !== ticket) return;
         unlockPage?.();
         setPhase('night');
-        trigger.style.opacity = '1';
-        trigger.disabled = false;
-        trigger.setAttribute('aria-hidden', 'false');
-        if (homeStatus) homeStatus.textContent = 'The creators’ book is back on the shelf.';
-        (lastFocused?.isConnected ? lastFocused : trigger).focus({preventScroll:true});
-        positionShelf();
+        window.dispatchEvent(new CustomEvent('bookshelf:bookreturned'));
+        if (homeStatus) homeStatus.textContent = 'The creators’ book is back on the shelf and the light is on.';
     }
 
     function handleKeys(event) {
