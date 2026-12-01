@@ -10,7 +10,9 @@
         </select></div>
         <div class="picker-field picker-control"><select id="filterBranch" aria-label="Branch" data-filter="branch">
             <option value="">All branches</option>
-            {% for department in site_departments() %}<option value="{{ department.code|lower }}"{% if request.args.get('branch') == department.code|lower %} selected{% endif %}>{{ department.code }}</option>{% endfor %}
+            {% for department in resource_departments() %}
+            <option value="{{ department.code|lower }}"{% if request.args.get('branch') == department.code|lower %} selected{% endif %}>{{ department.name if department.code|lower == 'as' else department.code }}</option>
+            {% endfor %}
         </select></div>
         <div class="picker-field picker-control"><select id="filterStatus" aria-label="Status" data-filter="status">
             <option value="">Any status</option>
@@ -24,7 +26,7 @@
             <thead><tr><th scope="col">Resource</th><th scope="col">Category</th><th scope="col">Course</th><th scope="col">Status</th><th scope="col" title="Each distinct account adds one ranking point. Freshness starts at 30 points and decreases gradually to 15 over 90 days.">Downloads</th><th scope="col">Uploaded</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for r in resources %}
-                <tr data-category="{{ r.category }}" data-branch="{{ r.branch }}" data-status="{{ r.status }}">
+                <tr data-category="{{ r.category }}" data-branch="{{ r.branch|lower }}" data-status="{{ r.status }}">
                     <td><a href="{{ r.open_url }}" target="_blank" rel="noopener" class="file-link"{% if r.can_open_pdf %} aria-label="Open PDF for {{ r.title }}"{% endif %}>{{ r.title }} {{ icon('external', 13) }}</a>{% if r.file_name %}<small class="cell-note">{{ r.file_name }}</small>{% endif %}</td>
                     <td>{{ r.category|capitalize }}</td>
                     <td>{{ r.branch|resource_scope(r.semester, short=true) }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>

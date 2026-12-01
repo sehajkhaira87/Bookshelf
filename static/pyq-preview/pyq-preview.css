@@ -1,6 +1,5 @@
 /* Bookshelf PYQ Preview. No global page, font, card or navigation styles. */
 .bpq-actions { display: flex; align-items: center; gap: 8px; margin-top: auto; }
-.pyqs-page .paper-card .bpq-actions .paper-link { margin-top: 0; }
 button.bpq-eye, .pyqs-page .paper-card button.bpq-eye {
     display: inline-flex; align-items: center; justify-content: center;
     width: 44px; height: 44px; min-height: 44px; flex: 0 0 44px; padding: 0;

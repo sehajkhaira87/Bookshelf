@@ -2,7 +2,19 @@
 <svg class="dashboard-search-lens-definitions" width="0" height="0" aria-hidden="true" focusable="false">
   <defs id="dashboard-search-lens-definitions"></defs>
 </svg>
+<section class="dashboard-search-tutorial" aria-labelledby="dashboard-search-tutorial-title" data-account="{{ dashboard_user.id|default('') }}" hidden>
+  <button class="dashboard-search-tutorial-close" type="button" aria-label="Dismiss search tutorial">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
+  <h2 id="dashboard-search-tutorial-title">Search across Bookshelf</h2>
+  <p>Find notes, books, assignments, MST papers, and PYQs by subject, title, or paper code.</p>
+  <button class="dashboard-search-tutorial-try" type="button">
+    Try search
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+  </button>
+</section>
 <section class="dashboard-search-results" aria-label="Suggested results" data-url="{{ url_for('library_search_suggestions') }}" hidden>
+  <p class="dashboard-search-example" role="status" hidden>Try typing “Algorithms”.</p>
   <ul class="dashboard-search-matches" aria-live="polite"></ul>
 </section>
 <button type="button" class="dashboard-search-dismiss" hidden>Close search</button>

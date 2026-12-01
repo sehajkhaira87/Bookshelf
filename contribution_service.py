@@ -1,5 +1,7 @@
 """Private contribution history, approval, and removal."""
 
+from contextlib import ExitStack
+
 from mysql.connector import Error
 
 from audit_service import record_audit
@@ -10,7 +12,7 @@ from communications_service import (
 )
 from db_agent import LIBRARY_RESOURCES
 from mysql_db import get_connection, in_clause, transaction
-from storage_agent import delete_file
+from storage_agent import remove_file
 from user_manager_service import RESOURCE_CATEGORIES, student_scope
 
 
@@ -167,7 +169,8 @@ def _notice(cursor, resource, status, actor_email, reason=''):
         description = CONTRIBUTION_ON_HOLD_DESCRIPTION
     body = f'Your contribution “{title}” {description}'
     if reason:
-        body += f'\n\nReason: {reason}'
+        label = 'Message' if status == 'verified' else 'Reason'
+        body += f'\n\n{label}: {reason}'
     add_contribution_notice(cursor, resource['uploaded_by'], subject, body, actor_email)
 
 
@@ -263,7 +266,8 @@ def _remove_resource(resource_id, clause, params, *, actor_email, reason='', mod
     if connection is None:
         raise ContributionUnavailable('The contribution database is unavailable.')
     try:
-        with transaction(connection) as cursor:
+        # Keep the file staged until the database commit has completed.
+        with ExitStack() as staged, transaction(connection) as cursor:
             # Serialize deletion with decisions and verification for this row.
             cursor.execute(f'''SELECT blob_url, title, uploaded_by, category, status FROM resources
                 WHERE id = %s AND {clause} FOR UPDATE''', (resource_id, *params))
@@ -278,13 +282,10 @@ def _remove_resource(resource_id, clause, params, *, actor_email, reason='', mod
                          scope=moderation_scope, category=resource['category'], decision=decision)
             if not silent:
                 _notice(cursor, resource, 'removed', actor_email, reason)
-            try:
-                deleted = delete_file(resource['blob_url'])
-            except Exception as error:
-                raise ContributionUnavailable('The contribution file could not be removed.') from error
-            if not deleted:
-                raise ContributionUnavailable('The contribution file could not be removed.')
+            staged.enter_context(remove_file(resource['blob_url']))
             return True
+    except OSError as error:
+        raise ContributionUnavailable('The contribution file could not be removed.') from error
     except Error as error:
         raise ContributionUnavailable('The contribution database could not complete the removal.') from error
     finally:

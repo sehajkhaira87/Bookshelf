@@ -1,3 +1,3 @@
-# Used only to read the previous database during the one-time data copy.
+# Optional dependency for copying existing Azure uploads to local disk.
 -r requirements.txt
-psycopg2-binary>=2.9,<3
+azure-storage-blob>=12,<13

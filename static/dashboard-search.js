@@ -15,7 +15,10 @@
   const backdrop = document.querySelector('main.main-content');
   const lensDefs = document.getElementById('dashboard-search-lens-definitions');
   const dismiss = document.querySelector('.dashboard-search-dismiss');
+  const tutorial = document.querySelector('.dashboard-search-tutorial');
+  const tutorialKey = `bookshelf_search_tutorial_seen:${tutorial.dataset.account}`;
   const answers = document.querySelector('.dashboard-search-results');
+  const example = answers.querySelector('.dashboard-search-example');
   const matches = answers.querySelector('.dashboard-search-matches');
   const input = field.querySelector('input');
   const submit = field.querySelector('.dashboard-search-submit');
@@ -30,6 +33,7 @@
   let host;
   let controls;
   let mode = 'dock';
+  let tutorialDismissed = false, tutorialSearch = false;
   let motion = null;
   let suggestionTimer, suggestionRequest;
   let viewportFrame;
@@ -239,6 +243,34 @@
     if (host === dock) nav.inert = footer.inert = inert;
   }
 
+  function positionTutorial() {
+    if (host !== dock || tutorial.hidden) return;
+    const target = button.getBoundingClientRect();
+    const bottom = parseFloat(getComputedStyle(dock).bottom) + dock.offsetHeight + 12;
+    tutorial.style.setProperty('--tutorial-target', `${target.left + target.width / 2}px`);
+    tutorial.style.setProperty('--tutorial-bottom', `${bottom}px`);
+  }
+
+  function updateTutorial() {
+    try {
+      tutorialDismissed ||= localStorage.getItem(tutorialKey) === 'true';
+    } catch {
+      // The prompt still works when browser storage is disabled.
+    }
+    tutorial.hidden = tutorialDismissed || mode !== 'dock';
+    positionTutorial();
+  }
+
+  function dismissTutorial() {
+    if (tutorialDismissed) return;
+    tutorial.hidden = tutorialDismissed = true;
+    try {
+      localStorage.setItem(tutorialKey, 'true');
+    } catch {
+      // Keep the dismissal for this page even if it cannot be saved.
+    }
+  }
+
   function positionResults(dockHeight) {
     const spacing = parseFloat(getComputedStyle(dock).bottom);
     const bottom = `${spacing + dockHeight + 10}px`;
@@ -250,6 +282,7 @@
     clearTimeout(suggestionTimer);
     suggestionRequest?.abort();
     answers.hidden = true;
+    example.hidden = true;
     matches.replaceChildren();
   }
 
@@ -257,6 +290,7 @@
     const query = input.value.trim();
     submit.hidden = !query;
     clearSuggestions();
+    if (!query && tutorialSearch) answers.hidden = example.hidden = false;
     if (query.length < 2) return;
 
     suggestionTimer = setTimeout(async () => {
@@ -294,6 +328,7 @@
 
   function updateViewport() {
     viewportFrame = undefined;
+    positionTutorial();
     if (mode === 'dock' && host === dock) return;
     if (host === dock) {
       const trackingKeyboard = document.activeElement === input || (mode === 'closing' && keyboardOffset > 0);
@@ -316,9 +351,11 @@
     if (!viewportFrame) viewportFrame = requestAnimationFrame(updateViewport);
   }
 
-  async function animate(open, {focusInput = false, restoreFocus = true} = {}) {
+  async function animate(open, {focusInput = false, restoreFocus = true, fromTutorial = false} = {}) {
     if (mode !== (open ? 'dock' : 'search')) return;
     const onDesktop = host === desktop;
+    if (open) dismissTutorial();
+    tutorialSearch = fromTutorial;
     const width = host.offsetWidth;
     const compress = 'cubic-bezier(.31,.36,.25,1)';
     const expand = 'cubic-bezier(.42,0,.30,1)';
@@ -343,7 +380,8 @@
         if (host === openingHost && (motion === animations || mode === 'search')) showLens();
       }));
     }
-    if (!reduced.matches && typeof surface.animate === 'function') {
+    // Focus during the tutorial tap so mobile browsers can open the keyboard.
+    if (!reduced.matches && (onDesktop || !fromTutorial) && typeof surface.animate === 'function') {
       const widthFrames = onDesktop ? [
         {offset:0, width:closedWidth, easing:release},
         {offset:.9, width:fullWidth},
@@ -418,6 +456,7 @@
       delete host.dataset.searchMode;
       keyboardOffset = 0;
       resultsDockHeight = undefined;
+      tutorialSearch = false;
       dock.style.removeProperty('--search-keyboard-offset');
       field.inert = dismiss.hidden = true;
       setControlsInert(false);
@@ -432,10 +471,12 @@
     button.classList.toggle('nav-item', onMobile);
     if (onMobile) {
       footer.append(button);
-      template.before(answers, dismiss);
+      template.before(tutorial, answers, dismiss);
       controls = [...dock.querySelectorAll('.nav-item, .mobile-dock-indicator')];
     } else {
-      desktop.append(button, answers, dismiss);
+      desktop.append(tutorial, button, answers, dismiss);
+      tutorial.style.removeProperty('--tutorial-target');
+      tutorial.style.removeProperty('--tutorial-bottom');
       answers.style.removeProperty('bottom');
       dismiss.style.removeProperty('bottom');
       controls = [button];
@@ -444,6 +485,7 @@
     button.hidden = false;
     button.setAttribute('aria-expanded', 'false');
     updateMode('dock');
+    updateTutorial();
     // Desktop keeps one optical layer mounted through the entire morph.
     if (host === desktop) {
       queueDesktopLensRefresh();
@@ -455,6 +497,14 @@
   }
 
   button.addEventListener('click', event => animate(true, {focusInput:host === desktop || event.detail === 0}));
+  function closeTutorial() {
+    dismissTutorial();
+    button.focus({preventScroll:true});
+  }
+  tutorial.querySelector('.dashboard-search-tutorial-close').addEventListener('click', closeTutorial);
+  tutorial.querySelector('.dashboard-search-tutorial-try').addEventListener('click', () => {
+    animate(true, {focusInput:true, fromTutorial:true});
+  });
   dismiss.addEventListener('click', () => animate(false));
   document.addEventListener('click', event => {
     if (mode !== 'search' || event.target === dismiss || host.contains(event.target) || answers.contains(event.target)) return;
@@ -472,8 +522,16 @@
     if (!input.value) event.preventDefault();
     else clearSuggestions();
   });
-  window.addEventListener('pageshow', () => { if (mode === 'search') { updateViewport(); showResults(); } });
-  window.addEventListener('keydown', event => { if (event.key === 'Escape') animate(false); });
+  window.addEventListener('pageshow', () => {
+    updateTutorial();
+    if (mode === 'search') { updateViewport(); showResults(); }
+  });
+  window.addEventListener('storage', event => { if (event.key === tutorialKey) updateTutorial(); });
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (!tutorial.hidden && tutorial.contains(event.target)) closeTutorial();
+    else animate(false);
+  });
   window.addEventListener('resize', queueViewportUpdate);
   viewport?.addEventListener('resize', queueViewportUpdate);
   viewport?.addEventListener('scroll', queueViewportUpdate);

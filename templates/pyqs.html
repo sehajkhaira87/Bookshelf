@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Previous Papers - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='4') }}">
     {% include 'mobile-select-assets.html' %}
     {% if pyq_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
@@ -83,12 +83,18 @@
             <article class="paper-card">
                 <h2>{{ paper.title }}</h2>
                 <p>Exam year: {{ paper.year }}</p>
-                {% if pyq_preview_enabled %}<div class="bpq-actions">{% endif %}
-                    <a href="{{ paper.blob_url }}" target="_blank" rel="noopener" class="paper-link">Open PDF ↗</a>
-                {% if pyq_preview_enabled %}
-                    {{ preview_button(url_for('pyq_preview_pdf', paper_id=paper.id), paper.blob_url,
-                                      paper.subject_name or paper.title, 'Preview ' ~ paper.title,
-                                      paper.subject_code, paper.year) }}
+                {% set has_preview = pyq_preview_enabled and paper.can_open_pdf %}
+                {% if paper.open_url %}
+                <div class="bpq-actions paper-actions">
+                    <a href="{{ paper.open_url }}" target="_blank" rel="noopener" class="paper-link">Open PDF ↗</a>
+                    {% if paper.can_download %}
+                    <a href="{{ url_for('download_pyq_pdf', paper_id=paper.id) }}" class="paper-link" aria-label="Download {{ paper.title }}">Download</a>
+                    {% endif %}
+                    {% if has_preview %}
+                        {{ preview_button(url_for('pyq_preview_pdf', paper_id=paper.id), paper.open_url,
+                                          paper.subject_name or paper.title, 'Preview ' ~ paper.title,
+                                          paper.subject_code, paper.year) }}
+                    {% endif %}
                 </div>
                 {% endif %}
                 {% if admin %}

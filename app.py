@@ -23,7 +23,7 @@ from user_manager_routes import register_routes as register_user_manager_routes
 from ui_editor_routes import register_routes as register_ui_editor_routes
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from functools import wraps
+from functools import partial, wraps
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -57,11 +57,13 @@ from admin_user_service import (
     unban_user,
 )
 from storage_agent import (
-    CATEGORY_CONTAINER_MAP, delete_file, is_private_contribution_url, load_private_contribution, upload_file,
+    CATEGORY_CONTAINER_MAP, delete_file, is_local_storage_url, is_private_contribution_url,
+    load_private_contribution, resource_path, upload_file,
 )
+from storage_usage import get_storage_usage
 from pyq_preview import (
     MAX_PREVIEW_BYTES, create_pdf_preview, load_preview_pdf, load_resource_pdf, load_resource_preview_pdf,
-    open_resource_blob, preview_storage_hosts, supports_preview_url,
+    open_resource_blob, supports_preview_url,
 )
 from pyq_service import (
     PaperStorageError, create_pyq_schema, delete_pyq, import_pdf, list_pyqs,
@@ -73,6 +75,7 @@ from db_agent import (
 )
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.routing import IntegerConverter
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
 
@@ -101,7 +104,7 @@ ALLOWED_EXTENSIONS = {
 }
 ALLOWED_SEMESTERS = {str(value) for value in range(1, 9)}
 CONTRIBUTION_SEMESTERS = ALLOWED_SEMESTERS - {'1', '2'}
-# MySQL requires an integer semester. Zero means unscoped.
+# Zero means the resource is not scoped to a semester.
 APPLIED_SCIENCE_SEMESTER = 0
 
 
@@ -140,6 +143,8 @@ def file_content_matches_extension(file_stream, extension):
 # Some Windows installations map PDF.js modules to text/plain.
 mimetypes.add_type('text/javascript', '.mjs')
 app = Flask(__name__)
+# Numeric route parameters are signed database record IDs.
+app.url_map.converters['int'] = partial(IntegerConverter, max=9223372036854775807)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 secret_key = os.getenv("flash_secret")
@@ -155,6 +160,7 @@ app.config.update(
     SESSION_REFRESH_EACH_REQUEST=True,
     ADMIN_EMAILS=ADMIN_EMAILS,
     ROLE_PROFILE_LOADER=lambda email: get_user_by_email(email),
+    LDAP_ADMIN_PROFILE_LOADER=lambda directory_id, subject_id: get_user_by_ldap_identity(directory_id, subject_id),
 )
 configure_logging(app)
 
@@ -163,7 +169,7 @@ student_auth = os.getenv('BOOKSHELF_STUDENT_AUTH', 'local').strip().lower()
 if student_auth not in {'local', 'ldap'}:
     raise RuntimeError('BOOKSHELF_STUDENT_AUTH must be local or ldap.')
 app.config['LDAP_AUTH'] = ldap_auth.LDAPAuth.from_env() if student_auth == 'ldap' else None
-DEMO_USERNAME = 'demo_user'
+app.config['LDAP_ALLOW_ADMIN_LOGIN'] = student_auth == 'ldap' and os.getenv('LDAP_ALLOW_ADMIN_LOGIN') == '1'
 
 
 # Existing administrator accounts were created using Google and may have no
@@ -244,6 +250,14 @@ def signed_in_dashboard():
     return None
 
 
+def uses_ldap_student_profile(user):
+    provider = user.get('auth_provider')
+    if provider is None:
+        # Older student sessions did not record the sign-in provider.
+        return bool(user.get('ldap_display_name') or app.config['LDAP_AUTH'])
+    return provider == 'ldap'
+
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'GET':
@@ -258,32 +272,31 @@ def login():
 
     identifier = request.form.get('username') or request.form.get('crn')
     password = request.form.get('password')
-    demo_login = bool(directory and (identifier or '').strip().casefold() == DEMO_USERNAME)
-    provider = 'local_demo' if demo_login else 'ldap' if directory else 'local'
+    provider = 'ldap' if directory else 'local'
 
     if not identifier or not password:
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='missing_credentials')
-        label = 'username' if directory else 'username or CRN'
-        flash(f'Please enter your {label} and password.', 'error')
+        flash('Please enter your CRN and password.', 'error')
         return redirect(url_for('login'))
 
+    admin_emails = app.config['ADMIN_EMAILS']
     directory_name = None
+    linked_directory_account = False
     try:
-        if demo_login:
-            user = verify_student_login(DEMO_USERNAME, password)
-            if user and ((user.get('username') or '').casefold() != DEMO_USERNAME
-                         or user.get('role') != 'student' or user.get('roles') != []
-                         or user.get('is_hidden_from_admin')):
-                user = None
-        elif directory:
+        if directory:
             identity = directory.verify_login(identifier, password)
             user = None
             if identity:
                 directory_name = identity.display_name
                 user = get_user_by_ldap_identity(directory.directory_id, identity.subject_id)
-                if user is None and identity.email and normalize_email(identity.email) not in ADMIN_EMAILS:
+                linked_directory_account = user is not None
+                if (
+                    user is None and directory.provision_students
+                    and normalize_email(identity.email) not in admin_emails
+                ):
                     user = provision_ldap_student(
-                        directory.directory_id, identity.subject_id, identity.email, directory_name,
+                        directory.directory_id, identity.subject_id, identifier, identity.email, directory_name,
+                        admin_emails=admin_emails,
                     )
         else:
             user = verify_student_login(identifier, password)
@@ -293,14 +306,13 @@ def login():
         return redirect(url_for('login'))
 
     email = normalize_email(user.get('email')) if user else ''
-    if not user or (directory and email in ADMIN_EMAILS):
+    directory_admin_allowed = app.config['LDAP_ALLOW_ADMIN_LOGIN'] and linked_directory_account
+    if not user or (directory and email in admin_emails and not directory_admin_allowed):
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='credentials_rejected')
-        if demo_login:
-            message = 'Demo sign-in failed. Check your Bookshelf password.'
-        elif directory:
+        if directory:
             message = 'Directory sign-in failed. Check your credentials or contact Bookshelf support.'
         else:
-            message = 'Incorrect username, CRN, or password. Please try again.'
+            message = 'Incorrect CRN or password. Please try again.'
         flash(message, 'error')
         return redirect(url_for('login'))
 
@@ -314,17 +326,24 @@ def login():
     session.permanent = True
     session['is_admin'] = False
 
-    if email in ADMIN_EMAILS:
+    if email in admin_emails:
         session['is_admin'] = True
-        session['admin_user'] = {'id': user.get('id'), 'email': email, 'name': user.get('display_name')}
+        session['admin_user'] = {'id': user.get('id'), 'email': email,
+                                 'name': directory_name or user.get('display_name')}
+        admin_auth = {'provider': provider}
+        if provider == 'ldap':
+            admin_auth.update(directory_id=directory.directory_id, subject_id=identity.subject_id)
+        session['admin_auth'] = admin_auth
         log_event('auth.login_succeeded', provider=provider)
         return redirect(url_for('admin_dashboard'))
 
+    directory_crn = identifier.strip() if directory else None
     session['user'] = {
         'id': user.get('id'),
         'email': email,
-        'name': directory_name or user.get('display_name'),
-        'crn': user.get('crn'),
+        'name': directory_name or directory_crn or user.get('display_name'),
+        'crn': directory_crn or user.get('crn'),
+        'auth_provider': provider,
         'picture': ''
     }
     if directory_name:
@@ -398,6 +417,7 @@ def callback():
     session.clear()
     session.permanent = True
     session['is_admin'] = True
+    session['admin_auth'] = {'provider': 'google'}
     session['admin_user'] = {
         'id': profile.get('id'),
         'email': email,
@@ -445,6 +465,7 @@ def dashboard():
         'dashboard.html', user=user, profile=profile, user_warnings=warnings,
         announcement=announcement, dashboard_roles=profile_roles(profile),
         role_labels=ROLE_LABELS, site_appearance=site_appearance,
+        ldap_profile=uses_ldap_student_profile(user),
     )
 
 @app.route('/logout')
@@ -514,6 +535,8 @@ def complete_profile():
     session_user = session.get('user')
     if not session_user:
         return redirect(url_for('login'))
+    if uses_ldap_student_profile(session_user):
+        return redirect(url_for('dashboard'))
 
     current_profile = get_user_by_email(session_user.get('email'))
     if not current_profile:
@@ -547,7 +570,7 @@ def complete_profile():
         flash("Your details could not be saved. Please try again.", "error")
         return redirect(url_for('dashboard'))
 
-    session['user']['name'] = session_user.get('ldap_display_name') or updated_profile['display_name']
+    session['user']['name'] = updated_profile['display_name']
     flash("Your details were saved successfully.", "success")
     return redirect(url_for('dashboard'))
 
@@ -581,9 +604,14 @@ def admin_dashboard():
         flash('PYQ statistics are temporarily unavailable.', 'error')
     if not stats:
         flash('Resource statistics are temporarily unavailable.', 'error')
+    storage_usage = None
+    try:
+        storage_usage = get_storage_usage()
+    except (OSError, ValueError):
+        app.logger.exception('Could not load storage usage')
     resources = _admin_resource_rows(limit=6)
     return render_template('admin-dashboard.html', panel=panel, resources=resources,
-                           stats=stats, pyq_total=pyq_total)
+                           stats=stats, pyq_total=pyq_total, storage_usage=storage_usage)
 
 
 def _admin_resource_rows(**filters):
@@ -748,7 +776,6 @@ def upload():
         flash("No file selected.", "error")
         return redirect(destination)
 
-    # ── AGENT 1: Upload to Azure Blob Storage ──
     extension = Path(original_filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         flash("Unsupported file type.", "error")
@@ -773,12 +800,11 @@ def upload():
     upload_result = upload_file(file.stream, original_filename, category)
 
     if not upload_result or not upload_result.get("blob_url"):
-        flash("Failed to upload file to cloud storage. Please try again.", "error")
+        flash("The file could not be saved. Please try again.", "error")
         return redirect(destination)
 
     blob_url = upload_result["blob_url"]
 
-    # ── AGENT 2: Save metadata to MySQL ──
     resource_id = add_resource(
         title=title,
         category=category,
@@ -798,7 +824,7 @@ def upload():
             flash("The database save failed, so the uploaded file was removed.", "error")
         else:
             app.logger.error("Could not clean up an uploaded resource after a database failure")
-            flash("The database save failed and cloud cleanup also failed.", "error")
+            flash("The database save failed and the uploaded file could not be removed.", "error")
         return redirect(destination)
 
     flash(f"'{title}' uploaded successfully!", "success")
@@ -903,6 +929,8 @@ def admin_delete(resource_id):
 def handle_file_too_large(_error):
     if request.endpoint == 'contribute':
         return _contribution_response('Selected files must total 50 MB or less.', 413)
+    if request.endpoint == 'admin_import_bulk_pyq':
+        return jsonify(error='PDFs must be 50 MB or smaller.'), 413
     if request.endpoint in {'admin_ui_editor_add_department', 'ui_editor_add_department'}:
         flash('Department icons must be 2 MB or smaller.', 'error')
         editor = 'admin_ui_editor_dashboard' if is_administrator() else 'ui_editor_dashboard'
@@ -919,30 +947,33 @@ def handle_file_too_large(_error):
 
 @app.route('/api/resources')
 def api_resources():
-    """
-    Returns filtered resources as JSON.
-    Query params: category, branch, semester, status
-    Only returns verified resources to students.
-    """
+    """Return public metadata for verified resources filtered by category, branch, or semester."""
     category = request.args.get('category')
     if category == 'pyq':
         return api_pyqs()
     branch = request.args.get('branch', '').strip().lower() or None
     semester = request.args.get('semester')
 
-    # Students only see verified resources
     try:
         resources = get_resources(category=category, branch=branch, semester=semester, status="verified")
     except ResourceLibraryUnavailable:
         app.logger.exception('Could not load the public resource list')
         return jsonify(error='The resource library is temporarily unavailable.'), 503
 
-    for resource in resources:
+    public_fields = {'id', 'title', 'category', 'branch', 'semester', 'blob_url', 'file_name',
+                     'file_size', 'status', 'subject_name', 'created_at'}
+    public_resources = []
+    for row in resources:
+        resource = {field: value for field, value in row.items() if field in public_fields}
         if branch == 'as' or resource['branch'].lower() == 'as':
             resource['semester'] = None
-        if is_private_contribution_url(resource['blob_url']):
-            resource['blob_url'] = url_for('open_contribution_file', resource_id=resource['id'], _external=True)
-    return jsonify(resources)
+        reference = resource['blob_url']
+        if is_local_storage_url(reference) or is_private_contribution_url(reference):
+            resource['blob_url'] = url_for('open_resource_file', resource_id=resource['id'], _external=True)
+        else:
+            resource['blob_url'] = _external_file_url(reference)
+        public_resources.append(resource)
+    return jsonify(public_resources)
 
 
 @app.route('/pyqs')
@@ -972,18 +1003,43 @@ def admin_open_pyq_pdf(paper_id):
     return _serve_pyq_pdf(paper_id)
 
 
-def _serve_pyq_pdf(paper_id, *, preview=False):
+@app.get('/pyqs/<int:paper_id>/open.pdf')
+def open_pyq_pdf(paper_id):
+    return _serve_pyq_pdf(paper_id)
+
+
+@app.get('/pyqs/<int:paper_id>/download')
+def download_pyq_pdf(paper_id):
+    return _serve_pyq_pdf(paper_id, attachment=True)
+
+
+def _serve_pyq_pdf(paper_id, *, preview=False, attachment=False):
     try:
-        paper = pyq_query('SELECT blob_url FROM pyqs WHERE id = %s', (paper_id,), one=True)
+        paper = pyq_query('SELECT blob_url, original_filename FROM pyqs WHERE id = %s', (paper_id,), one=True)
     except Exception:
         app.logger.warning('PYQ lookup unavailable for paper %s', paper_id)
         abort(503, 'This PDF is temporarily unavailable. Please try again shortly.')
     if paper is None:
         abort(404)
     filename = f'paper-{paper_id}.pdf'
+    reference = paper['blob_url']
     if preview:
-        return _serve_inline_pdf(filename, load_preview_pdf, paper['blob_url'])
-    return _serve_inline_pdf(filename, load_resource_pdf, paper['blob_url'], 'pyq')
+        return _serve_inline_pdf(filename, load_preview_pdf, reference)
+    if attachment:
+        original_name = secure_filename(paper.get('original_filename') or '')
+        if original_name.lower().endswith('.pdf'):
+            filename = original_name
+    local = is_local_storage_url(reference)
+    if local or attachment:
+        if not supports_preview_url(reference, 'pyq'):
+            abort(404)
+        if local:
+            return _serve_local_file(reference, 'pyq', filename, 'application/pdf', attachment=attachment)
+        try:
+            return _send_archive_download(open_resource_blob(reference), filename, 'application/pdf')
+        except (OSError, RuntimeError):
+            abort(503, 'The PDF could not be downloaded. Please try again shortly.')
+    return _serve_inline_pdf(filename, load_resource_pdf, reference, 'pyq')
 
 
 def _serve_inline_pdf(filename, load, *load_args):
@@ -992,10 +1048,52 @@ def _serve_inline_pdf(filename, load, *load_args):
     except (ValueError, RuntimeError):
         app.logger.warning('PDF unavailable for %s', filename)
         abort(503, 'This PDF is temporarily unavailable. Please try again shortly.')
-    response = send_file(document, mimetype='application/pdf', as_attachment=False, download_name=filename)
+    return _send_storage_file(document, filename, 'application/pdf')
+
+
+def _send_storage_file(document, filename, mimetype, *, attachment=False, conditional=True):
+    response = send_file(document, mimetype=mimetype, as_attachment=attachment,
+                         download_name=filename, conditional=conditional)
     response.headers['Cache-Control'] = 'private, no-store'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
+
+
+def _send_archive_download(blob, filename, mimetype):
+    try:
+        response = _send_storage_file(blob.raw, filename, mimetype, attachment=True, conditional=False)
+        for header in ('Content-Length', 'Content-Encoding'):
+            if blob.headers.get(header):
+                response.headers[header] = blob.headers[header]
+    except Exception:
+        blob.close()
+        raise
+    response.direct_passthrough = False
+    response.call_on_close(blob.close)
+    return response
+
+
+def _serve_local_file(reference, category, filename, mimetype, *, attachment=False):
+    path = resource_path(reference, category, private=is_private_contribution_url(reference))
+    if path is None:
+        abort(404)
+    try:
+        return _send_storage_file(path, filename, mimetype, attachment=attachment,
+                                  conditional=not attachment)
+    except FileNotFoundError:
+        abort(404, 'The stored file could not be found.')
+    except OSError:
+        app.logger.warning('A stored file could not be opened')
+        abort(503, 'The file is temporarily unavailable. Please try again.')
+
+
+def _pyq_open_url(paper, *, admin=False, external=False):
+    reference = paper['blob_url']
+    local = is_local_storage_url(reference)
+    if local or (admin and paper['can_open_pdf']):
+        endpoint = 'admin_open_pyq_pdf' if admin else 'open_pyq_pdf'
+        return url_for(endpoint, paper_id=paper['id'], _external=external)
+    return _external_file_url(reference)
 
 
 @app.route('/api/pyqs')
@@ -1014,6 +1112,7 @@ def api_pyqs():
                  for paper in papers]
         for item in items:
             item['category'] = 'pyq'
+            item['blob_url'] = _pyq_open_url(item, external=True)
         return jsonify(items=items, total=total, page=page, page_size=50)
     except Exception:
         app.logger.exception('Could not load PYQ API')
@@ -1035,23 +1134,27 @@ def _pyq_catalogue(admin):
     except Exception:
         app.logger.exception('Could not load PYQs')
         return 'The PYQ catalogue is temporarily unavailable.', 503
-    if admin and papers:
-        allowed_hosts = preview_storage_hosts()
-        for paper in papers:
-            can_open_pdf = ((paper.get('file_size') or 0) <= MAX_PREVIEW_BYTES
-                            and supports_preview_url(paper['blob_url'], 'pyq', allowed_hosts))
-            paper['can_open_pdf'] = can_open_pdf
-            paper['open_url'] = (url_for('admin_open_pyq_pdf', paper_id=paper['id'])
-                                 if can_open_pdf else paper['blob_url'])
+    for paper in papers:
+        paper['can_download'] = supports_preview_url(paper['blob_url'], 'pyq')
+        paper['can_open_pdf'] = paper['can_download'] and (paper.get('file_size') or 0) <= MAX_PREVIEW_BYTES
+        paper['open_url'] = _pyq_open_url(paper, admin=admin)
     return render_template('admin-pyqs.html' if admin else 'pyqs.html', papers=papers, total=total, page=page,
                            search=search, year=year, admin=admin, archive=archive,
-                           pyq_preview_enabled=not admin and bool(papers) and _pdf_preview_enabled())
+                           pyq_preview_enabled=not admin and any(paper['can_open_pdf'] for paper in papers)
+                           and _pdf_preview_enabled())
 
 
 @app.route('/admin/pyqs')
 @admin_required
 def admin_pyqs():
     return _pyq_catalogue(True)
+
+
+@app.get('/admin/pyqs/bulk-upload')
+@admin_required
+def admin_bulk_pyqs():
+    return render_template('admin-pyq-bulk-upload.html', max_pdf_bytes=MAX_UPLOAD_BYTES,
+                           max_exam_year=datetime.now().year + 1)
 
 
 @app.route('/admin/pyqs/<int:paper_id>/rename', methods=['POST'])
@@ -1077,18 +1180,22 @@ def admin_rename_pyq(paper_id):
     return redirect(url_for('admin_pyqs', q=request.form.get('q', '')[:200], year=year, page=page))
 
 
+def _import_submitted_pyq():
+    file = request.files.get('file_upload')
+    if not file or not file.filename:
+        raise ValueError('Choose a PDF file.')
+    filename = file.filename.replace('\\', '/').rsplit('/', 1)[-1]
+    return import_pdf(file.stream, filename, request.form.get('subject_code'),
+                      request.form.get('subject_name'), request.form.get('year'),
+                      session['admin_user']['email'])
+
+
 @app.route('/admin/pyqs/upload', methods=['POST'])
 @admin_required
 @csrf_protected
 def admin_upload_pyq():
-    file = request.files.get('file_upload')
     try:
-        if not file or not file.filename:
-            raise ValueError('Choose a PDF file.')
-        filename = file.filename.replace('\\', '/').rsplit('/', 1)[-1]
-        _, created = import_pdf(file.stream, filename,
-            request.form.get('subject_code'), request.form.get('subject_name'),
-            request.form.get('year'), session['admin_user']['email'])
+        _, created = _import_submitted_pyq()
         flash('PYQ uploaded.' if created else 'This PDF is already in the catalogue.', 'success')
     except ValueError as error:
         flash(str(error), 'error')
@@ -1096,6 +1203,20 @@ def admin_upload_pyq():
         app.logger.exception('PYQ upload failed')
         flash('PYQ upload failed. Please retry or check the server log.', 'error')
     return redirect(url_for('admin_pyqs'))
+
+
+@app.post('/admin/pyqs/bulk-upload')
+@admin_required
+@csrf_protected
+def admin_import_bulk_pyq():
+    try:
+        paper_id, created = _import_submitted_pyq()
+    except ValueError as error:
+        return jsonify(error=str(error)), 422
+    except Exception:
+        app.logger.exception('Bulk PYQ upload failed')
+        return jsonify(error='The server could not save this PDF. Try again.'), 503
+    return jsonify(status='uploaded' if created else 'duplicate', paper_id=paper_id), 201 if created else 200
 
 
 @app.route('/admin/pyqs/<int:paper_id>/delete', methods=['POST'])
@@ -1351,7 +1472,7 @@ def admin_removal_decision(resource_id):
         requested_at = datetime.fromisoformat(request.form.get('requested_at', ''))
         if requested_at.tzinfo is None:
             raise ValueError('Missing time zone.')
-        # MySQL stores the decision token as a UTC DATETIME(6) without a time zone.
+        # The database stores the decision token as a UTC datetime.
         requested_at = requested_at.astimezone(timezone.utc).replace(tzinfo=None)
     except (ValueError, OverflowError):
         abort(400, 'Refresh the page and select a removal request.')
@@ -1387,34 +1508,41 @@ def notes():
 def _resource_has_pdf(resource):
     if (resource.get('file_size') or 0) > MAX_PREVIEW_BYTES:
         return False
+    return _resource_file_name(resource).lower().endswith('.pdf')
+
+
+def _resource_file_name(resource):
     filename = resource.get('file_name')
     if not filename:
         try:
             filename = unquote(urlsplit(resource['blob_url']).path)
         except ValueError:
-            return False
-    return filename.lower().endswith('.pdf')
+            filename = ''
+    filename = Path(filename.replace('\\', '/')).name
+    return filename if filename.isprintable() and filename != '..' else f"resource-{resource['id']}"
 
 
 def _set_resource_open_links(resources, pdf_endpoint, category=None):
-    allowed_hosts = preview_storage_hosts() if resources else set()
     for resource in resources:
         blob_url = resource['blob_url']
         resource_category = category or resource['category']
         private = is_private_contribution_url(blob_url)
-        in_storage = private or supports_preview_url(blob_url, resource_category, allowed_hosts)
+        local = is_local_storage_url(blob_url)
+        in_storage = private or supports_preview_url(blob_url, resource_category)
         resource['can_open_pdf'] = in_storage and _resource_has_pdf(resource)
         resource['can_download'] = in_storage and category in DOWNLOAD_CATEGORIES
         if resource['can_download']:
-            name = resource.get('file_name') or unquote(urlsplit(blob_url).path)
+            name = _resource_file_name(resource)
             resource['download_only'] = name.lower().endswith(('.doc', '.docx', '.ppt', '.pptx'))
-        if resource['can_open_pdf']:
+        if private and pdf_endpoint == 'admin_open_resource_pdf':
+            resource['open_url'] = url_for('contribution_review_file', resource_id=resource['id'])
+        elif resource['can_open_pdf']:
             resource['open_url'] = url_for(pdf_endpoint, resource_id=resource['id'])
-        elif private:
-            endpoint = 'contribution_review_file' if pdf_endpoint == 'admin_open_resource_pdf' else 'open_contribution_file'
+        elif private or local:
+            endpoint = 'admin_open_resource_file' if pdf_endpoint == 'admin_open_resource_pdf' else 'open_resource_file'
             resource['open_url'] = url_for(endpoint, resource_id=resource['id'])
         else:
-            resource['open_url'] = blob_url
+            resource['open_url'] = _external_file_url(blob_url)
 
 
 @app.get('/notes/<int:resource_id>/preview.pdf', defaults={'category': 'notes'})
@@ -1433,17 +1561,41 @@ def open_resource_pdf(resource_id):
 
 
 @app.get('/resources/<int:resource_id>/file')
-def open_contribution_file(resource_id):
+def open_resource_file(resource_id):
     resource = get_resource_by_id(resource_id)
     if (not resource or resource['status'] != 'verified'
-            or resource['category'] not in contribution_categories.CATEGORY_LABELS
-            or not is_private_contribution_url(resource['blob_url'])):
+            or resource['category'] not in contribution_categories.CATEGORY_LABELS):
         abort(404)
-    return _serve_private_contribution(resource)
+    return _serve_resource_file(resource)
+
+
+@app.get('/admin/resources/<int:resource_id>/file')
+@admin_required
+def admin_open_resource_file(resource_id):
+    resource = get_resource_by_id(resource_id)
+    if not resource or resource['status'] not in (None, 'pending', 'verified', 'unverified'):
+        abort(404)
+    return _serve_resource_file(resource)
+
+
+def _serve_resource_file(resource, *, attachment=False):
+    reference = resource['blob_url']
+    if is_local_storage_url(reference):
+        filename = _resource_file_name(resource)
+        extension = Path(filename).suffix.lower()
+        mimetype = mimetypes.guess_type(filename)[0] if extension in ALLOWED_EXTENSIONS else None
+        inline = extension in {'.pdf', '.png', '.jpg', '.jpeg', '.webp'}
+        return _serve_local_file(reference, resource['category'], filename,
+                                 mimetype or 'application/octet-stream', attachment=attachment or not inline)
+    if is_private_contribution_url(reference):
+        return _serve_private_contribution(resource, attachment=attachment)
+    if not attachment and supports_preview_url(reference, resource['category']):
+        return redirect(reference)
+    abort(404)
 
 
 def _serve_private_contribution(resource, *, attachment=False, preview=False):
-    filename = secure_filename(resource.get('file_name') or '')
+    filename = _resource_file_name(resource)
     mimetype = {'.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}.get(
         Path(filename).suffix.lower())
     if mimetype is None:
@@ -1456,18 +1608,7 @@ def _serve_private_contribution(resource, *, attachment=False, preview=False):
     except (ValueError, RuntimeError):
         app.logger.warning('Contribution file unavailable for resource %s', resource['id'])
         abort(503, 'The file is temporarily unavailable. Please try again.')
-    response = send_file(document, as_attachment=attachment, download_name=filename, mimetype=mimetype)
-    response.headers['Cache-Control'] = 'private, no-store'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    return response
-
-
-def _serve_review_file(resource):
-    if is_private_contribution_url(resource['blob_url']):
-        return _serve_private_contribution(resource)
-    if supports_preview_url(resource['blob_url'], resource['category'], preview_storage_hosts()):
-        return redirect(resource['blob_url'])
-    abort(404)
+    return _send_storage_file(document, filename, mimetype, attachment=attachment)
 
 
 @app.post('/resources/<int:resource_id>/download')
@@ -1478,25 +1619,21 @@ def download_resource(resource_id):
         abort(404)
     blob_url = resource['blob_url']
     private = is_private_contribution_url(blob_url)
-    if not private and not supports_preview_url(blob_url, resource['category'], preview_storage_hosts()):
+    local = is_local_storage_url(blob_url)
+    if not private and not supports_preview_url(blob_url, resource['category']):
         abort(404)
-    filename = resource.get('file_name') or unquote(urlsplit(blob_url).path)
-    filename = Path(filename.replace('\\', '/')).name
-    if not filename or not filename.isprintable():
-        filename = f'resource-{resource_id}'
+    filename = _resource_file_name(resource)
     blob = None
-    response = _serve_private_contribution(resource, attachment=True) if private else None
-    if not private:
+    response = _serve_resource_file(resource, attachment=True) if local or private else None
+    if response is None:
         try:
             blob = open_resource_blob(blob_url)
         except RuntimeError:
             abort(503, 'The file is temporarily unavailable. Please try again.')
     try:
         if blob is not None:
-            response = send_file(blob.raw, as_attachment=True, download_name=filename,
-                                 mimetype='application/octet-stream', conditional=False)
-            response.headers['Cache-Control'] = 'private, no-store'
-            response.headers['X-Content-Type-Options'] = 'nosniff'
+            response = _send_storage_file(blob.raw, filename, 'application/octet-stream',
+                                          attachment=True, conditional=False)
             for header in ('Content-Length', 'Content-Encoding'):
                 if blob.headers.get(header):
                     response.headers[header] = blob.headers[header]
@@ -1532,15 +1669,19 @@ def _serve_resource_pdf(resource_id, expected_category=None, *, admin=False, pre
     if (category not in CATEGORY_CONTAINER_MAP or (expected_category and category != expected_category)
             or (not admin and (resource['status'] != 'verified' or category == 'pyq'))):
         abort(404)
-    if is_private_contribution_url(resource['blob_url']):
-        if resource['status'] not in ('verified', 'unverified'):
-            abort(404)
+    reference = resource['blob_url']
+    private = is_private_contribution_url(reference)
+    if private and resource['status'] not in ('verified', 'unverified'):
+        abort(404)
+    filename = _resource_file_name(resource)
+    if private and (preview or not is_local_storage_url(reference)):
         return _serve_private_contribution(resource, preview=preview)
-    filename = Path((resource.get('file_name') or '').replace('\\', '/')).name
-    if not filename.isprintable() or not filename.lower().endswith('.pdf'):
-        filename = f'resource-{resource_id}.pdf'
+    if is_local_storage_url(reference):
+        if preview:
+            return _serve_inline_pdf(filename, load_resource_preview_pdf, reference, category)
+        return _serve_local_file(reference, category, filename, 'application/pdf')
     load = load_resource_preview_pdf if preview else load_resource_pdf
-    return _serve_inline_pdf(filename, load, resource['blob_url'], category)
+    return _serve_inline_pdf(filename, load, reference, category)
 
 
 @app.route('/assignments')
@@ -1609,10 +1750,11 @@ def resource_scope(branch, semester, short=False):
     return f'{branch.upper()} · {label} {semester}'
 
 
-def _search_file_url(url):
+def _external_file_url(url):
     try:
         parts = urlsplit(url or '')
-        if parts.scheme in ('http', 'https') and parts.hostname and not (parts.username or parts.password):
+        if (parts.scheme in ('http', 'https') and parts.hostname and not (parts.username or parts.password)
+                and not is_private_contribution_url(url)):
             return url
     except ValueError:
         pass
@@ -1651,12 +1793,10 @@ def search_library():
                 _set_resource_open_links(items, 'open_resource_pdf', kind)
             for item in items:
                 if kind == 'pyq':
-                    item['open_url'] = _search_file_url(item['blob_url'])
+                    item['open_url'] = _pyq_open_url(item)
                     item['metadata'] = f"Exam year · {item['year']}"
                     item['open_label'] = 'Open PDF'
                 else:
-                    if item['open_url'] == item['blob_url']:
-                        item['open_url'] = _search_file_url(item['blob_url'])
                     item['metadata'] = resource_scope(item['branch'], item['semester'])
                     item['open_label'] = 'Open PDF' if item['can_open_pdf'] else 'Open file'
             groups.append({'category': kind, 'anchor': anchor, 'label': label,
@@ -1709,7 +1849,7 @@ def department_context():
 register_communications_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_role_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_user_manager_routes(app, csrf_protected, ADMIN_EMAILS)
-register_contribution_review_routes(app, admin_required, csrf_protected, contribution_page, _serve_review_file)
+register_contribution_review_routes(app, admin_required, csrf_protected, contribution_page, _serve_resource_file)
 register_ui_editor_routes(app, admin_required, csrf_protected)
 register_admin_log_routes(app, admin_required)
 
@@ -1726,8 +1866,9 @@ def role_workspace_context():
 def private_page_response(response):
     if (
         request.endpoint in {'home', 'login', 'logout', 'auth_google', 'callback',
-                             'contribution_review_file', 'open_contribution_file',
-                             'open_resource_pdf', 'resource_preview_pdf', 'search_library', 'library_search_suggestions'}
+                             'contribution_review_file', 'open_resource_file', 'open_pyq_pdf', 'pyq_preview_pdf',
+                             'download_pyq_pdf', 'open_resource_pdf', 'resource_preview_pdf', 'search_library',
+                             'library_search_suggestions'}
         or request.path.startswith(('/dashboard', '/admin', '/contribute'))
     ):
         response.headers['Cache-Control'] = 'private, no-store'

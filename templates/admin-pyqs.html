@@ -4,7 +4,10 @@
 {% set page_description = '{:,} papers in the shared PYQ archive.'.format(archive.total) %}
 
 {% block page_actions %}
-<a class="primary" href="#paper-upload" id="open-paper-upload">{{ icon('plus', 17) }} Upload PDF</a>
+<div class="admin-heading-actions">
+    <a class="secondary" href="{{ url_for('admin_bulk_pyqs') }}">{{ icon('upload', 17) }} Bulk upload</a>
+    <a class="primary" href="#paper-upload" id="open-paper-upload">{{ icon('plus', 17) }} Upload PDF</a>
+</div>
 {% endblock %}
 
 {% block page_content %}

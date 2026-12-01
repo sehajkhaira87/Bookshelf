@@ -19,13 +19,41 @@ def normalize_email(value):
 
 
 def current_actor_email():
-    identity = session.get('admin_user') if session.get('is_admin') else session.get('user')
+    identity = session.get('admin_user') if is_administrator() else session.get('user')
     return normalize_email((identity or {}).get('email'))
 
 
 def is_administrator():
-    allowed = current_app.config.get('ADMIN_EMAILS', ())
-    return bool(session.get('is_admin') and current_actor_email() in allowed)
+    config = current_app.config
+    admin = session.get('admin_user') or {}
+    email = normalize_email(admin.get('email'))
+    if not session.get('is_admin') or email not in config.get('ADMIN_EMAILS', ()):
+        return False
+
+    # Older cookies lack a provider and cannot distinguish LDAP from other sign-ins.
+    auth = session.get('admin_auth') or {}
+    provider = auth.get('provider')
+    if provider in ('local', 'google'):
+        return True
+    if provider != 'ldap' or not config.get('LDAP_ALLOW_ADMIN_LOGIN'):
+        return False
+
+    directory = config.get('LDAP_AUTH')
+    subject_id = auth.get('subject_id')
+    admin_id = admin.get('id')
+    if not directory or auth.get('directory_id') != directory.directory_id or not subject_id or not admin_id:
+        return False
+
+    if 'ldap_admin_access' not in g:
+        loader = config.get('LDAP_ADMIN_PROFILE_LOADER', database.get_user_by_ldap_identity)
+        try:
+            profile = loader(directory.directory_id, subject_id)
+            g.ldap_admin_access = bool(profile and profile.get('id') == admin_id and not profile.get('is_banned')
+                                       and normalize_email(profile.get('email')) == email)
+        except Exception:
+            current_app.logger.exception('Could not verify LDAP administrator access')
+            g.ldap_admin_access = False
+    return g.ldap_admin_access
 
 
 def get_user_by_email(email):

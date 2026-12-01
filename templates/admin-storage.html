@@ -1,0 +1,31 @@
+<section class="surface storage-panel" id="storage-usage" aria-labelledby="storage-heading">
+    <div class="surface-heading">
+        <h2 id="storage-heading">{{ icon('storage', 18) }} Storage usage</h2>
+        <a class="text-link" href="{{ url_for('admin_dashboard') }}#storage-usage">Refresh</a>
+    </div>
+    {% if storage_usage is not none %}
+    <p class="storage-description">Uploaded resources, exam papers, and student contributions stored on this server.</p>
+    <dl class="storage-totals">
+        <div>
+            <dt>Uploaded files</dt>
+            <dd title="{{ '{:,}'.format(storage_usage.used_bytes) }} bytes">{{ storage_usage.used_bytes|filesizeformat(true) }}</dd>
+        </div>
+        <div>
+            <dt>Stored files</dt>
+            <dd>{{ '{:,}'.format(storage_usage.file_count) }}</dd>
+        </div>
+        <div>
+            <dt>Disk space available</dt>
+            <dd>{% if storage_usage.disk_free_bytes is not none %}{{ storage_usage.disk_free_bytes|filesizeformat(true) }}{% else %}<span class="storage-unavailable">Unavailable</span>{% endif %}</dd>
+            {% if storage_usage.disk_total_bytes is not none %}<span class="storage-disk-note">of {{ storage_usage.disk_total_bytes|filesizeformat(true) }} on the shared storage disk</span>{% endif %}
+        </div>
+    </dl>
+    <ul class="storage-groups" aria-label="Uploaded storage by file group">
+        {% for group in storage_usage.groups %}
+        <li><span>{{ group.label }}</span><strong title="{{ '{:,}'.format(group.used_bytes) }} bytes">{{ group.used_bytes|filesizeformat(true) }}</strong></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-state" role="status">Storage usage is temporarily unavailable. Try refreshing this page.</p>
+    {% endif %}
+</section>

@@ -1,8 +1,4 @@
-"""Create a fresh local MySQL database and save its app credentials in .env.
-
-Run this once before tools/migrate_postgres.py. PostgreSQL settings are retained
-so the migration tool can read the original database.
-"""
+"""Create a fresh local MySQL database and save its app credentials in .env."""
 import argparse
 from datetime import datetime, timezone
 from getpass import getpass
@@ -55,6 +51,8 @@ def parser():
                            help='MySQL port (default: 3306).')
     arguments.add_argument('--admin-user', default='root',
                            help='MySQL administrator account (default: root). Password is prompted privately.')
+    arguments.add_argument('--admin-socket',
+                           help='Unix socket for the administrator connection (the app still uses TCP).')
     arguments.add_argument('--database', default='bookshelf', type=lambda value: safe_name(value, 64),
                            help='New, unused MySQL database name (default: bookshelf).')
     arguments.add_argument('--app-user', default='bookshelf_app', type=lambda value: safe_name(value, 32),
@@ -109,8 +107,11 @@ def main():
     stage = 'connecting to the local MySQL server'
     try:
         admin_password = getpass(f'MySQL password for {arguments.admin_user}: ')
+        admin_endpoint = {'host': arguments.host, 'port': arguments.port}
+        if arguments.admin_socket:
+            admin_endpoint = {'unix_socket': arguments.admin_socket}
         connection = mysql.connector.connect(
-            host=arguments.host, port=arguments.port, user=arguments.admin_user,
+            **admin_endpoint, user=arguments.admin_user,
             password=admin_password, charset='utf8mb4', autocommit=True,
             buffered=True, connection_timeout=10,
         )
@@ -174,8 +175,8 @@ def main():
         print('The generated application password is saved privately in .env; the administrator password was not saved.')
         if backup:
             print(f'Your previous .env is backed up in {backup.name}.')
-        print('MYSQL_* settings are ready. Existing DB_* / PG_* settings were preserved for the PostgreSQL copy.')
-        print('The new database has no tables yet. Next: python tools/migrate_postgres.py --check')
+        print('MYSQL_* settings are ready. Other settings were preserved.')
+        print('To create the Bookshelf tables, run python init_db.py.')
         return 0
     except SetupError as exc:
         print(f'Setup stopped: {exc}')

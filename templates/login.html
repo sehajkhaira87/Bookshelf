@@ -30,8 +30,7 @@
                         class="login-logo">
 
                     <h1>Welcome back</h1>
-                    {% set identifier = 'Username' if config['LDAP_AUTH'] else 'Username or CRN' %}
-                    <p class="login-subtext">Enter your {{ 'username' if config['LDAP_AUTH'] else 'username or CRN' }} and password to pick up right where you left off.</p>
+                    <p class="login-subtext">Enter your CRN and password to pick up right where you left off.</p>
 
                     {% with messages = get_flashed_messages(with_categories=true) %}
                         {% for category, message in messages %}
@@ -44,7 +43,7 @@
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                         {% endif %}
                         <div class="login-input-group">
-                            <input type="text" name="username" class="login-input" placeholder="{{ identifier }}" aria-label="{{ identifier }}" required autocomplete="username">
+                            <input type="text" name="username" class="login-input" placeholder="CRN" aria-label="CRN" required autocomplete="username">
                         </div>
                         
                         <div class="login-input-group">

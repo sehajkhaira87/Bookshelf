@@ -166,7 +166,7 @@ body.pyqs-page {
     text-decoration: none;
     transition: background-color 180ms ease, border-color 180ms ease;
 }
-.pyqs-page .paper-card .paper-link { margin-top: auto; }
+.pyqs-page .paper-card .paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
 .pyqs-page .paper-card form { margin-top: 16px; }
 .pyqs-page .paper-card button { background: #FFF7F1; color: #874635; border-color: #DCC1B5; }
 .pyqs-page .placeholder-card { grid-column: 1 / -1; margin: 0; padding: 40px 20px; text-align: center; color: var(--pyq-muted); background: var(--pyq-paper); border: 1px solid var(--pyq-line); border-radius: 12px; }

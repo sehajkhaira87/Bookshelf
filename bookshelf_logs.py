@@ -19,6 +19,7 @@ from flask import g, has_request_context, request
 from flask.logging import default_handler
 
 from audit_service import CODE, EVENT, actor_id_from_session
+from storage_paths import data_directory
 
 if os.name == 'nt':
     import msvcrt
@@ -272,7 +273,7 @@ def list_events(directory, start, end, *, before=None, level=''):
 
 
 def configure_logging(app):
-    default_directory = Path(app.instance_path) / 'logs'
+    default_directory = data_directory() / 'logs'
     directory = Path(os.environ.get('BOOKSHELF_LOG_DIR') or default_directory).resolve()
     if app.static_folder and directory.is_relative_to(Path(app.static_folder).resolve()):
         directory = default_directory

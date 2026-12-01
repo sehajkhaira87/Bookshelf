@@ -1,4 +1,4 @@
-"""Bounded PDF reads from Bookshelf storage and short copies for the preview viewer."""
+"""Bounded reads of library PDFs and short copies for the preview viewer."""
 from collections import OrderedDict
 from io import BytesIO
 from threading import Lock
@@ -9,12 +9,12 @@ import requests
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PyPdfError
 
-from storage_agent import CONNECTION_STRING, get_blob_service, CATEGORY_CONTAINER_MAP
+from storage_agent import CATEGORY_CONTAINER_MAP, is_local_storage_url, read_local_file, resource_path
 
 
 MAX_PREVIEW_BYTES = 50 * 1024 * 1024
 MAX_PREVIEW_PAGES = 3
-# Reading Bookshelf's public archive must work without upload credentials.
+# Older public catalogue entries can still point to the original archive.
 ARCHIVE_HOST = 'bookshelf1.blob.core.windows.net'
 PREVIEW_CACHE_SECONDS = 300
 PREVIEW_CACHE_BYTES = 16 * 1024 * 1024
@@ -52,34 +52,27 @@ def load_preview_pdf(blob_url):
     return load_resource_preview_pdf(blob_url, 'pyq')
 
 
-def load_note_preview_pdf(blob_url):
-    return load_resource_preview_pdf(blob_url, 'notes')
-
-
-def preview_storage_hosts():
-    allowed_hosts = {ARCHIVE_HOST}
-    if CONNECTION_STRING:
-        service = get_blob_service()
-        if service is not None:
-            try:
-                allowed_hosts.add(urlsplit(service.url).hostname)
-            finally:
-                service.close()
-    return allowed_hosts
-
-
-def supports_preview_url(blob_url, category, allowed_hosts):
-    if not isinstance(blob_url, str) or category not in CATEGORY_CONTAINER_MAP:
+def _archive_url(blob_url, category=None):
+    if not isinstance(blob_url, str):
         return False
     try:
         url = urlsplit(blob_url)
-        container, separator, name = unquote(url.path).lstrip('/').partition('/')
-        return bool(url.scheme == 'https' and url.hostname and url.hostname in allowed_hosts
+        prefix, container, *name = unquote(url.path).split('/')
+        expected = CATEGORY_CONTAINER_MAP.values() if category is None else {CATEGORY_CONTAINER_MAP[category]}
+        return bool(url.scheme == 'https' and url.hostname == ARCHIVE_HOST
                     and url.port in (None, 443) and not url.username and not url.password
-                    and container == CATEGORY_CONTAINER_MAP[category] and separator and name
-                    and all(part not in ('.', '..') for part in name.split('/')))
-    except ValueError:
+                    and not prefix and container in expected and name
+                    and all(part not in ('', '.', '..') and '\\' not in part for part in name))
+    except (ValueError, KeyError):
         return False
+
+
+def supports_preview_url(blob_url, category):
+    if category not in CATEGORY_CONTAINER_MAP:
+        return False
+    if is_local_storage_url(blob_url):
+        return resource_path(blob_url, category) is not None
+    return _archive_url(blob_url, category)
 
 
 def load_resource_preview_pdf(blob_url, category):
@@ -98,7 +91,7 @@ def create_pdf_preview(document):
         writer.append(reader, pages=(0, page_count), import_outline=False, excluded_fields=('/B',))
         preview = BytesIO()
         writer.write(preview)
-    except (PyPdfError, RecursionError) as error:
+    except (PyPdfError, AttributeError, IndexError, KeyError, OverflowError, RecursionError, TypeError) as error:
         raise ValueError('The PDF could not be read for preview.') from error
     preview.seek(0)
     return preview
@@ -106,12 +99,33 @@ def create_pdf_preview(document):
 
 def load_resource_pdf(blob_url, category, *, preview=False):
     """Read only the expected container in Bookshelf storage."""
-    if not supports_preview_url(blob_url, category, preview_storage_hosts()):
+    if not supports_preview_url(blob_url, category):
         raise ValueError('The file is outside the expected Bookshelf storage container.')
-    cache_key = (blob_url, preview)
+    path = resource_path(blob_url, category)
+    if path is not None:
+        try:
+            information = path.stat()
+        except OSError as error:
+            raise RuntimeError('Storage could not return the PDF.') from error
+        cache_key = (path, information.st_ino, information.st_mtime_ns, information.st_size, preview)
+    else:
+        cache_key = (blob_url, preview)
     cached = cached_pdf(cache_key)
     if cached is not None:
         return cached
+    document = read_local_file(path, MAX_PREVIEW_BYTES) if path is not None else _read_archive_pdf(blob_url)
+    if b'%PDF-' not in document.read(1024):
+        document.close()
+        raise ValueError('Storage did not return a PDF.')
+    document.seek(0)
+    if preview:
+        with document as source:
+            document = create_pdf_preview(source)
+    remember_pdf(cache_key, document.getvalue())
+    return document
+
+
+def _read_archive_pdf(blob_url):
     document = BytesIO()
     try:
         with open_resource_blob(blob_url) as response:
@@ -125,18 +139,13 @@ def load_resource_pdf(blob_url, category, *, preview=False):
     except requests.RequestException as error:
         raise RuntimeError('Storage could not return the PDF.') from error
     document.seek(0)
-    if b'%PDF-' not in document.read(1024):
-        raise ValueError('Storage did not return a PDF.')
-    document.seek(0)
-    if preview:
-        with document as source:
-            document = create_pdf_preview(source)
-    remember_pdf(cache_key, document.getvalue())
     return document
 
 
 def open_resource_blob(blob_url):
-    """Open a previously validated Bookshelf blob. The caller owns the stream."""
+    """Open a file on the original public archive. The caller owns the stream."""
+    if not _archive_url(blob_url):
+        raise RuntimeError('The file is outside the Bookshelf archive.')
     try:
         response = requests.get(blob_url, stream=True, allow_redirects=False, timeout=(5, 20))
     except requests.RequestException as error:
