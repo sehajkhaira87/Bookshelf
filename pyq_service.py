@@ -1,4 +1,5 @@
 """Shared PYQ catalogue in the application's MySQL database."""
+from contextlib import ExitStack
 import hashlib
 from datetime import date
 
@@ -104,7 +105,7 @@ def import_pdf(stream, filename, subject_code, subject_name, year, actor):
         return existing['id'], False
     result = upload_file(stream, filename, 'pyq')
     if not result or not result.get('blob_url'):
-        raise RuntimeError("The PDF could not be uploaded to Azure.")
+        raise RuntimeError("The PDF could not be saved to storage.")
     url = result['blob_url']
     try:
         paper_id = query("""INSERT INTO pyqs
@@ -123,9 +124,18 @@ def import_pdf(stream, filename, subject_code, subject_name, year, actor):
         if not delete_file(url):
             raise RuntimeError("Database save and file cleanup both failed.") from exc
         raise
-    except Exception:
+    except Exception as error:
+        # A lost connection can prevent the client from seeing a successful commit.
+        try:
+            saved = query('SELECT id, blob_url FROM pyqs WHERE file_hash = %s', (digest,), one=True)
+        except Exception:
+            raise RuntimeError("Could not confirm the database save. The PDF was retained in storage.") from error
+        if saved and saved['blob_url'] == url:
+            return int(saved['id']), True
         if not delete_file(url):
-            raise RuntimeError("Database save and file cleanup both failed.")
+            raise RuntimeError("Database save and file cleanup both failed.") from error
+        if saved:
+            return int(saved['id']), False
         raise
     return int(paper_id), True
 
@@ -173,21 +183,22 @@ class PaperStorageError(RuntimeError):
 
 
 def delete_pyq(paper_id):
-    from storage_agent import delete_file
+    from storage_agent import remove_file
 
     conn = get_connection()
     if conn is None:
         raise RuntimeError('The PYQ database is unavailable.')
     try:
-        with transaction(conn) as cur:
+        with ExitStack() as staged, transaction(conn) as cur:
             cur.execute('SELECT blob_url FROM pyqs WHERE id=%s FOR UPDATE', (paper_id,))
             paper = cur.fetchone()
             if not paper:
                 return False
             cur.execute('DELETE FROM pyqs WHERE id=%s', (paper_id,))
             record_audit(cur, 'pyq.deleted', target_type='pyq', target_id=paper_id)
-            if not delete_file(paper['blob_url']):
-                raise PaperStorageError('Cloud deletion failed; the record was kept for retry.')
+            staged.enter_context(remove_file(paper['blob_url']))
             return True
+    except OSError as error:
+        raise PaperStorageError('File removal failed. The paper is available for another attempt.') from error
     finally:
         conn.close()

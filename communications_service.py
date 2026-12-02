@@ -243,7 +243,14 @@ def inbox(user_id, before=None):
             (user_id, before) if before else (user_id,))
         rows = [dict(row) for row in cur.fetchall()]
         for row in rows:
-            if row.pop('is_moderation') and row['title'] == 'Contribution unverified':
+            is_moderation = row.pop('is_moderation')
+            if is_moderation and row['title'] == 'Contribution is live':
+                prefix, separator, message = row['body'].rpartition(
+                    '” is now live in the resource library.\n\nReason: ')
+                if separator:
+                    suffix = f'\n\nMessage: {message.strip()}' if message.strip() else ''
+                    row['body'] = f'{prefix}” is now live in the resource library.{suffix}'
+            if is_moderation and row['title'] == 'Contribution unverified':
                 row['title'] = CONTRIBUTION_ON_HOLD_TITLE
                 row['body'] = re.sub(
                     r'” was unverified and hidden from the resource library\.(?=\n\nReason: |\Z)',

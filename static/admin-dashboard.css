@@ -209,6 +209,7 @@ body.admin-app {
 .admin-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 28px; }
 .admin-app h1 { font-family: Canela, Georgia, serif; font-size: clamp(36px, 4vw, 58px); font-weight: 400; letter-spacing: -.045em; line-height: 1.07; }
 .admin-heading p { margin-top: 9px; color: var(--muted); }
+.admin-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 .admin-back { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 12px; color: var(--muted); font-size: 13px; text-decoration: none; }
 .admin-back:hover { text-decoration: underline; }
 .admin-app .primary, .admin-app .secondary, .admin-app .quiet, .admin-app .danger-link {
@@ -266,6 +267,20 @@ body.admin-app {
 .collection-footer { display: flex; justify-content: space-between; gap: 12px; padding: 15px 20px; border-top: 1px solid var(--line); font-size: 13px; }
 .collection-footer span, .presence-panel h2 { display: flex; align-items: center; gap: 8px; }
 .status-dot { display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--fill); }
+
+.storage-panel { margin-bottom: 24px; scroll-margin-top: 20px; }
+.storage-panel h2 { display: flex; align-items: center; gap: 8px; }
+.storage-description { padding: 0 20px; color: var(--muted); font-size: 13px; }
+.storage-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0; padding: 20px; }
+.storage-totals > div { min-width: 0; }
+.storage-totals dt { color: var(--muted); font-size: 12px; font-weight: 650; }
+.storage-totals dd { margin: 6px 0 0; font-size: clamp(24px, 2.6vw, 34px); line-height: 1.2; font-weight: 550; letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.storage-disk-note { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.storage-totals .storage-unavailable { font-size: 18px; letter-spacing: normal; }
+.storage-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin: 0; padding: 16px 20px; border-top: 1px solid var(--line); list-style: none; }
+.storage-groups li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-width: 0; font-size: 12px; }
+.storage-groups span { color: var(--muted); }
+.storage-groups strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
 .table-scroll { max-width: 100%; overflow-x: auto; }
 .table-scroll:focus-visible { outline-offset: -3px; }
@@ -420,6 +435,11 @@ body.admin-app {
     .metric-caption { font-size: 11px; }
     .metric-caption svg { display: none; }
     .overview-metrics { margin-bottom: 16px; }
+    .storage-panel { margin-bottom: 16px; }
+    .storage-description { padding-inline: 12px; }
+    .storage-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px 12px; }
+    .storage-totals > div:last-child { grid-column: 1 / -1; }
+    .storage-groups { grid-template-columns: minmax(0, 1fr); padding: 12px; }
     .overview-grid, .upload-layout, .roles-layout { gap: 16px; }
     .recent-table :is(th, td):first-child { padding-left: 12px; }
     .recent-table :is(th, td):last-child { padding-right: 12px; }

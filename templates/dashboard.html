@@ -16,13 +16,17 @@
     {% include 'site-appearance.html' %}
     {% include 'site-effects.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='mobile-dashboard-dock.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard-search.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard-search.css', v='4') }}">
 </head>
 
     {% set dashboard_user = profile if profile is defined and profile else user %}
-    {% set directory_name = user.ldap_display_name|default('') %}
-    {% set display_name = directory_name or dashboard_user.preferred_name or dashboard_user.display_name or dashboard_user.google_name or dashboard_user.name or 'Student' %}
-    {% set profile_is_complete = dashboard_user.profile_completed|default(false) %}
+    {% set directory_name = user.ldap_display_name|default('') if ldap_profile else '' %}
+    {% if ldap_profile %}
+        {% set display_name = directory_name or (user.name if user.auth_provider|default('') == 'ldap' else 'Student') %}
+    {% else %}
+        {% set display_name = dashboard_user.preferred_name or dashboard_user.display_name or dashboard_user.google_name or dashboard_user.name or 'Student' %}
+    {% endif %}
+    {% set profile_is_complete = ldap_profile or dashboard_user.profile_completed|default(false) %}
     {% set dashboard_roles = dashboard_roles|default([]) %}
 <body class="dashboard-page{% if dashboard_roles %} expanded-mobile-nav{% endif %}" data-profile-complete="{{ 'true' if profile_is_complete else 'false' }}">
     
@@ -33,6 +37,7 @@
     </div>
 
     
+    {% if not ldap_profile %}
     <div class="onboarding-overlay{% if profile_is_complete %} hidden{% endif %}" id="onboardingOverlay" aria-hidden="{{ 'true' if profile_is_complete else 'false' }}">
         <div class="onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
             <h2 id="onboardingTitle">Set Up Your Bookshelf</h2>
@@ -100,6 +105,7 @@
             </form>
         </div>
     </div>
+    {% endif %}
 
     <!-- MAIN DASHBOARD CONTENT -->
     <div class="dashboard-wrapper">
@@ -173,10 +179,12 @@
         Report an Issue
     </a>
     
+    {% if not ldap_profile %}
     <a href="#" class="settings-link">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
         Update Profile
     </a>
+    {% endif %}
     
 
     <div class="settings-divider"></div>
@@ -377,7 +385,7 @@
     <script src="{{ url_for('static', filename='mobile-dashboard-dock.js', v='3') }}"></script>
     {% if profile_is_complete %}
         {% include 'dashboard-search.html' %}
-        <script src="{{ url_for('static', filename='dashboard-search.js', v='3') }}"></script>
+        <script src="{{ url_for('static', filename='dashboard-search.js', v='4') }}"></script>
     {% endif %}
     <script src="{{ url_for('static', filename='notifications.js') }}"></script>
 
@@ -393,7 +401,7 @@
             setTimeout(() => {
                 console.log("3. 4 seconds passed! Sliding loader up...");
                 loader.classList.add("hide-loader");
-                if (needsOnboarding) {
+                if (needsOnboarding && overlay) {
                     overlay.classList.remove("hidden");
                     overlay.classList.add("show-overlay");
                     overlay.setAttribute("aria-hidden", "false");

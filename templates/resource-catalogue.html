@@ -64,7 +64,7 @@
             {% if resource.file_size %}<p class="resource-size">{{ '%.2f'|format(resource.file_size / 1048576) }} MB</p>{% endif %}
             {% set has_preview = pdf_preview_enabled and resource.can_open_pdf %}
             {% if has_preview or resource.can_download %}<div class="{{ 'resource-actions' if resource.can_download else 'bpq-actions' }}">{% endif %}
-            {% if not resource.download_only %}
+            {% if resource.open_url and not resource.download_only %}
                 <a class="resource-open" href="{{ resource.open_url }}" target="_blank" rel="noopener">{{ 'Open PDF' if resource.can_open_pdf else 'Open file' }} ↗</a>
             {% endif %}
             {% if resource.can_download %}

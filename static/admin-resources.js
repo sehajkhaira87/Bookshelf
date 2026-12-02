@@ -70,12 +70,15 @@ if (filters) {
     search.addEventListener('input', filterResources);
     selects.forEach(select => select.addEventListener('change', filterResources));
     document.getElementById('resourceTable')?.addEventListener('submit', event => {
+        if (event.defaultPrevented) return;
         const form = event.target;
         const action = new URL(form.action);
-        if (search.value.trim()) action.searchParams.set('resource_q', search.value.trim());
-        selects.forEach(select => {
-            if (select.value) action.searchParams.set(select.dataset.filter, select.value);
-        });
+        const filterValues = [['resource_q', search.value.trim()],
+            ...selects.map(select => [select.dataset.filter, select.value])];
+        for (const [name, value] of filterValues) {
+            if (value) action.searchParams.set(name, value);
+            else action.searchParams.delete(name);
+        }
         form.action = action;
     });
     filterResources();

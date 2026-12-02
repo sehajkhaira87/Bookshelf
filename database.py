@@ -1,5 +1,6 @@
 import logging
 import re
+from hashlib import sha256
 
 from mysql.connector import Error, errorcode
 from werkzeug.security import check_password_hash
@@ -301,16 +302,21 @@ def get_user_by_ldap_identity(directory_id, subject_id):
         conn.close()
 
 
-def provision_ldap_student(directory_id, subject_id, email, display_name):
+def provision_ldap_student(directory_id, subject_id, crn, email, display_name, *, admin_emails):
     """Create a student and its LDAP link together, or resolve a concurrent sign-in."""
     try:
-        email = _normalize_email(email)
+        crn = _normalize_student_id(crn, 'CRN')
     except ValueError:
         return None
-    if not re.fullmatch(r'[^@\s\x00-\x1f\x7f]+@[^@\s\x00-\x1f\x7f]+', email):
+
+    email = str(email or '').strip().casefold()
+    if len(email) > 255 or not re.fullmatch(r'[^@\s\x00-\x1f\x7f]+@[^@\s\x00-\x1f\x7f]+', email):
+        address_id = sha256(f'{directory_id}\0{subject_id}'.encode()).hexdigest()
+        email = f'{address_id}@ldap.bookshelf.invalid'
+    if email in admin_emails:
         return None
 
-    name = _normalize_google_name(display_name, email)
+    name = _normalize_google_name(display_name or crn, email)
     conn = get_connection()
     if conn is None:
         raise LoginUnavailableError('Your account is temporarily unavailable.')
@@ -318,11 +324,16 @@ def provision_ldap_student(directory_id, subject_id, email, display_name):
     cursor = None
     try:
         cursor = conn.cursor()
-        cursor.execute('SELECT id FROM users WHERE LOWER(email) = %s LIMIT 1', (email,))
+        cursor.execute(
+            '''SELECT id FROM users
+               WHERE LOWER(email) = %s OR UPPER(TRIM(crn)) = %s OR LOWER(username) = %s
+               LIMIT 1''',
+            (email, crn, crn.casefold()),
+        )
         if cursor.fetchone() is None:
             cursor.execute(
-                'INSERT INTO users (email, name, google_name) VALUES (%s, %s, %s)',
-                (email, name, name),
+                'INSERT INTO users (email, name, google_name, crn) VALUES (%s, %s, %s, %s)',
+                (email, name, name, crn),
             )
             cursor.execute(
                 'INSERT INTO ldap_account_links (directory_id, subject_id, user_id) VALUES (%s, %s, %s)',

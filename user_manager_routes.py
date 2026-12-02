@@ -10,7 +10,7 @@ import db_agent
 import user_manager_service as service
 from database import get_user_by_email
 from role_access import current_actor_email, role_required
-from storage_agent import is_private_contribution_url
+from storage_agent import is_local_storage_url, is_private_contribution_url
 
 
 def register_routes(app, csrf_protected, admin_emails):
@@ -73,13 +73,15 @@ def register_routes(app, csrf_protected, admin_emails):
             app.logger.exception('Could not load the user manager workspace')
             flash('Student management is temporarily unavailable. Please try again.', 'error')
         for resource in resources:
-            if is_private_contribution_url(resource.get('blob_url')):
+            reference = resource.get('blob_url')
+            if is_local_storage_url(reference) or is_private_contribution_url(reference):
                 resource['preview_url'] = url_for('contribution_review_file', resource_id=resource['id'])
                 continue
             # Old imported metadata must not inject a javascript: preview link.
             try:
-                link = urlsplit(resource.get('blob_url') or '')
-                resource['preview_url'] = resource['blob_url'] if link.scheme in ('https', 'http') and link.netloc else ''
+                link = urlsplit(reference or '')
+                resource['preview_url'] = (reference if link.scheme in ('https', 'http') and link.hostname
+                                           and not (link.username or link.password) else '')
             except ValueError:
                 resource['preview_url'] = ''
         response = app.make_response(render_template('user-manager.html', students=students,

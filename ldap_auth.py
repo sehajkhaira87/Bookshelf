@@ -1,4 +1,4 @@
-"""Check directory credentials and read the verified student's identity."""
+"""Check directory credentials and read the verified identity."""
 
 import os
 import re
@@ -41,6 +41,7 @@ class LDAPAuth:
     id_attribute: str
     user_filter: str
     email_attribute: str | None = None
+    provision_students: bool = False
 
     @classmethod
     def from_env(cls):
@@ -72,10 +73,11 @@ class LDAPAuth:
         id_attribute = os.getenv('LDAP_ID_ATTRIBUTE', 'entryUUID').strip()
         if not all(ATTRIBUTE_NAME.fullmatch(value) for value in (login_attribute, id_attribute)):
             raise RuntimeError('Set LDAP_LOGIN_ATTRIBUTE and LDAP_ID_ATTRIBUTE to LDAP attribute names.')
+        provision_students = os.getenv('LDAP_PROVISION_STUDENTS') == '1'
         email_attribute = None
-        if os.getenv('LDAP_PROVISION_STUDENTS') == '1':
-            email_attribute = os.getenv('LDAP_EMAIL_ATTRIBUTE', 'mail').strip()
-            if not ATTRIBUTE_NAME.fullmatch(email_attribute):
+        if provision_students:
+            email_attribute = os.getenv('LDAP_EMAIL_ATTRIBUTE', 'mail').strip() or None
+            if email_attribute and not ATTRIBUTE_NAME.fullmatch(email_attribute):
                 raise RuntimeError('Set LDAP_EMAIL_ATTRIBUTE to an LDAP attribute name.')
         user_filter = os.getenv('LDAP_USER_FILTER', '(objectClass=inetOrgPerson)').strip()
         if not (user_filter.startswith('(') and user_filter.endswith(')')):
@@ -86,7 +88,7 @@ class LDAPAuth:
             ca_file=os.getenv('LDAP_CA_FILE') or None,
             bind_dn=bind_dn, bind_password=bind_password, search_base=search_base,
             login_attribute=login_attribute, id_attribute=id_attribute, user_filter=user_filter,
-            email_attribute=email_attribute,
+            email_attribute=email_attribute, provision_students=provision_students,
         )
 
     def verify_login(self, username, password):
@@ -146,6 +148,10 @@ class LDAPAuth:
             if not connection.closed:
                 with suppress(LDAPException, OSError):
                     connection.unbind()
+            # A failed open or unbind can leave a socket attached to the connection.
+            if connection.socket is not None:
+                with suppress(OSError):
+                    connection.socket.close()
 
     def _search(self, connection, base, query, scope, size_limit, extra_attributes=()):
         connection.search(

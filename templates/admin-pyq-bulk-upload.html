@@ -1,0 +1,81 @@
+{% extends 'admin-layout.html' %}
+{% set active_page = 'pyqs' %}
+{% set page_title = 'Bulk upload exam papers' %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-pyq-bulk-upload.css') }}">
+{% endblock %}
+
+{% block page_actions %}
+<a class="secondary" href="{{ url_for('admin_pyqs') }}">{{ icon('back', 15) }} Exam papers</a>
+{% endblock %}
+
+{% block page_content %}
+<section id="bulk-pyq" class="surface bulk-pyq" data-upload-url="{{ url_for('admin_import_bulk_pyq') }}"
+         data-max-bytes="{{ max_pdf_bytes }}" data-max-year="{{ max_exam_year }}">
+    <input type="hidden" id="bulk-csrf" value="{{ csrf_token() }}">
+    <div class="bulk-setup">
+        <label for="bulk-folder">PYQ export folder</label>
+        <p id="bulk-folder-help">Choose the folder that contains <code>download_report.csv</code> and its PDFs.</p>
+        <input id="bulk-folder" type="file" webkitdirectory multiple aria-describedby="bulk-folder-help">
+    </div>
+    <p id="bulk-message" class="bulk-message" role="status" hidden></p>
+    <div id="bulk-review" hidden>
+        <div class="bulk-setup">
+            <h2>Review papers</h2>
+            <p>Papers in the upload queue become visible in the catalogue as they finish.</p>
+            <label class="bulk-checkbox"><input id="bulk-fallback" type="checkbox">
+                Publish papers with a blank subject name as “Name unavailable”
+            </label>
+            <div class="bulk-actions">
+                <button id="bulk-start" class="primary" type="button" disabled>Upload ready papers</button>
+                <button id="bulk-pause" class="secondary" type="button" hidden>Pause after this PDF</button>
+            </div>
+            <p id="bulk-counts"></p>
+            <div id="bulk-progress" hidden>
+                <progress id="bulk-progress-bar" aria-label="Papers processed in this run" value="0" max="1"></progress>
+                <p id="bulk-progress-text"></p>
+            </div>
+        </div>
+        <div class="table-toolbar bulk-filters">
+            <input id="bulk-search" type="search" aria-label="Search papers" placeholder="Search code, name or year">
+            <label for="bulk-filter">Show</label>
+            <select id="bulk-filter">
+                <option value="all">All papers</option>
+                <option value="ready">Ready to upload</option>
+                <option value="review">Needs review</option>
+                <option value="failed">Upload failed</option>
+                <option value="finished">Uploaded and duplicates</option>
+            </select>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Batch review">
+            <table class="data-table bulk-table">
+                <thead><tr><th scope="col">PDF</th><th scope="col">Subject code</th><th scope="col">Subject name</th><th scope="col">Year</th><th scope="col">Status</th></tr></thead>
+                <tbody id="bulk-rows"></tbody>
+            </table>
+        </div>
+        <p id="bulk-empty" class="empty-state" hidden>No papers match these filters.</p>
+        <nav class="pagination" aria-label="Batch review pages">
+            <span id="bulk-page"></span>
+            <div class="row-actions">
+                <button id="bulk-prev" class="secondary" type="button">Previous</button>
+                <button id="bulk-next" class="secondary" type="button">Next</button>
+            </div>
+        </nav>
+    </div>
+    <noscript><p class="bulk-message">Enable JavaScript to select a folder and upload PDFs.</p></noscript>
+</section>
+<template id="bulk-row">
+    <tr>
+        <td class="bulk-path"></td>
+        <td><input name="code" type="text" aria-label="Subject code" maxlength="100"></td>
+        <td><input name="name" type="text" aria-label="Subject name" maxlength="255"></td>
+        <td><input name="year" type="text" aria-label="Exam year" inputmode="numeric" maxlength="4"></td>
+        <td class="bulk-row-status"></td>
+    </tr>
+</template>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='admin-pyq-bulk-upload.js') }}" defer></script>
+{% endblock %}
