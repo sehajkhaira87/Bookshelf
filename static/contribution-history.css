@@ -23,9 +23,9 @@
 }
 .history-card h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; }
 .history-card p { margin: 4px 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
-.history-states { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 0; }
-.history-states dt { margin-bottom: 5px; color: var(--muted); font-size: 12px; }
-.history-states dd { margin: 0; }
+.history-status { margin: 0; }
+.history-status dt { margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+.history-status dd { margin: 0; }
 .history-chip {
     display: inline-block;
     border-radius: 999px;
@@ -35,7 +35,9 @@
     font-size: 13px;
     font-weight: 600;
 }
-.history-chip.verified { background: #e0eadc; color: #32543c; }
+.history-chip.live { background: #e0eadc; color: #32543c; }
+.history-chip.pending { background: #f7e7bf; color: #674c10; }
+.history-chip.rejected { background: #f6ddd5; color: #793b30; }
 .history-chip.removed { background: #eee1d9; color: #744639; }
 .history-request, .history-action, .history-empty { grid-column: 1 / -1; }
 .history-request, .history-action { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -52,7 +54,8 @@
 }
 .history-form { display: grid; justify-items: start; gap: 8px; max-width: 560px; margin: 0 0 8px; }
 .history-form label { font-size: 14px; }
-.history-form select, .history-form textarea {
+.history-reason-picker { display: grid; gap: 8px; width: 100%; min-width: 0; }
+.history-form select, .history-form textarea, .history-reason-picker .mobile-picker {
     width: 100%;
     padding: 10px 12px;
     border: 1px solid #bba794;
@@ -61,7 +64,10 @@
     color: var(--ink);
     font: inherit;
 }
-.history-form select { min-height: 44px; cursor: pointer; }
+.history-form select, .history-reason-picker .mobile-picker { min-height: 44px; cursor: pointer; }
+.history-reason-picker .mobile-picker { padding-inline-end: 38px; }
+.history-reason-picker .mobile-picker::after { top: calc(50% - 5px); }
+.history-reason-picker .picker-menu-option:focus-visible { outline-offset: -2px; }
 .history-form textarea { resize: vertical; }
 .history-form small { color: var(--muted); }
 .history-confirm { display: flex; align-items: start; gap: 8px; line-height: 1.5; }

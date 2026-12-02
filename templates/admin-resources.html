@@ -1,0 +1,84 @@
+<section class="surface" aria-label="Resources">
+    {% if resources is none %}
+    <p class="empty-state" role="alert">The resource library is temporarily unavailable. Please try again shortly.</p>
+    {% else %}
+    <div class="table-toolbar" id="resourceFilters">
+        <label class="search-input"><span class="sr-only">Search resources</span>{{ icon('search', 17) }}<input id="resourceSearch" type="search" placeholder="Search titles, subjects or filenames" value="{{ request.args.get('resource_q', '') }}"></label>
+        <div class="picker-field picker-control"><select id="filterCategory" aria-label="Category" data-filter="category">
+            <option value="">All categories</option>
+            {% for value, label in [('assignment', 'Assignments'), ('notes', 'Notes'), ('book', 'Books'), ('mst', 'MST papers'), ('pyq', 'PYQs')] %}<option value="{{ value }}"{% if request.args.get('category') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></div>
+        <div class="picker-field picker-control"><select id="filterBranch" aria-label="Branch" data-filter="branch">
+            <option value="">All branches</option>
+            {% for department in resource_departments() %}
+            <option value="{{ department.code|lower }}"{% if request.args.get('branch') == department.code|lower %} selected{% endif %}>{{ department.name if department.code|lower == 'as' else department.code }}</option>
+            {% endfor %}
+        </select></div>
+        <div class="picker-field picker-control"><select id="filterStatus" aria-label="Status" data-filter="status">
+            <option value="">Any status</option>
+            {% for value in ('verified', 'unverified') %}<option value="{{ value }}"{% if request.args.get('status') == value %} selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}
+        </select></div>
+        <span id="resourceCount" class="result-count" role="status">{{ resources|length }} resources</span>
+    </div>
+    {% if resources %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Resource list">
+        <table class="data-table resource-table" id="resourceTable">
+            <thead><tr><th scope="col">Resource</th><th scope="col">Category</th><th scope="col">Course</th><th scope="col">Status</th><th scope="col" title="Each distinct account adds one ranking point. Freshness starts at 30 points and decreases gradually to 15 over 90 days.">Downloads</th><th scope="col">Uploaded</th><th scope="col">Actions</th></tr></thead>
+            <tbody>
+                {% for r in resources %}
+                <tr data-category="{{ r.category }}" data-branch="{{ r.branch|lower }}" data-status="{{ r.status }}">
+                    <td><a href="{{ r.open_url }}" target="_blank" rel="noopener" class="file-link"{% if r.can_open_pdf %} aria-label="Open PDF for {{ r.title }}"{% endif %}>{{ r.title }} {{ icon('external', 13) }}</a>{% if r.file_name %}<small class="cell-note">{{ r.file_name }}</small>{% endif %}</td>
+                    <td>{{ r.category|capitalize }}</td>
+                    <td>{{ r.branch|resource_scope(r.semester, short=true) }}{% if r.subject_name %}<small class="cell-note">{{ r.subject_name }}</small>{% endif %}</td>
+                    <td><span class="state state-{{ r.status }}">{{ r.status|capitalize }}</span></td>
+                    <td>{% if r.category in ('notes', 'assignment') %}
+                        {{ '{:,}'.format(r.download_count|default(0)) }}
+                        <small class="cell-note">{{ '{:,}'.format(r.download_points|default(0)) }} unique account{{ '' if r.download_points == 1 else 's' }}</small>
+                    {% else %}<span aria-label="Downloads are not tracked for this category">—</span>{% endif %}</td>
+                    <td class="date-cell">{% if r.created_at %}<time datetime="{{ r.created_at[:10] }}">{{ r.created_at[:10] }}</time>{% else %}—{% endif %}</td>
+                    <td><div class="row-actions">
+                        {% if r.category == 'notes' and (r.status == 'verified' or r.pinned_at) %}
+                        <form action="{{ url_for('admin_note_pin', resource_id=r.id) }}" method="post">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="state" value="{{ 'unpinned' if r.pinned_at else 'pinned' }}">
+                            <button type="submit" class="quiet" aria-label="{{ 'Unpin' if r.pinned_at else 'Pin to top' }} · {{ r.title }}">{{ 'Unpin' if r.pinned_at else 'Pin to top' }}</button>
+                        </form>
+                        {% endif %}
+                        {% if r.status == 'verified' %}
+                        <details class="row-details resource-review">
+                            <summary>Unverify</summary>
+                            <form class="inline-form" action="{{ url_for('toggle_status', resource_id=r.id) }}" method="post">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="status" value="unverified">
+                                <label>Reason for the contributor (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
+                                <button type="submit" class="secondary">Unverify resource</button>
+                            </form>
+                        </details>
+                        {% else %}
+                        <form action="{{ url_for('toggle_status', resource_id=r.id) }}" method="post">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="status" value="verified">
+                            <button type="submit" class="quiet">Verify</button>
+                        </form>
+                        {% endif %}
+                        <details class="row-details resource-review">
+                            <summary aria-label="Delete resource {{ r.title }}">Delete</summary>
+                            <form class="inline-form" action="{{ url_for('admin_delete', resource_id=r.id) }}" method="post" onsubmit="return confirm('Delete this resource permanently?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <label>Reason for the contributor (optional)<textarea name="reason" rows="3" maxlength="1000"></textarea></label>
+                                <label class="silent-removal"><input type="checkbox" name="silent_removal" value="yes"> Remove silently (skip student notification)</label>
+                                <button type="submit" class="danger-link">Delete resource</button>
+                            </form>
+                        </details>
+                    </div></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="empty-state" id="resourceFilterEmpty" hidden>No resources match these filters.</p>
+    {% else %}
+    <p class="empty-state">No resources have been uploaded yet.</p>
+    {% endif %}
+    {% endif %}
+</section>

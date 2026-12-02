@@ -1,8 +1,9 @@
 python-dotenv
-psycopg2-binary
+mysql-connector-python>=9.2,<10
 flask
 gunicorn
 authlib
+ldap3==2.9.1
 requests
-azure-storage-blob
 Pillow>=12.1,<13
+pypdf>=6.21.4,<7

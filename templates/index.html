@@ -9,13 +9,13 @@
     <link rel="preload" href="{{ url_for('static', filename='font/inter-latin-variable.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ url_for('static', filename='images/hero-background.webp') }}" as="image" media="(min-width: 821px)">
     <link rel="preload" href="{{ url_for('static', filename='models/book.glb') }}" as="fetch" crossorigin media="(min-width: 821px)">
-    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v=3) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v=5) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='home-after-hours.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-book.css') }}" media="(min-width: 821px)">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-shelf.css') }}" media="(min-width: 821px)">
     <meta name="view-transition" content="same-origin">
     {% include 'site-effects.html' %}
-    <script src="{{ url_for('static', filename='home-bootstrap.js', v=3) }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
+    <script src="{{ url_for('static', filename='home-bootstrap.js', v=4) }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
 </head>
 
 <body>
@@ -46,8 +46,8 @@
                     <a href="#">Home</a>
                     <a href="#">About</a>
                     <a href="mailto:support@bookshelf.com?subject=Bookshelf%20Inquiry%20-%20GNDEC">Contact</a>
-                    <a href="/login" class="login-btn">
-                        <span>Login</span>
+                    <a href="{{ account_href }}" class="login-btn">
+                        <span>{{ account_label }}</span>
                         <span class="arrow">→</span>
                     </a>
                 </nav>
@@ -209,7 +209,7 @@
                             <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                         </svg>
                     </button>
-                    <a href="{{ url_for('login') }}" class="p2nav-login">Login</a>
+                    <a href="{{ account_href }}" class="p2nav-login">{{ account_label }}</a>
                 </div>
             </nav>
         </div>

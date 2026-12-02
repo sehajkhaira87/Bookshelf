@@ -5,7 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Contribute - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='7') }}">
+    {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}
 </head>
 <body>
@@ -23,15 +24,16 @@
             </a>
         </nav>
 
-        <header class="header-section">
+        <header class="header-section contribution-heading">
             <div class="page-title">
                 <h1>Contribute</h1>
-                <p>Upload notes, assignments, and papers to help build the archive.</p>
+                <p>Share notes, assignments, books, and papers. Contributions go through review before they appear in the library.</p>
             </div>
+            <a class="back-btn contribution-history-link" href="{{ url_for('my_contributions') }}">My Contributions</a>
         </header>
 
         {% for category, message in get_flashed_messages(with_categories=true) %}
-        <p role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+        <p class="contribution-feedback feedback-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
         {% endfor %}
 
         <main class="split-layout">
@@ -39,22 +41,24 @@
             <aside class="leaderboard-panel">
                 <div class="panel-header">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="gold-icon"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>
-                    <h2>Hall of Fame</h2>
+                    <div><h2>Hall of Fame</h2><small>1 point per approved contribution</small></div>
                 </div>
                 
-                <ul class="leaderboard-list">
-                    <li class="empty-fame-state">
-                        <svg aria-hidden="true" class="empty-fame-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                        <span class="empty-fame-text">The archive is currently empty.</span>
-                        <span class="empty-fame-highlight">Be the first to leave your mark.</span>
-                    </li>
+                <ul class="leaderboard-list" aria-label="Student contribution rankings">
+                    {% include 'contribution-rankings.html' %}
                 </ul>
             </aside>
 
             <section class="upload-panel">
+                {% if upload_settings is none %}
+                <p role="alert">Upload settings are temporarily unavailable. Please try again shortly.</p>
+                {% elif true not in upload_settings.values() %}
+                <p>Student uploads are paused for all categories.</p>
+                {% else %}
+                <p id="upload-feedback" class="contribution-feedback hidden" role="status" aria-live="polite" aria-atomic="true"></p>
                 
                 <div class="upload-state" id="state-start">
-                    <button class="big-contribute-btn">
+                    <button type="button" class="big-contribute-btn">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                         <span>Shelf your Notes</span>
                     </button>
@@ -64,18 +68,19 @@
                     <h3 class="step-title">How would you like to add it?</h3>
                     
                     <div class="choice-cards">
-                        <button class="choice-card" id="btn-camera">
+                        <button type="button" class="choice-card" id="btn-camera">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
                             <span>Scan with Camera</span>
                         </button>
 
-                        <button class="choice-card" id="btn-upload">
+                        <button type="button" class="choice-card" id="btn-upload">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                            <span>Upload a File</span>
+                            <span>Choose PDF or Photos</span>
                         </button>
                     </div>
 
-                    <button class="cancel-btn" id="btn-cancel-options">Cancel</button>
+                    <p class="upload-help">Choose one PDF or up to {{ contribution_max_photos }} JPG, PNG, or WEBP photos, up to 50 MB total. Multiple photos become one PDF in the order shown after you select them.</p>
+                    <button type="button" class="cancel-btn" id="btn-cancel-options">Cancel</button>
                 </div>
 
                 <div class="upload-state hidden" id="state-form">
@@ -83,15 +88,23 @@
                     
                     <div class="selected-file-box">
                         <svg class="file-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        <span id="file-name-display">document.pdf</span>
-                        <button type="button" id="btn-cancel-file" class="remove-btn" aria-label="Remove selected file">✕</button>
+                        <div class="selected-file-summary">
+                            <span id="file-name-display"></span>
+                            <ol id="selected-photo-order" class="hidden" aria-label="PDF page order"></ol>
+                        </div>
+                        <button type="button" id="btn-cancel-file" class="remove-btn" aria-label="Clear file selection">✕</button>
                     </div>
 
-                    <form id="metadata-form" action="{{ url_for('submit_contribution') }}" method="POST" enctype="multipart/form-data">
+                    <form id="metadata-form" action="{{ url_for('contribute') }}" method="POST" enctype="multipart/form-data" data-max-bytes="{{ contribution_max_bytes }}" data-max-photos="{{ contribution_max_photos }}">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                        
-                        <input type="file" id="native-upload" name="file" accept=".pdf, .jpg, .jpeg, .png" class="hidden">
-                        <input type="file" id="native-camera" name="file" accept="image/*" capture="environment" class="hidden">
+                        <input type="file" id="native-upload" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" class="hidden" multiple required aria-label="Choose a PDF or photos">
+                        <input type="file" id="native-camera" name="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="hidden" disabled aria-label="Take a document photo">
+
+                        <div class="form-row">
+                            <label class="form-field">Document Title <span class="optional-label">Required</span>
+                            <input type="text" name="title" placeholder="e.g., Cyber Security — Unit 1 Notes" maxlength="500" required class="book-input">
+                            </label>
+                        </div>
 
                         <div class="form-row">
                             <div class="form-field picker-field">
@@ -113,9 +126,9 @@
                             <label for="contribution-category" id="category-label">Category</label>
                             <select id="contribution-category" name="category" required class="book-input">
                                 <option value="" disabled selected>Select Category...</option>
-                                <option value="mst">MST Papers</option>
-                                <option value="notes">Study Notes</option>
-                                <option value="assignment">Assignment</option>
+                                {% for category, label in category_labels.items() if upload_settings[category] %}
+                                <option value="{{ category }}">{{ label }}</option>
+                                {% endfor %}
                             </select>
                             </div>
                         </div>
@@ -123,8 +136,11 @@
                         <div class="form-row">
                             <div class="form-field picker-field">
                             <label for="contribution-semester" id="semester-label">Semester</label>
-                            <select id="contribution-semester" name="semester" required class="book-input" disabled>
-                                <option value="" disabled selected>Select a branch first...</option>
+                            <select id="contribution-semester" name="semester" required class="book-input">
+                                <option value="" disabled selected>Select Semester...</option>
+                                {% for semester in range(3, 9) %}
+                                <option value="{{ semester }}">Semester {{ semester }}</option>
+                                {% endfor %}
                             </select>
                             </div>
                             <label class="form-field">Subject
@@ -132,14 +148,48 @@
                             </label>
                         </div>
 
-                        <button type="submit" class="submit-btn">Place on the Shelf</button>
+                        <fieldset class="contribution-terms">
+                            <legend>Contribution terms and conditions</legend>
+                            <ul id="contribution-terms-rules">
+                                <li>Share only material you created or have permission to distribute.</li>
+                                <li>Keep personal information, confidential material, and restricted exam papers out of your upload.</li>
+                                <li>Provide an accurate title, subject, category, branch, and semester.</li>
+                                <li>By submitting, you agree that approved material can appear in the Bookshelf library.</li>
+                            </ul>
+                            <label class="contribution-terms-acceptance">
+                                <input type="checkbox" name="accept_terms" value="yes" aria-describedby="contribution-terms-rules" required>
+                                <span>I accept the contribution terms and conditions.</span>
+                            </label>
+                        </fieldset>
+
+                        <div id="upload-progress-container" class="upload-progress hidden">
+                            <progress id="upload-progress" max="100" value="0" aria-label="Document upload progress"></progress>
+                            <span id="upload-progress-label">Uploading…</span>
+                        </div>
+                        <button type="submit" class="submit-btn">Submit contribution</button>
                     </form>
                 </div>
+
+                <noscript>
+                    <style>
+                        #state-start, #state-options, .selected-file-box { display: none !important; }
+                        #state-form, #native-upload { display: block !important; }
+                        #native-upload { margin: 20px 0; width: 100%; }
+                    </style>
+                    <p class="upload-help">Choose one PDF or up to {{ contribution_max_photos }} JPG, PNG, or WEBP photos, up to 50 MB total, and complete the document details to submit.</p>
+                </noscript>
+                {% endif %}
+
+                <p class="upload-help contribution-browse">Browse <a href="{{ url_for('notes') }}">notes</a>,
+                    <a href="{{ url_for('assignments') }}">assignments</a>,
+                    <a href="{{ url_for('books') }}">books</a>, or
+                    <a href="{{ url_for('mst_papers') }}">MST papers</a>.
+                </p>
 
             </section>
         </main>
     </div>
-<script src="{{ url_for('static', filename='contribute.js', v='4') }}"></script>
+<script defer src="{{ url_for('static', filename='contribute.js', v='9') }}"></script>
 {% include 'student-activity.html' %}
 </body>
 </html>

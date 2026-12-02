@@ -1,0 +1,74 @@
+{% extends 'role-workspace.html' if manager_view else 'admin-layout.html' %}
+{% from 'admin-icons.html' import icon %}
+{% from 'contribution-history-layout.html' import timestamp %}
+{% set active_page = 'approvals' %}
+{% set page_title = 'Contribution approvals' %}
+{% set page_description = 'Review submissions before they appear in the library.' %}
+{% set workspace_role = 'user_manager' %}
+{% set workspace_title = page_title %}
+{% set workspace_subtitle = page_description %}
+{% set queue_endpoint = 'user_manager_contribution_approvals' if manager_view else 'admin_contribution_approvals' %}
+{% set decision_endpoint = 'user_manager_contribution_approval_decision' if manager_view else 'admin_contribution_approval_decision' %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='contribution-approvals.css') }}">
+{% endblock %}
+
+{% block role_styles %}{{ self.page_styles() }}{% endblock %}
+
+{% block role_content %}
+<a class="approval-back" href="{{ url_for('user_manager_dashboard') }}">{{ icon('back', 15) }} User manager</a>
+{% include 'admin-flashes.html' %}
+{{ self.page_content() }}
+{% endblock %}
+
+{% block page_content %}
+{% if error %}
+<p class="notice error" role="alert">{{ error }}</p>
+{% else %}
+<section class="approval-queue {{ 'role-panel' if manager_view else 'surface' }}" aria-labelledby="pending-approvals">
+    <div class="approval-heading">
+        <h2 id="pending-approvals">Waiting for approval</h2>
+        {% if pending %}<p>Oldest first</p>{% endif %}
+    </div>
+    {% if pending %}
+    <ol class="approval-list" role="list">
+        {% for item in pending %}
+        <li class="approval-item">
+            <div class="approval-resource">
+                <div class="approval-resource-info">
+                    <p class="approval-meta">{{ category_labels.get(item.category, item.category|capitalize) if category_labels is defined else item.category|capitalize }} · {{ item.branch|resource_scope(item.semester) }}</p>
+                    <h3 id="contribution-{{ item.id }}">{{ item.title }}</h3>
+                    {% if item.subject_name %}<p>{{ item.subject_name }}</p>{% endif %}
+                    <p class="approval-meta">{{ item.uploaded_by }}{% if item.created_at %} · {{ timestamp(item.created_at) if item.created_at.isoformat is defined else item.created_at }}{% endif %}</p>
+                </div>
+                {% if item.blob_url %}
+                <a class="approval-preview" href="{{ url_for('contribution_review_file', resource_id=item.id) }}" target="_blank" rel="noopener noreferrer" aria-label="Preview {{ item.title }} (opens in a new tab)">Preview file {{ icon('external', 14) }}</a>
+                {% else %}<p class="approval-meta">File unavailable</p>{% endif %}
+            </div>
+            <form class="approval-form" method="post" action="{{ url_for(decision_endpoint, resource_id=item.id, page=page) }}" aria-labelledby="contribution-{{ item.id }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <label>Note to the student (optional)<textarea name="reason" rows="2" maxlength="1000"></textarea></label>
+                <div class="approval-actions">
+                    <button class="primary" type="submit" name="decision" value="approve">Approve &amp; publish</button>
+                    <button class="danger-link" type="submit" name="decision" value="reject">Reject</button>
+                </div>
+            </form>
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="approval-empty">No contributions are waiting for approval{% if page > 1 %} on this page{% endif %}.</p>
+    {% endif %}
+    {% if page > 1 or more %}
+    <nav class="approval-pagination" aria-label="Contribution approval pages">
+        <span>Page {{ page }}</span>
+        <div class="approval-actions">
+            {% if page > 1 %}<a href="{{ url_for(queue_endpoint, page=page-1) }}">{{ icon('back', 15) }} Previous</a>{% endif %}
+            {% if more %}<a href="{{ url_for(queue_endpoint, page=page+1) }}">Next {{ icon('arrow', 15) }}</a>{% endif %}
+        </div>
+    </nav>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

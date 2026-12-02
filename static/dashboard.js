@@ -86,13 +86,21 @@ function resetSelections(department = '') {
     instructionText.style.opacity = 1;
 }
 
-function revealSemesters(firstYear) {
-    semCards.forEach(card => { card.hidden = (Number(card.dataset.semester) <= 2) !== firstYear; });
-    instructionText.textContent = firstYear ? 'Choose your first-year semester.' : 'Department selected. Now choose your semester.';
+function revealSemesters() {
+    instructionText.textContent = 'Department selected. Now choose your semester.';
     instructionText.style.opacity = 1;
     semStep.inert = false;
     semStep.classList.remove('hidden');
     semStep.classList.add('visible');
+}
+
+function revealCategories(message) {
+    instructionText.textContent = message;
+    instructionText.style.opacity = 1;
+    categoryStep.inert = false;
+    categoryStep.classList.remove('hidden');
+    categoryStep.classList.add('visible');
+    scrollToSelection(categoryStep);
 }
 
 deptCards.forEach(card => {
@@ -102,7 +110,7 @@ deptCards.forEach(card => {
         resetSelections(card.dataset.dept);
         appliedNote.hidden = true;
         allDepartments.hidden = false;
-        revealSemesters(false);
+        revealSemesters();
         if (firstSelection) scrollToSelection(semStep);
     });
 });
@@ -215,7 +223,8 @@ async function showFirstYear(open) {
         appliedCard.disabled = open;
         allDepartments.hidden = !open;
         if (open) {
-            revealSemesters(true);
+            selectedDepartment = 'as';
+            revealCategories('Applied Science selected. What do you need?');
             allDepartments.focus({preventScroll:true});
         } else {
             instructionText.textContent = initialInstruction;
@@ -258,13 +267,7 @@ semCards.forEach(card => {
 
         instructionText.style.opacity = 0;
         categoryRevealTimer = setTimeout(() => {
-            instructionText.innerText = "Semester selected. What do you need?";
-            instructionText.style.opacity = 1;
-            categoryStep.inert = false;
-            categoryStep.classList.add('visible');
-            categoryStep.classList.remove('hidden');
-            
-            scrollToSelection(categoryStep);
+            revealCategories('Semester selected. What do you need?');
         }, 300);
     });
 });

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ query or 'Search' }} · Bookshelf</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='library-search.css') }}">
+</head>
+<body class="resource-catalogue-page">
+<main>
+    <a href="{{ url_for('dashboard') }}" class="dashboard-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg>
+        Dashboard
+    </a>
+    <header>
+        {% if query %}<p>{{ category_label or 'Search results' }}</p>{% endif %}
+        <h1>{{ query or 'Search Bookshelf' }}</h1>
+        {% if query and not error %}<p>{{ '{:,}'.format(total) }} matching {{ 'resource' if total == 1 else 'resources' }}</p>{% endif %}
+    </header>
+    <form action="{{ url_for('search_library') }}" class="query-form" role="search">
+        <input type="search" name="q" value="{{ query }}" aria-label="Search Bookshelf" placeholder="Subject, code, or title" enterkeyhint="search" maxlength="{{ query_limit }}" required>
+        <button type="submit">Search</button>
+    </form>
+
+    {% if category %}
+        <a class="dashboard-link" href="{{ url_for('search_library', q=query) }}">← All resource types</a>
+    {% endif %}
+
+    {% if error %}
+        <p class="empty" role="alert">{{ error }}</p>
+    {% elif groups %}
+        {% if not category %}
+            <nav class="group-links" aria-label="Jump to resource type">
+                {% for group in groups %}
+                    <a href="#{{ group.anchor }}">{{ group.label }} <span>{{ '{:,}'.format(group.total) }}</span></a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+        {% for group in groups %}
+            <section class="group" id="{{ group.anchor }}" aria-labelledby="{{ group.anchor }}-title">
+                <h2 id="{{ group.anchor }}-title">{{ group.label }}</h2>
+                <ul>
+                    {% for item in group['items'] %}
+                        <li>
+                            <span class="resource-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H6V3h1Zm7 0v5h4M9 12h6m-6 4h6"/></svg>
+                            </span>
+                            <div>
+                                <h3>{{ item.title }}</h3>
+                                <p>{{ item.metadata }}</p>
+                                {% if item.open_url %}
+                                    <a class="open-result" href="{{ item.open_url }}" target="_blank" rel="noopener" aria-label="{{ item.open_label }}: {{ item.title }}, {{ item.metadata }}">{{ item.open_label }} ↗</a>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+                {% if not category and group.total > group['items']|length %}
+                    <a class="all-results" href="{{ url_for('search_library', q=query, category=group.category) }}">See all {{ '{:,}'.format(group.total) }} {{ group.label }} →</a>
+                {% endif %}
+            </section>
+        {% endfor %}
+    {% elif query %}
+        <p class="empty">{{ 'No results on this page.' if category and page > 1 else 'No matches. Try another subject, code, or title.' }}</p>
+    {% endif %}
+
+    {% if category and query and not error and (page > 1 or has_next) %}
+        <nav class="pagination" aria-label="Result pages">
+            {% if page > 1 %}<a href="{{ url_for('search_library', q=query, category=category, page=page-1) }}">← Previous</a>{% endif %}
+            <span>Page {{ page }}</span>
+            {% if has_next %}<a href="{{ url_for('search_library', q=query, category=category, page=page+1) }}">Next →</a>{% endif %}
+        </nav>
+    {% endif %}
+</main>
+</body>
+</html>

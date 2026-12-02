@@ -1,3 +1,4 @@
+{% from 'pyq-preview-button.html' import preview_button %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,7 +6,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Previous Papers - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='4') }}">
+    {% include 'mobile-select-assets.html' %}
+    {% if pyq_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='liquid-glass.css') }}">
     <script defer src="{{ url_for('static', filename='liquid-glass.js') }}"></script>
@@ -14,7 +17,7 @@
     {% set pyq_context = {} %}
     {% for key in ['branch', 'semester'] %}
         {% set value = request.args.get(key, '')|trim|lower %}
-        {% if value %}{% set _ = pyq_context.update({key: value}) %}{% endif %}
+        {% if value and (key != 'semester' or pyq_context.get('branch') != 'as') %}{% set _ = pyq_context.update({key: value}) %}{% endif %}
     {% endfor %}
 
     <div class="page-wrapper">
@@ -40,13 +43,15 @@
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
                 <input name="q" value="{{ search }}" aria-label="Subject code or name" class="minimal-search-input" placeholder="Subject code or name" maxlength="200">
-                <select name="year" aria-label="Exam year">
-                    <option value="">All years</option>
-                    {% for available_year in archive.years %}
-                    <option value="{{ available_year }}"{% if year == available_year %} selected{% endif %}>{{ available_year }}</option>
-                    {% endfor %}
-                    {% if year and year not in archive.years %}<option value="{{ year }}" selected>{{ year }}</option>{% endif %}
-                </select>
+                <div class="picker-field year-picker">
+                    <select name="year" aria-label="Exam year">
+                        <option value="">All years</option>
+                        {% for available_year in archive.years %}
+                        <option value="{{ available_year }}"{% if year == available_year %} selected{% endif %}>{{ available_year }}</option>
+                        {% endfor %}
+                        {% if year and year not in archive.years %}<option value="{{ year }}" selected>{{ year }}</option>{% endif %}
+                    </select>
+                </div>
                 <button type="submit">Search</button>
                 {% if search or year %}<a class="clear-search" href="{{ url_for('admin_pyqs' if admin else 'pyqs', **pyq_context) }}">Clear</a>{% endif %}
             </form>
@@ -78,7 +83,20 @@
             <article class="paper-card">
                 <h2>{{ paper.title }}</h2>
                 <p>Exam year: {{ paper.year }}</p>
-                <a href="{{ paper.blob_url }}" target="_blank" rel="noopener" class="paper-link">Open PDF ↗</a>
+                {% set has_preview = pyq_preview_enabled and paper.can_open_pdf %}
+                {% if paper.open_url %}
+                <div class="bpq-actions paper-actions">
+                    <a href="{{ paper.open_url }}" target="_blank" rel="noopener" class="paper-link">Open PDF ↗</a>
+                    {% if paper.can_download %}
+                    <a href="{{ url_for('download_pyq_pdf', paper_id=paper.id) }}" class="paper-link" aria-label="Download {{ paper.title }}">Download</a>
+                    {% endif %}
+                    {% if has_preview %}
+                        {{ preview_button(url_for('pyq_preview_pdf', paper_id=paper.id), paper.open_url,
+                                          paper.subject_name or paper.title, 'Preview ' ~ paper.title,
+                                          paper.subject_code, paper.year) }}
+                    {% endif %}
+                </div>
+                {% endif %}
                 {% if admin %}
                 <p>{{ paper.original_filename }}</p>
                 <form action="{{ url_for('admin_delete_pyq', paper_id=paper.id) }}" method="post" onsubmit="return confirm('Permanently delete this PYQ?');">

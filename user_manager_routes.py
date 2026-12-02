@@ -3,7 +3,6 @@
 from urllib.parse import urlsplit
 
 from flask import abort, flash, redirect, render_template, request, url_for
-from psycopg2 import Error as DatabaseError
 
 import admin_user_service as moderation
 import contribution_service
@@ -11,6 +10,7 @@ import db_agent
 import user_manager_service as service
 from database import get_user_by_email
 from role_access import current_actor_email, role_required
+from storage_agent import is_local_storage_url, is_private_contribution_url
 
 
 def register_routes(app, csrf_protected, admin_emails):
@@ -73,10 +73,15 @@ def register_routes(app, csrf_protected, admin_emails):
             app.logger.exception('Could not load the user manager workspace')
             flash('Student management is temporarily unavailable. Please try again.', 'error')
         for resource in resources:
+            reference = resource.get('blob_url')
+            if is_local_storage_url(reference) or is_private_contribution_url(reference):
+                resource['preview_url'] = url_for('contribution_review_file', resource_id=resource['id'])
+                continue
             # Old imported metadata must not inject a javascript: preview link.
             try:
-                link = urlsplit(resource.get('blob_url') or '')
-                resource['preview_url'] = resource['blob_url'] if link.scheme in ('https', 'http') and link.netloc else ''
+                link = urlsplit(reference or '')
+                resource['preview_url'] = (reference if link.scheme in ('https', 'http') and link.hostname
+                                           and not (link.username or link.password) else '')
             except ValueError:
                 resource['preview_url'] = ''
         response = app.make_response(render_template('user-manager.html', students=students,
@@ -124,13 +129,21 @@ def register_routes(app, csrf_protected, admin_emails):
     def user_manager_resource_status(resource_id):
         status = request.form.get('status')
         if status not in ('verified', 'unverified'):
-            flash('Choose Verified or Needs review.', 'error')
+            flash('Choose Verified or Unverified.', 'error')
             return destination()
         require_resource(resource_id)
-        if db_agent.update_resource_status(resource_id, status):
-            flash('Contribution verified.' if status == 'verified' else 'Contribution returned to review.', 'success')
-        else:
+        try:
+            updated = contribution_service.set_resource_status(
+                resource_id, status, actor_email=current_actor_email(), reason=request.form.get('reason'),
+                moderation_scope='user_manager')
+        except ValueError as error:
+            flash(str(error), 'error')
+        except contribution_service.ContributionUnavailable:
+            app.logger.exception('User manager could not change contribution verification for %s', resource_id)
             flash('The contribution status could not be saved. Please try again.', 'error')
+        else:
+            message = 'Contribution restored.' if status == 'verified' else 'Contribution placed on hold.'
+            flash(message if updated else 'Contribution not found.', 'success' if updated else 'error')
         return destination()
 
     @app.post('/dashboard/users/resources/<int:resource_id>/delete')
@@ -142,8 +155,12 @@ def register_routes(app, csrf_protected, admin_emails):
             return destination()
         require_resource(resource_id)
         try:
-            removed = contribution_service.remove_resource(resource_id)
-        except (DatabaseError, contribution_service.ContributionUnavailable):
+            removed = contribution_service.remove_resource(
+                resource_id, actor_email=current_actor_email(), reason=request.form.get('reason'),
+                moderation_scope='user_manager')
+        except ValueError as error:
+            flash(str(error), 'error')
+        except contribution_service.ContributionUnavailable:
             app.logger.exception('User manager could not remove contribution %s', resource_id)
             flash('Removal could not be completed. Please try again.', 'error')
         else:

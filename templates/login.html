@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login — Bookshelf</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='login.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='login.css', v='2') }}">
     {% include 'site-effects.html' %}
 </head>
 
@@ -30,7 +30,6 @@
                         class="login-logo">
 
                     <h1>Welcome back</h1>
-                    <!-- Updated subtext to reflect the new login method -->
                     <p class="login-subtext">Enter your CRN and password to pick up right where you left off.</p>
 
                     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -39,14 +38,16 @@
                         {% endfor %}
                     {% endwith %}
 
-                    <!-- NEW CRN & PASSWORD FORM -->
-                    <form method="POST" action="/login" class="login-custom-form">
+                    <form method="POST" action="{{ url_for('login') }}" class="login-custom-form">
+                        {% if config['LDAP_AUTH'] %}
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        {% endif %}
                         <div class="login-input-group">
-                            <input type="text" name="crn" class="login-input" placeholder="e.g., 2415262" required autocomplete="off">
+                            <input type="text" name="username" class="login-input" placeholder="CRN" aria-label="CRN" required autocomplete="username">
                         </div>
                         
                         <div class="login-input-group">
-                            <input type="password" name="password" class="login-input" placeholder="Password" required>
+                            <input type="password" name="password" class="login-input" placeholder="Password" aria-label="Password" required autocomplete="current-password">
                         </div>
 
                         <button type="submit" class="login-submit-hero">

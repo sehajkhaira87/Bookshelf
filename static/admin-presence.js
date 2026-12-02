@@ -20,22 +20,27 @@
         toggle.setAttribute('aria-expanded', String(!hidden));
         updateSummary();
     }
-    try { setListHidden(localStorage.getItem('bookshelf_hide_active_students') === 'true'); }
-    catch (_) { setListHidden(false); }
-    toggle.addEventListener('click', () => {
-        setListHidden(!list.hidden);
-        try { localStorage.setItem('bookshelf_hide_active_students', String(list.hidden)); }
-        catch (_) { /* The visibility control also works without browser storage. */ }
-    });
+    if (toggle) {
+        try { setListHidden(localStorage.getItem('bookshelf_hide_active_students') === 'true'); }
+        catch (_) { setListHidden(false); }
+        toggle.addEventListener('click', () => {
+            setListHidden(!list.hidden);
+            try { localStorage.setItem('bookshelf_hide_active_students', String(list.hidden)); }
+            catch (_) { /* The visibility control also works without browser storage. */ }
+        });
+    }
+    const endpoint = (root || count).dataset.endpoint;
     async function load() {
         if (busy || document.hidden) return;
-        busy = true; refresh.disabled = true;
+        busy = true;
+        if (refresh) refresh.disabled = true;
         try {
-            const response = await fetch(root.dataset.endpoint, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+            const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
             if (!response.ok || response.redirected) throw new Error();
             const data = await response.json();
             latest = data;
-            count.textContent = panelCount.textContent = data.total.toLocaleString();
+            (count || panelCount).textContent = data.total.toLocaleString();
+            if (!root) return;
             updateSummary();
             if (!list.contains(document.activeElement)) {
                 list.replaceChildren();
@@ -54,11 +59,17 @@
             }
         } catch (_) {
             latest = null;
-            count.textContent = panelCount.textContent = '—'; list.replaceChildren();
-            status.textContent = 'Active student information is temporarily unavailable. Try refreshing.';
-        } finally { busy = false; refresh.disabled = false; }
+            (count || panelCount).textContent = '—';
+            if (root) {
+                list.replaceChildren();
+                status.textContent = 'Active student information is temporarily unavailable. Try refreshing.';
+            }
+        } finally {
+            busy = false;
+            if (refresh) refresh.disabled = false;
+        }
     }
-    refresh.addEventListener('click', load);
+    refresh?.addEventListener('click', load);
     setInterval(load, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     load();

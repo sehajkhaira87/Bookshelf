@@ -1,0 +1,16 @@
+.log-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 20px 12px;
+}
+
+.log-filters { align-items: end; }
+.log-filters > :is(label, .picker-field) { display: grid; gap: 5px; min-width: 140px; font-size: 12px; }
+.log-table { min-width: 640px; }
+.log-table td:last-child { width: 42%; }
+.log-stack { margin: 0; padding-left: 16px; }
+
+@media (max-width: 560px) {
+    .log-filters > :is(label, .picker-field) { flex: 1 1 135px; min-width: 0; }
+}

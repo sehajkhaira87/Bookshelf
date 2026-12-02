@@ -257,11 +257,11 @@
             const intro = window.bookshelfIntro;
             intro?.hold(firstScreen);
             const bulb = load(base + 'bulb-physics.js');
-            const core = load(base + 'script.js?v=3');
+            const core = load(base + 'script.js?v=4');
             const optional = (file, label) => load(base + file).catch(error => console.error(label, error));
             const sections = Promise.all([
                 bulb, core,
-                optional('creators-shelf.js', '[CreatorsBook]'),
+                optional('creators-shelf.js?v=2', '[CreatorsBook]'),
                 optional('grid-bg.js?v=3', '[Grid]'),
                 optional('page-wheel.js?v=3', '[PageWheel]'),
                 optional('page2-narrative.js', '[PageNarrative]')

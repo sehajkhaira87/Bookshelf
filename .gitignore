@@ -1,0 +1,49 @@
+# Private configuration and certificates
+.env
+.env.*
+!/.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Runtime data and backups
+/instance/
+/storage/
+/backups/
+/mysql-migration-backups/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+/*.sql
+*.sql.gz
+/admin only/
+/pyq-import-report.json
+
+# Local development and verification
+__pycache__/
+*.py[cod]
+.venv/
+.venv-test/
+venv/
+node_modules/
+.pytest_cache/
+.coverage
+.DS_Store
+Thumbs.db
+/.pyq-test-deps/
+/.role-test-deps/
+/.dev/
+/docs/
+/explanations/
+/AGENTS.md
+/tests/
+/tests_mysql/
+/checks/
+/output/
+/tmp/
+/assets/source/
+/static/.glass-qa/
+/static/frames/*.png
+/static.zip

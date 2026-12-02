@@ -8,29 +8,36 @@
     <title>Dashboard — Bookshelf</title>
     
     <link href="https://fonts.googleapis.com/css2?family=Canela:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='9') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='11') }}">
+    {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='roles.css') }}">
     {% include 'site-appearance.html' %}
     {% include 'site-effects.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='mobile-dashboard-dock.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard-search.css', v='4') }}">
 </head>
 
     {% set dashboard_user = profile if profile is defined and profile else user %}
-    {% set display_name = dashboard_user.preferred_name or dashboard_user.display_name or dashboard_user.google_name or dashboard_user.name or 'Student' %}
-    {% set profile_is_complete = dashboard_user.profile_completed|default(false) %}
+    {% set directory_name = user.ldap_display_name|default('') if ldap_profile else '' %}
+    {% if ldap_profile %}
+        {% set display_name = directory_name or (user.name if user.auth_provider|default('') == 'ldap' else 'Student') %}
+    {% else %}
+        {% set display_name = dashboard_user.preferred_name or dashboard_user.display_name or dashboard_user.google_name or dashboard_user.name or 'Student' %}
+    {% endif %}
+    {% set profile_is_complete = ldap_profile or dashboard_user.profile_completed|default(false) %}
     {% set dashboard_roles = dashboard_roles|default([]) %}
 <body class="dashboard-page{% if dashboard_roles %} expanded-mobile-nav{% endif %}" data-profile-complete="{{ 'true' if profile_is_complete else 'false' }}">
     
     
-    <div id="loader">
-        <video class="video-loader" autoplay muted playsinline>
-            <source src="{{ url_for('static', filename='videos/bookshelf-loader.mp4') }}" type="video/mp4">
-        </video>
+    <div id="loader" role="status" aria-label="Loading dashboard">
+        <img class="dashboard-loader-art" src="{{ url_for('static', filename='images/dashboard-loader.png') }}"
+             width="448" height="406" alt="" fetchpriority="high">
     </div>
 
     
+    {% if not ldap_profile %}
     <div class="onboarding-overlay{% if profile_is_complete %} hidden{% endif %}" id="onboardingOverlay" aria-hidden="{{ 'true' if profile_is_complete else 'false' }}">
         <div class="onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
             <h2 id="onboardingTitle">Set Up Your Bookshelf</h2>
@@ -70,16 +77,16 @@
 
                 
                 <div class="input-row">
-                    <div class="input-group">
-                        <label for="branch">Branch</label>
+                    <div class="input-group picker-field picker-control">
+                        <label id="profile-branch-label" for="branch">Branch</label>
                         <select id="branch" name="department" required>
                             <option value="" disabled{% if not dashboard_user.department %} selected{% endif %}>Select Branch</option>
                             {% for department in site_departments() %}<option value="{{ department.code }}"{% if dashboard_user.department == department.code %} selected{% endif %}>{{ department.name }} ({{ department.code }})</option>{% endfor %}
                         </select>
                     </div>
                     
-                    <div class="input-group">
-                        <label for="semester">Semester</label>
+                    <div class="input-group picker-field picker-control">
+                        <label id="profile-semester-label" for="semester">Semester</label>
                         <select id="semester" name="semester_no" required>
                             <option value="" disabled{% if not dashboard_user.semester_no %} selected{% endif %}>Select Sem</option>
                             <option value="1"{% if dashboard_user.semester_no == 1 %} selected{% endif %}>1st</option>
@@ -98,6 +105,7 @@
             </form>
         </div>
     </div>
+    {% endif %}
 
     <!-- MAIN DASHBOARD CONTENT -->
     <div class="dashboard-wrapper">
@@ -171,10 +179,12 @@
         Report an Issue
     </a>
     
+    {% if not ldap_profile %}
     <a href="#" class="settings-link">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
         Update Profile
     </a>
+    {% endif %}
     
 
     <div class="settings-divider"></div>
@@ -210,7 +220,10 @@
                     </span>
                 </div>
                 <div class="dashboard-greeting">
-                    <h1>{{ site_appearance.dashboard_title or ('Welcome back, ' ~ display_name.split(' ')[0]) }}</h1>
+                    <h1>{{ site_appearance.dashboard_title or ('Welcome back, ' ~ (directory_name or display_name.split(' ')[0])) }}</h1>
+                    {% if site_appearance.dashboard_title and directory_name %}
+                    <p class="subtitle">{{ directory_name }}</p>
+                    {% endif %}
                     <p class="subtitle" id="instruction-text" aria-live="polite">{{ site_appearance.dashboard_subtitle }}</p>
                 </div>
                 <div class="user-profile">
@@ -221,7 +234,7 @@
                         </button>
                         <section id="notificationPanel" class="notification-panel" aria-label="Notifications" hidden>
                             <div class="notification-heading"><h2>Notifications</h2><button type="button" id="closeNotifications" aria-label="Close notifications">×</button></div>
-                            <div class="notification-toolbar"><span>Official updates</span><button type="button" id="readAllNotifications" disabled>Mark all read</button></div>
+                            <div class="notification-toolbar"><span>Updates and contribution activity</span><button type="button" id="readAllNotifications" disabled>Mark all read</button></div>
                             <p id="notificationStatus" role="status">Loading notifications…</p>
                             <button type="button" id="retryNotifications" hidden>Try again</button>
                             <ul id="notificationList"></ul>
@@ -244,7 +257,7 @@
             {% set workspaces = {
                 'notification_head': ('notification_head_dashboard', 'Publish announcements and send updates to students.'),
                 'user_manager': ('user_manager_dashboard', 'Manage student accounts and review their contributions.'),
-                'ui_editor': ('ui_editor_dashboard', 'Customize the dashboard appearance and welcome messages.')
+                'ui_editor': ('ui_editor_dashboard', 'Manage website snowfall, PDF previews, and departments.')
             } %}
             {% for assigned_role in dashboard_roles %}
             <section class="role-workspace-card" aria-labelledby="roleWorkspaceTitle-{{ assigned_role }}">
@@ -291,7 +304,7 @@
                 
                 <div class="selection-step" id="step-dept">
                     <div class="dept-squares">
-                        {% for department in site_departments() %}
+                        {% for department in site_departments() if department.code|lower != 'as' %}
                         <div class="dept-card" data-dept="{{ department.code|lower }}" role="button" tabindex="0">
                             <img src="{{ url_for('department_icon', code=department.code) if department.has_custom_icon else url_for('static', filename=department.icon_path) }}" class="dept-icon" alt="">
                             <div class="department-card-copy">
@@ -302,7 +315,7 @@
                         {% endfor %}
                     </div>
                     <div class="applied-note">
-                        <button type="button" class="dept-card applied-card" aria-expanded="false" aria-controls="step-sem">
+                        <button type="button" class="dept-card applied-card" aria-expanded="false" aria-controls="step-category">
                             <svg class="dept-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6m-5 0v6l-6 10a1.3 1.3 0 0 0 1.1 2h13.8A1.3 1.3 0 0 0 20 19L14 9V3M7.2 14h9.6"/></svg>
                             <span class="department-card-copy">
                                 <span class="card-badge">AS</span>
@@ -316,7 +329,7 @@
                 <div class="selection-step hidden" id="step-sem">
                     <h4 class="step-label">Select Semester</h4>
                     <div class="semester-grid">
-                        {% for value in range(1, 9) %}
+                        {% for value in range(3, 9) %}
                         <button class="sem-card" type="button" data-semester="{{ value }}"><span class="sem-prefix">Sem</span> {{ value }}</button>
                         {% endfor %}
                     </div>
@@ -367,9 +380,13 @@
 
     </div>
     
-    <script src="{{ url_for('static', filename='dashboard.js', v='11') }}"></script>
+    <script src="{{ url_for('static', filename='dashboard.js', v='12') }}"></script>
     <script src="{{ url_for('static', filename='dashboard-college-logo.js', v='3') }}"></script>
-    <script src="{{ url_for('static', filename='mobile-dashboard-dock.js') }}"></script>
+    <script src="{{ url_for('static', filename='mobile-dashboard-dock.js', v='3') }}"></script>
+    {% if profile_is_complete %}
+        {% include 'dashboard-search.html' %}
+        <script src="{{ url_for('static', filename='dashboard-search.js', v='4') }}"></script>
+    {% endif %}
     <script src="{{ url_for('static', filename='notifications.js') }}"></script>
 
     <script>
@@ -384,7 +401,7 @@
             setTimeout(() => {
                 console.log("3. 4 seconds passed! Sliding loader up...");
                 loader.classList.add("hide-loader");
-                if (needsOnboarding) {
+                if (needsOnboarding && overlay) {
                     overlay.classList.remove("hidden");
                     overlay.classList.add("show-overlay");
                     overlay.setAttribute("aria-hidden", "false");

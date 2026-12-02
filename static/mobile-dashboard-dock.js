@@ -280,7 +280,9 @@
     }
 
     dock.addEventListener('pointerdown', event => {
-        if (!enabled || !event.isPrimary || modified(event) || event.target.closest('.text-danger, .settings-popup')) return;
+        if (!enabled || !event.isPrimary || modified(event)
+            || event.target.closest('.text-danger, .settings-popup, .dashboard-search-trigger, .dashboard-search-field')
+            || (dock.dataset?.searchMode && dock.dataset.searchMode !== 'dock')) return;
         activation = null;
         clearTimeout(holdTimer);
         // Refresh the fixed bar's viewport position once at pickup, not on every move.
@@ -331,7 +333,7 @@
         if (enabled && gesture && holding) event.preventDefault();
     });
     dock.addEventListener('click', event => {
-        if (!enabled || passClick || modified(event)) return;
+        if (!enabled || passClick || modified(event) || event.target.closest('.dashboard-search-trigger, .dashboard-search-field')) return;
         const item = event.target.closest('.nav-item');
         if (event.detail > 0 && performance.now() < suppressClickUntil && !event.target.closest('.settings-popup')) {
             event.preventDefault(); event.stopImmediatePropagation();

@@ -1,5 +1,5 @@
 {% macro timestamp(value) %}
-    <time datetime="{{ value.isoformat() }}">{{ value.strftime('%d %b %Y, %H:%M') }}</time>
+    <time datetime="{{ value.isoformat() }}+00:00">{{ value.strftime('%d %b %Y, %H:%M') }} UTC</time>
 {% endmacro %}
 {% macro pagination(endpoint, page, more) %}
     {% if page > 1 or more %}
@@ -17,7 +17,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ self.heading() }} · Bookshelf</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='contribution-history.css') }}">
+    {% include 'mobile-select-assets.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='contribution-history.css', v='3') }}">
     {% include 'site-effects.html' %}
 </head>
 <body>

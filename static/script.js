@@ -201,7 +201,12 @@ bulbWrapper.addEventListener('keydown', event => {
 });
 
 function toggleLight() {
- isLightOn = !isLightOn;
+ setLight(!isLightOn);
+}
+
+function setLight(on) {
+ if (isLightOn === on) return;
+ isLightOn = on;
  bulbWrapper.setAttribute('aria-pressed', String(isLightOn));
  heroEl.classList.toggle('lights-off', !isLightOn);
  bulbEl.classList.toggle('on', isLightOn);
@@ -214,6 +219,11 @@ function toggleLight() {
   setTimeout(() => bulbEl.classList.remove('flicker'), 700);
  }
 }
+
+window.addEventListener('bookshelf:bookreturned', () => {
+ setLight(true);
+ bulbWrapper.focus({preventScroll:true});
+});
 
 function animateBulb(time) {
  bulbFrame = null;

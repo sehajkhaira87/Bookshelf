@@ -89,6 +89,7 @@ body.pyqs-page {
 .pyqs-page .minimal-search-box > svg { display: none; }
 .pyqs-page .minimal-search-box input,
 .pyqs-page .minimal-search-box select,
+.pyqs-page .year-picker .mobile-picker,
 .pyqs-page .paper-form input {
     min-height: 46px;
     max-width: 100%;
@@ -102,9 +103,20 @@ body.pyqs-page {
 }
 .pyqs-page .minimal-search-input { width: 100%; }
 .pyqs-page .minimal-search-input::placeholder { color: var(--pyq-muted); opacity: 1; }
-.pyqs-page .minimal-search-box select { flex: 1; min-width: 120px; cursor: pointer; }
+.pyqs-page .year-picker {
+    --picker-ink: var(--pyq-ink);
+    --picker-muted: var(--pyq-muted);
+    --picker-accent: var(--pyq-mocha);
+    --picker-surface: var(--pyq-paper);
+    --picker-max-height: 260px;
+    flex: 1;
+    min-width: 120px;
+}
+.pyqs-page .year-picker > :is(select, .mobile-picker) { width: 100%; cursor: pointer; }
+.pyqs-page .year-picker .mobile-picker { padding-right: 38px; }
+.pyqs-page .year-picker .picker-menu-option:focus-visible { outline-offset: -2px; }
 .pyqs-page .minimal-search-box select option { background: var(--pyq-paper); color: var(--pyq-ink); }
-.pyqs-page :is(.minimal-search-box button, .paper-form button, .paper-card button) {
+.pyqs-page :is(.minimal-search-box > button, .paper-form button, .paper-card button) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -154,7 +166,7 @@ body.pyqs-page {
     text-decoration: none;
     transition: background-color 180ms ease, border-color 180ms ease;
 }
-.pyqs-page .paper-card .paper-link { margin-top: auto; }
+.pyqs-page .paper-card .paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
 .pyqs-page .paper-card form { margin-top: 16px; }
 .pyqs-page .paper-card button { background: #FFF7F1; color: #874635; border-color: #DCC1B5; }
 .pyqs-page .placeholder-card { grid-column: 1 / -1; margin: 0; padding: 40px 20px; text-align: center; color: var(--pyq-muted); background: var(--pyq-paper); border: 1px solid var(--pyq-line); border-radius: 12px; }
@@ -221,7 +233,7 @@ body.pyqs-page {
 
 @media (hover: hover) and (pointer: fine) {
     .pyqs-page .paper-card:hover { border-color: #CDBBA4; }
-    .pyqs-page :is(.minimal-search-box button, .paper-form button):hover { background: #63452F; border-color: #63452F; }
+    .pyqs-page :is(.minimal-search-box > button, .paper-form button):hover { background: #63452F; border-color: #63452F; }
     .pyqs-page :is(.paper-link, .pagination a, .pyq-empty-reset):hover { background: #EADBC6; border-color: #CFB99A; }
     .pyqs-page .clear-search:hover { color: var(--pyq-ink); }
     .pyqs-page .paper-card button:hover { background: #F4E5DC; }
@@ -231,7 +243,7 @@ body.pyqs-page {
     .pyqs-page .header-section { flex-direction: column; align-items: flex-start; gap: 24px; }
     .pyqs-page .minimal-search-box { width: 100%; }
     .pyqs-page .minimal-search-input { width: auto; flex: 1; min-width: 180px; }
-    .pyqs-page .minimal-search-box select { flex: 0 1 140px; }
+    .pyqs-page .year-picker { flex: 0 1 140px; }
 }
 @media (max-width: 620px) {
     .pyqs-page .page-wrapper { padding: 28px 20px; }
@@ -241,8 +253,8 @@ body.pyqs-page {
     .pyqs-page .page-title h1 { font-size: 34px; }
     .pyqs-page .header-section { padding-bottom: 24px; margin-bottom: 24px; }
     .pyqs-page .minimal-search-input { width: 100%; flex: 1 0 100%; min-width: 0; }
-    .pyqs-page .minimal-search-box select { flex: 1; min-width: 0; }
-    .pyqs-page .minimal-search-box :is(input, select) { font-size: 16px; }
+    .pyqs-page .year-picker { flex: 1; min-width: 0; }
+    .pyqs-page .minimal-search-box :is(input, select, .mobile-picker) { font-size: 16px; }
     .pyqs-page .content-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .pyqs-page .paper-card { padding: 22px; }
     .pyqs-page .pyq-empty-state { padding: 36px 19px; }

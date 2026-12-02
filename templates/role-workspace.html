@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
     {% block role_styles %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='role-workspace.css') }}">
+    {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}
 </head>
 {% set workspace_admin = workspace_admin|default(false) %}

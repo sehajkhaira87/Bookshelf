@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from psycopg2.extras import RealDictCursor
-
+from audit_service import record_audit
 from database import get_connection
+from mysql_db import decode_roles, ensure_column, ensure_index, in_clause, transaction
 
 
 MAX_SEARCH_LENGTH = 200
@@ -67,9 +67,9 @@ def _open_connection():
 
 
 def _escape_like(value: str) -> str:
-    """Treat %, _ and backslash as text in an ILIKE search."""
+    """Treat MySQL LIKE wildcards literally using an explicit escape character."""
 
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
 
 
 def create_admin_user_schema() -> bool:
@@ -83,25 +83,23 @@ def create_admin_user_schema() -> bool:
     cursor = None
     try:
         cursor = connection.cursor()
+        ensure_column(cursor, "users", "is_banned", "BOOLEAN NOT NULL DEFAULT FALSE")
+        ensure_column(cursor, "users", "banned_at", "DATETIME(6)")
         cursor.execute(
             """
-            ALTER TABLE users
-                ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE,
-                ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ;
-
             CREATE TABLE IF NOT EXISTS user_warnings (
-                id BIGSERIAL PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                user_id BIGINT NOT NULL,
                 message VARCHAR(2000) NOT NULL CHECK (char_length(trim(message)) > 0),
                 created_by VARCHAR(255) NOT NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                acknowledged_at TIMESTAMPTZ
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_user_warnings_user_created
-                ON user_warnings (user_id, created_at DESC);
+                created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                acknowledged_at DATETIME(6),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
             """
         )
+        ensure_index(cursor, "user_warnings", "idx_user_warnings_user_created",
+                     "user_id, created_at DESC")
         connection.commit()
         return True
     except Exception as exc:
@@ -119,7 +117,8 @@ def search_users(search_term: str | None = None, limit: int = DEFAULT_USER_LIMIT
     """Return users matching an email, either name, URN, or CRN.
 
     The search is case-insensitive and wildcard characters are treated literally.
-    An empty search returns the most recently registered users.
+    An empty search returns the most recently registered visible users.
+    Server-provisioned private accounts are excluded even from exact searches.
     """
 
     term = str(search_term or "").strip()
@@ -130,15 +129,15 @@ def search_users(search_term: str | None = None, limit: int = DEFAULT_USER_LIMIT
     parsed_limit = _validated_limit(limit)
 
     parameters: list[Any] = []
-    where_clause = ""
+    where_clause = "WHERE u.is_hidden_from_admin = FALSE"
     if term:
         pattern = f"%{_escape_like(term)}%"
-        where_clause = """
-            WHERE u.email ILIKE %s ESCAPE '\\'
-               OR COALESCE(u.google_name, u.name, '') ILIKE %s ESCAPE '\\'
-               OR COALESCE(u.preferred_name, '') ILIKE %s ESCAPE '\\'
-               OR COALESCE(u.urn, '') ILIKE %s ESCAPE '\\'
-               OR COALESCE(u.crn, '') ILIKE %s ESCAPE '\\'
+        where_clause += """
+            AND (LOWER(u.email) LIKE LOWER(%s) ESCAPE '!'
+               OR LOWER(COALESCE(u.google_name, u.name, '')) LIKE LOWER(%s) ESCAPE '!'
+               OR LOWER(COALESCE(u.preferred_name, '')) LIKE LOWER(%s) ESCAPE '!'
+               OR LOWER(COALESCE(u.urn, '')) LIKE LOWER(%s) ESCAPE '!'
+               OR LOWER(COALESCE(u.crn, '')) LIKE LOWER(%s) ESCAPE '!')
         """
         parameters.extend([pattern] * 5)
     parameters.append(parsed_limit)
@@ -146,7 +145,7 @@ def search_users(search_term: str | None = None, limit: int = DEFAULT_USER_LIMIT
     connection = _open_connection()
     cursor = None
     try:
-        cursor = connection.cursor(cursor_factory=RealDictCursor)
+        cursor = connection.cursor(dictionary=True)
         cursor.execute(
             f"""
             SELECT
@@ -165,18 +164,25 @@ def search_users(search_term: str | None = None, limit: int = DEFAULT_USER_LIMIT
                 u.contributor_badge,
                 u.role,
                 u.roles,
-                COUNT(w.id)::INTEGER AS warning_count,
-                MAX(w.created_at) AS latest_warning_at
+                COALESCE(w.warning_count, 0) AS warning_count,
+                w.latest_warning_at
             FROM users AS u
-            LEFT JOIN user_warnings AS w ON w.user_id = u.id
+            LEFT JOIN (
+                SELECT user_id, COUNT(*) AS warning_count,
+                       MAX(created_at) AS latest_warning_at
+                FROM user_warnings
+                GROUP BY user_id
+            ) AS w ON w.user_id = u.id
             {where_clause}
-            GROUP BY u.id
             ORDER BY COALESCE(u.is_banned, FALSE) DESC, u.created_at DESC, u.id DESC
             LIMIT %s
             """,
             parameters,
         )
-        return [dict(row) for row in cursor.fetchall()]
+        users = [dict(row) for row in cursor.fetchall()]
+        for user in users:
+            user["roles"] = decode_roles(user.get("roles"))
+        return users
     except Exception as exc:
         raise AdminUserServiceError("Could not load the user database.") from exc
     finally:
@@ -192,10 +198,14 @@ def set_contributor_badge(user_id: Any, badge: str) -> bool:
         raise AdminUserValidationError('Choose No badge, Trusted, or Best Contributor.')
     connection = _open_connection()
     try:
-        with connection, connection.cursor() as cursor:
+        with transaction(connection, dictionary=False) as cursor:
             cursor.execute('''UPDATE users SET contributor_badge=%s, updated_at=CURRENT_TIMESTAMP
-                WHERE id=%s RETURNING id''', (badge, user_id))
-            return cursor.fetchone() is not None
+                WHERE id=%s''', (badge, user_id))
+            updated = cursor.rowcount > 0
+            if updated:
+                record_audit(cursor, 'user.badge_changed', target_type='user', target_id=user_id,
+                             badge=badge or 'none')
+            return updated
     except Exception as exc:
         raise AdminUserServiceError('Could not update the contributor badge.') from exc
     finally:
@@ -219,11 +229,13 @@ def set_user_banned(user_id: Any, is_banned: bool) -> bool:
             SET is_banned = %s,
                 banned_at = CASE WHEN %s THEN CURRENT_TIMESTAMP ELSE NULL END
             WHERE id = %s
-            RETURNING id
             """,
             (is_banned, is_banned, parsed_user_id),
         )
-        updated = cursor.fetchone() is not None
+        updated = cursor.rowcount > 0
+        if updated:
+            event = 'user.banned' if is_banned else 'user.restored'
+            record_audit(cursor, event, target_type='user', target_id=parsed_user_id)
         connection.commit()
         return updated
     except Exception as exc:
@@ -277,13 +289,15 @@ def create_warning(user_id: Any, message: str, created_by: str = "admin") -> int
             SELECT id, %s, %s
             FROM users
             WHERE id = %s
-            RETURNING id
             """,
             (clean_message, clean_actor, parsed_user_id),
         )
-        row = cursor.fetchone()
+        warning_id = int(cursor.lastrowid) if cursor.rowcount else None
+        if warning_id is not None:
+            record_audit(cursor, 'user.warning_issued', actor_email=clean_actor,
+                         target_type='user', target_id=parsed_user_id, warning_id=warning_id)
         connection.commit()
-        return int(row[0]) if row else None
+        return warning_id
     except Exception as exc:
         connection.rollback()
         raise AdminUserServiceError("Could not send the warning.") from exc
@@ -302,7 +316,7 @@ def list_warnings(user_id: Any, limit: int = 50) -> list[dict]:
     connection = _open_connection()
     cursor = None
     try:
-        cursor = connection.cursor(cursor_factory=RealDictCursor)
+        cursor = connection.cursor(dictionary=True)
         cursor.execute(
             """
             SELECT id, user_id, message, created_by, created_at, acknowledged_at
@@ -339,9 +353,10 @@ def list_warnings_for_users(
     connection = _open_connection()
     cursor = None
     try:
-        cursor = connection.cursor(cursor_factory=RealDictCursor)
+        cursor = connection.cursor(dictionary=True)
+        placeholders, id_parameters = in_clause(parsed_ids)
         cursor.execute(
-            """
+            f"""
             SELECT id, user_id, message, created_by, created_at, acknowledged_at
             FROM (
                 SELECT
@@ -350,12 +365,12 @@ def list_warnings_for_users(
                         PARTITION BY user_id ORDER BY created_at DESC, id DESC
                     ) AS warning_rank
                 FROM user_warnings
-                WHERE user_id = ANY(%s)
+                WHERE user_id IN ({placeholders})
             ) AS ranked_warnings
             WHERE warning_rank <= %s
             ORDER BY user_id, created_at DESC, id DESC
             """,
-            (parsed_ids, parsed_limit),
+            (*id_parameters, parsed_limit),
         )
         warnings_by_user = {user_id: [] for user_id in parsed_ids}
         for row in cursor.fetchall():
@@ -384,11 +399,13 @@ def delete_warning(user_id: Any, warning_id: Any) -> bool:
             """
             DELETE FROM user_warnings
             WHERE id = %s AND user_id = %s
-            RETURNING id
             """,
             (parsed_warning_id, parsed_user_id),
         )
-        deleted = cursor.fetchone() is not None
+        deleted = cursor.rowcount > 0
+        if deleted:
+            record_audit(cursor, 'user.warning_deleted', target_type='user', target_id=parsed_user_id,
+                         warning_id=parsed_warning_id)
         connection.commit()
         return deleted
     except Exception as exc:

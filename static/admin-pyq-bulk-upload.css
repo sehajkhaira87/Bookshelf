@@ -1,0 +1,16 @@
+.bulk-setup { display: grid; gap: 10px; padding: 20px; }
+.bulk-setup > label { font-size: 13px; font-weight: 650; }
+.bulk-setup p, .bulk-filters label { color: var(--muted); font-size: 13px; }
+.bulk-setup input[type="file"] { width: min(100%, 440px); }
+.bulk-checkbox, .bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bulk-message { padding: 12px 20px; border-block: 1px solid var(--line); background: var(--note); }
+.bulk-message[data-error="true"] { color: var(--red); background: var(--red-bg); }
+.bulk-filters { flex-wrap: wrap; border-top: 1px solid var(--line); }
+.bulk-table { min-width: 740px; }
+.bulk-table .bulk-path { width: 30%; }
+.bulk-table .bulk-row-status { width: 22%; }
+.bulk-table td input { width: 100%; min-width: 8ch; }
+.bulk-table input[name="year"] { width: 8ch; }
+.bulk-row-status[data-state="failed"], .bulk-row-status[data-state="review"] { color: var(--red); }
+.bulk-row-status[data-state="uploaded"] { color: var(--green); }
+#bulk-progress-bar { width: min(100%, 440px); accent-color: var(--fill); }

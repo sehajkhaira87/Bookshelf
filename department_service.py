@@ -5,9 +5,11 @@ from io import BytesIO
 from contextlib import contextmanager
 from unicodedata import category
 
-from psycopg2.extras import RealDictCursor
+from mysql.connector import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
+from audit_service import record_audit
 from database import get_connection
+from mysql_db import ensure_column, transaction
 
 
 ICONS = {
@@ -46,7 +48,7 @@ def _transaction():
     if connection is None:
         raise DepartmentUnavailable('Departments are temporarily unavailable.')
     try:
-        with connection, connection.cursor(cursor_factory=RealDictCursor) as cursor:
+        with transaction(connection) as cursor:
             yield cursor
     except ValueError:
         raise
@@ -69,21 +71,26 @@ def validate_department(values):
     return {'code': code.strip().upper(), 'name': name.strip(), 'icon': icon}
 
 
-def create_schema():
+def create_schema(seed=True):
     with _transaction() as cursor:
         cursor.execute('''CREATE TABLE IF NOT EXISTS site_departments (
-            code VARCHAR(12) PRIMARY KEY CHECK (code ~ '^[A-Z][A-Z0-9]{1,11}$'),
-            name VARCHAR(80) NOT NULL CHECK (char_length(btrim(name)) >= 2),
+            code VARCHAR(12) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
+                CHECK (REGEXP_LIKE(code, '^[A-Z][A-Z0-9]{1,11}$', 'c')),
+            name VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) >= 2),
             icon VARCHAR(20) NOT NULL,
             created_by VARCHAR(255),
-            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-        ALTER TABLE site_departments ADD COLUMN IF NOT EXISTS icon_png BYTEA;
-        ''')
-        for item in DEFAULT_DEPARTMENTS:
-            cursor.execute('''INSERT INTO site_departments (code, name, icon)
-                VALUES (%s, %s, %s) ON CONFLICT (code) DO NOTHING''',
-                (item['code'], item['name'], item['icon']))
+            created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+            icon_png LONGBLOB
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs''')
+        ensure_column(cursor, 'site_departments', 'icon_png', 'LONGBLOB')
+        for item in DEFAULT_DEPARTMENTS if seed else ():
+            try:
+                cursor.execute('''INSERT INTO site_departments (code, name, icon)
+                    VALUES (%s, %s, %s)''',
+                    (item['code'], item['name'], item['icon']))
+            except IntegrityError as exc:
+                if exc.errno != 1062:
+                    raise
 
 
 def list_departments():
@@ -154,11 +161,15 @@ def add_department(values, actor, icon_file=None):
         raise ValueError('An authenticated editor is required.')
     icon_png = prepare_icon(icon_file) if icon_file is not None else None
     with _transaction() as cursor:
-        cursor.execute('''INSERT INTO site_departments (code, name, icon, created_by, icon_png)
-            VALUES (%s, %s, %s, %s, %s) ON CONFLICT (code) DO NOTHING RETURNING code''',
-            (item['code'], item['name'], item['icon'], actor, icon_png))
-        if not cursor.fetchone():
-            raise ValueError('This department code already exists. Choose a different code.')
+        try:
+            cursor.execute('''INSERT INTO site_departments (code, name, icon, created_by, icon_png)
+                VALUES (%s, %s, %s, %s, %s)''',
+                (item['code'], item['name'], item['icon'], actor, icon_png))
+        except IntegrityError as exc:
+            if exc.errno == 1062:
+                raise ValueError('This department code already exists. Choose a different code.') from exc
+            raise
+        record_audit(cursor, 'department.added', actor_email=actor, target_type='department')
     return item
 
 

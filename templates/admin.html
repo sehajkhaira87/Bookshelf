@@ -1,44 +1,34 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Access | Bookshelf</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-    {% include 'site-effects.html' %}
-</head>
-<body>
+{% extends 'admin-layout.html' %}
+{% set page_title = 'Administrator sign-in' %}
 
-    <div class="secret-container">
-        
-        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf Logo" class="admin-logo">
-
-        <h1>Welcome back, Mr. Khaira and Mr. Mangat.</h1>
-        <p>The bookshelf awaits your command. Sign in with your approved administrator Google account.</p>
-
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% for category, message in messages %}
-                <div class="admin-alert admin-alert--{{ category }}" role="alert">{{ message }}</div>
-            {% endfor %}
-        {% endwith %}
-
-        <a href="{{ url_for('auth_google', role='admin') }}" class="google-sign-in">
-            <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.5-.2-2.2H12v4.3h5.4a4.7 4.7 0 0 1-2 3v2.8h3.5c2-1.9 3.2-4.6 3.2-7.9z"/>
-                <path fill="#34A853" d="M12 22c2.9 0 5.3-1 7-2.6l-3.5-2.8a6.3 6.3 0 0 1-9.4-3.3H2.5v2.9A10.6 10.6 0 0 0 12 22z"/>
-                <path fill="#FBBC05" d="M6.1 13.3a6.3 6.3 0 0 1 0-4V6.4H2.5a10.6 10.6 0 0 0 0 9.8l3.6-2.9z"/>
-                <path fill="#EA4335" d="M12 5.8c1.7 0 3.2.6 4.4 1.7l3.3-3.2A10.6 10.6 0 0 0 2.5 6.4l3.6 2.9A6.3 6.3 0 0 1 12 5.8z"/>
+{% block shell %}
+<header class="access-header">
+    <a class="admin-brand" href="{{ url_for('home') }}"><span class="brand-symbol">{{ icon('shelf', 23) }}</span><strong>Bookshelf</strong></a>
+    {% include 'admin-theme-button.html' %}
+</header>
+<main class="access-main">
+    <div class="access-art" aria-hidden="true"><img src="{{ url_for('static', filename='images/bookshelf-mobile-640.webp') }}" alt="" width="640" height="525"></div>
+    <section class="access-content" aria-labelledby="access-title">
+        <h1 id="access-title">Administrator<br>sign-in</h1>
+        <p>Continue with an approved Bookshelf administrator account.</p>
+        {% include 'admin-flashes.html' %}
+        {% if config.LDAP_ALLOW_ADMIN_LOGIN %}
+        <a href="{{ url_for('login') }}" class="primary google-sign-in">Continue with your directory account</a>
+        {% endif %}
+        {% if config.GOOGLE_ADMIN_LOGIN_ENABLED %}
+        <a href="{{ url_for('auth_google', role='admin') }}" class="primary google-sign-in">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.5-.2-2.2H12v4.3h5.4a4.7 4.7 0 0 1-2 3v2.8h3.5c2-1.9 3.2-4.3 3.2-6.9z"/>
+                <path fill="#34A853" d="M12 22c2.9 0 5.3-1 7-2.6l-3.5-2.9c-1 .7-2.1 1-3.5 1-2.8 0-5.1-1.8-6-4.3H2.5v2.8A10.6 10.6 0 0 0 12 22z"/>
+                <path fill="#FBBC05" d="M6 14.2a6 6 0 0 1 0-4.4V7H2.5a10.6 10.6 0 0 0 0 10H6z"/>
+                <path fill="#EA4335" d="M12 5.8c1.6 0 3 .6 4 1.6l3-3C17.3 2.8 14.9 2 12 2a10.6 10.6 0 0 0-9.5 5L6 9.8a6.2 6.2 0 0 1 6-4z"/>
             </svg>
-            <span>Continue with Google</span>
+            Continue with Google
         </a>
-
-        <span class="access-note">Only approved administrator accounts can continue.</span>
-        <a class="student-sign-in" href="{{ url_for('login') }}">Student sign-in</a>
-    </div>
-    <div class="guardian-combo">
-        <img src="{{ url_for('static', filename='images/stool.svg') }}" alt="Library Stool" class="admin-stool">
-        <img src="{{ url_for('static', filename='images/cat.svg') }}" alt="Our Cat" class="cat-guardian">
-    </div>
-
-</body>
-</html>
+        {% endif %}
+        {% if not config.LDAP_ALLOW_ADMIN_LOGIN %}
+        <a class="text-link student-sign-in" href="{{ url_for('login') }}">{{ icon('back', 15) }} Student sign-in</a>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}
