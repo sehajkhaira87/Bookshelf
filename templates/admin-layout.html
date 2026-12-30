@@ -5,13 +5,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ page_title }} · Bookshelf Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='fonts.css') }}">
     <script>
         try {
             const theme = localStorage.getItem('bookshelf_admin_theme');
             if (theme) document.documentElement.dataset.theme = theme;
         } catch (_) {}
     </script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin-dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin-dashboard.css', v='2') }}">
     {% block page_styles %}{% endblock %}
     {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}

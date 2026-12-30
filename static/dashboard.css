@@ -160,7 +160,7 @@ body.dark-mode .pyq-archive-card { background: #30251a; color: #f4efe3; border-c
 }
 
 .brand-title {
-    font-family: "Canela", serif;
+    font-family: "Instrument Serif", serif;
     font-size: 28px;
     font-weight: 500;
     color: #F2C14E; 
@@ -224,8 +224,8 @@ body.dark-mode .pyq-archive-card { background: #30251a; color: #f4efe3; border-c
 }
 
 .top-header h1 {
-    font-family: "Canela", serif;
-    font-size: 32px;
+    font-family: "Instrument Serif", serif;
+    font-size: 38px;
     font-weight: 500;
 }
 
@@ -279,11 +279,11 @@ body.dark-mode .pyq-archive-card { background: #30251a; color: #f4efe3; border-c
 }
 
 .top-header h1 {
-    font-family: "Canela", serif;
-    font-size: 32px;
+    font-family: "Instrument Serif", serif;
+    font-size: 38px;
     margin-bottom: 8px;
     color: #1A130D;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
 }
 
 .subtitle {
@@ -658,7 +658,7 @@ body.dark-mode .pyq-archive-card { background: #30251a; color: #f4efe3; border-c
     margin-top: 0;
     margin-bottom: 8px;
     color: #241B12;
-    font-family: 'Canela', serif;
+    font-family: 'Instrument Serif', serif;
     font-size: 2.2rem;
 }
 

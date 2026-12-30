@@ -1,0 +1,17 @@
+/* Instrument Serif (SIL OFL 1.1, see font/InstrumentSerif-OFL.txt).
+   It ships in one weight. The 100-900 range stops browsers faking a bold. */
+@font-face {
+    font-family: "Instrument Serif";
+    src: url("font/InstrumentSerif-Regular.ttf") format("truetype");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Instrument Serif";
+    src: url("font/InstrumentSerif-Italic.ttf") format("truetype");
+    font-weight: 100 900;
+    font-style: italic;
+    font-display: swap;
+}
