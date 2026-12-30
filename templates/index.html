@@ -47,6 +47,17 @@
                     <a href="#">Home</a>
                     <a href="#">About</a>
                     <a href="mailto:support.bookshelf@gmail.com?subject=Bookshelf%20Inquiry%20-%20GNDEC">Contact</a>
+                    <button class="snow-switch" type="button" role="switch" aria-checked="false" aria-label="Snow effect" hidden>
+                        <span class="snow-switch-sky" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                        <span class="snow-switch-ball" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                <g id="snow-switch-arm"><path d="M12 12V3.6M9.7 5.2 12 7.4l2.3-2.2"/></g>
+                                <use href="#snow-switch-arm" transform="rotate(60 12 12)"/><use href="#snow-switch-arm" transform="rotate(120 12 12)"/>
+                                <use href="#snow-switch-arm" transform="rotate(180 12 12)"/><use href="#snow-switch-arm" transform="rotate(240 12 12)"/>
+                                <use href="#snow-switch-arm" transform="rotate(300 12 12)"/>
+                            </svg>
+                        </span>
+                    </button>
                     <a href="{{ account_href }}" class="login-btn">
                         <span>{{ account_label }}</span>
                         <span class="arrow">→</span>

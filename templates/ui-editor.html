@@ -11,7 +11,7 @@
 
 {% block page_styles %}{{ self.role_styles() }}{% endblock %}
 {% block role_styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='ui-editor.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='ui-editor.css', v='2') }}">
 {% include 'pyq-preview-assets.html' %}
 {% endblock %}
 
@@ -43,7 +43,7 @@
                     </form>
                     <figure class="snowfall-preview" hidden>
                         <div id="snowfallPreview" aria-hidden="true"></div>
-                        <figcaption>Snowfall preview</figcaption>
+                        <figcaption>Preview on the homepage picture</figcaption>
                     </figure>
                 </div>
             </section>

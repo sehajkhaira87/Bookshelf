@@ -102,6 +102,7 @@ window.bookshelfPaperPages = ({ cards, track, rail, selector, mobile, reduced, s
     }
 
     function begin(page, under, forward, edge = size().height) {
+        document.dispatchEvent(new Event('bookshelf:cardmove')); // Snow falls off a page that moves.
         stack();
         const { width, height } = size();
         const from = !forward ? { x: -width, y: edge } : edge ? pathAt(0) : { x: width, y: 0 };
