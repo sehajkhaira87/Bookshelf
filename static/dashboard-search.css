@@ -117,7 +117,10 @@ body.dark-mode .dashboard-search-field input::placeholder { color:#f1e0c5; }
   overflow-y:auto; overscroll-behavior:contain; }
 .dashboard-search-matches:empty { display:none; }
 .dashboard-search-example { padding:12px 14px; font-size:14px; }
-.dashboard-search-matches li { padding:10px 2px; font-size:14px; line-height:1.3; }
+.dashboard-search-matches li { font-size:14px; line-height:1.3; }
+.dashboard-search-matches a { display:block; margin:0 -14px; padding:10px 16px; color:inherit; text-decoration:none; }
+.dashboard-search-matches a:focus-visible { outline:2px solid #77553d; outline-offset:-3px; border-radius:10px; }
+@media (hover:hover) { .dashboard-search-matches a:hover { background:#5947371a; } }
 .dashboard-search-matches li + li { border-top:1px solid #59473724; }
 .dashboard-search-matches small { display:block; margin-top:4px; color:#66594e; font-size:12px; }
 

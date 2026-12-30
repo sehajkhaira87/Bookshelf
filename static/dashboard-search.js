@@ -594,12 +594,17 @@
         if (!response.ok) return;
         const {items} = await response.json();
         if (request.signal.aborted || mode !== 'search' || !items.length) return;
-        for (const {title, category} of items) {
+        for (const {title, category, url:href} of items) {
           const item = document.createElement('li');
+          const link = document.createElement('a');
           const subtitle = document.createElement('small');
-          item.textContent = title;
+          link.href = href;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = title;
           subtitle.textContent = category;
-          item.append(subtitle);
+          link.append(subtitle);
+          item.append(link);
           matches.append(item);
         }
         answers.hidden = false;
