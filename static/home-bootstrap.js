@@ -286,7 +286,9 @@
         root.dataset.homeRuntime = 'mobile';
         if (!mobileStarted) {
             mobileStarted = true;
-            mobileReady = load(base + 'mobile-home.js').catch(error => console.error('Mobile interactions could not start:', error));
+            const pages = 'paperPages' in root.dataset
+                ? load(base + 'feature-pages.js').catch(error => console.error('Paper pages could not load:', error)) : undefined;
+            mobileReady = Promise.resolve(pages).then(() => load(base + 'mobile-home.js?v=2')).catch(error => console.error('Mobile interactions could not start:', error));
         }
         revealMobile(mobileReady);
     }

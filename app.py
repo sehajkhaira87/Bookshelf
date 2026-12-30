@@ -236,9 +236,14 @@ def account_service_unavailable(error):
 @app.route('/')
 def home():
     destination = signed_in_dashboard()
+    try:
+        page_cards = ui_settings_service.get_settings()['page_cards_enabled']
+    except Exception:
+        app.logger.exception('Could not load the homepage card setting')
+        page_cards = False
     return render_template(
         'index.html', account_href=url_for(destination or 'login'),
-        account_label='Dashboard' if destination else 'Login',
+        account_label='Dashboard' if destination else 'Login', page_cards=page_cards,
     )
 
 

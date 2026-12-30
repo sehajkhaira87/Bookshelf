@@ -394,11 +394,17 @@ body{
 
 /*  5. PAGE 1: HERO ARTWORK (IMAGES & GLOW)*/
 
+/* The cat is placed from these too, so it stays on its shelf at every size. */
+.hero-visual{
+    --shelf-top: clamp(50px, 15vh, 150px);
+    --shelf-width: min(42vw, 650px);
+}
+
 .hero-image{
     position: absolute;
-    top: clamp(50px, 15vh, 150px);
+    top: var(--shelf-top);
     right: -5px;
-    width: min(42vw, 650px);
+    width: var(--shelf-width);
     display: flex;
     justify-content: flex-end;
     will-change: transform;
@@ -425,15 +431,16 @@ body{
 
 .cat{
     position: absolute;
-    top: clamp(82px, 20vh, 195px);
-    right: clamp(100px, 16vw, 240px);
-    width: min(10vw, 120px);
+    top: calc(var(--shelf-top) + var(--shelf-width) * .076);
+    right: calc(var(--shelf-width) * .361 - 5px);
+    width: calc(var(--shelf-width) * .215);
     z-index: 20;
     will-change: transform;
 }
 
 .cat img{
-    width: 140px;
+    display: block;
+    width: 100%;
 }
 
 /* Hero Glow Effects */
@@ -1233,7 +1240,7 @@ body.mobile-exit {
     .features-container { padding: 20px 30px; }
     .hero-text { top: 60px; }
     .hero-title { font-size: clamp(3rem, 15vh, 100px); }
-    .hero-image { width: min(35vw, 400px); }
+    .hero-visual { --shelf-width: min(35vw, 400px); }
 }
 .features-track, 
 .hero-visual {
@@ -1321,11 +1328,19 @@ body.mobile-exit {
 
     /*  3. HERO TEXT   */
     
+    /* The page cannot scroll, so spacing and the shelf adapt to the phone's height. */
+    .page1 {
+        --hero-top: clamp(94px, 15dvh, 130px);
+        --hero-gap: clamp(22px, 4dvh, 36px);
+        --cards-height: clamp(172px, 24dvh, 195px);
+    }
+
     .hero { 
         height: auto; 
         min-height: auto; 
         display: block; 
-        padding: 85px 20px 5px; 
+        overflow: visible; /* Let the shelf's shadow fade out below the section. */
+        padding: var(--hero-top) 20px 5px; 
         background: transparent !important; 
     }
     .hero-text { 
@@ -1333,7 +1348,7 @@ body.mobile-exit {
         top: 0; 
         left: 0; 
         width: 100%; 
-        margin-bottom: 15px; 
+        margin-bottom: var(--hero-gap); 
         animation: none;
     }
     
@@ -1358,7 +1373,8 @@ body.mobile-exit {
     .hero-visual { 
         display: block !important;
         position: relative; 
-        width: 85%; 
+        /* Space left after the heading, cards, dots and gaps; 1.22 is the shelf's shape. */
+        width: clamp(60%, calc((100dvh - var(--hero-top) - var(--hero-gap) - var(--cards-height) - 3.3 * clamp(1.9rem, 8.2vw, 2.3rem) - 80px) * 1.22), 85%); 
         margin-left: auto;   
         margin-right: -20px; 
         animation: none;
@@ -1369,14 +1385,13 @@ body.mobile-exit {
     
     .cat { 
         position: absolute; 
-        top: 9%;    
+        top: 11%;    
         right: 35%;  
-        width: 55px !important; 
+        width: 19%; 
         z-index: 20; 
     }
     
     .cat img { 
-        width: 55px !important; 
         filter: drop-shadow(0 4px 6px rgba(30,26,23,.28)); 
     }
 
@@ -1393,7 +1408,7 @@ body.mobile-exit {
         position: relative !important; 
         overflow: visible !important; 
         width: 100% !important; 
-        height: 195px; 
+        height: var(--cards-height); 
         padding: 0 !important; 
         background: transparent !important; 
         border: none !important; 
@@ -1408,83 +1423,8 @@ body.mobile-exit {
         height: 100%; 
     }
 
-    /*  6. PREMIUM CARD STACKING    */
-    
-    .feature-item > * {
-        animation: none !important;
-    }
-    
-    .feature-item { 
-        position: absolute !important; 
-        top: 0 !important; 
-        left: 8% !important; 
-        width: 84% !important; 
-        height: 160px !important; 
-        max-width: none !important; 
-        flex: none !important; 
-        flex-direction: column !important; 
-        align-items: center !important; 
-        justify-content: center !important; 
-        text-align: center !important; 
-        gap: 10px !important; 
-        padding: 24px 22px !important; 
-        box-sizing: border-box; 
-        border-radius: 22px; 
-        
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        
-        transform: translateY(12px) scale(0.9) !important; 
-        opacity: 0 !important; 
-        background-color: #F8F3E8 !important;
-        border: none !important;
-        box-shadow: none !important;
-        
-        transition: transform .5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity .4s ease, background-color .4s ease, box-shadow .4s ease, border .4s ease !important; 
-    }
+    /*  6. CARDS: feature-stack.css or feature-pages.css    */
 
-    
-    .feature-item.card-active { 
-        transform: translateY(0) scale(1) !important; 
-        background-color: #FFFFFF !important;
-        border: 1px solid rgba(30,26,23,.05) !important; 
-        box-shadow: 0 8px 20px rgba(30,26,23,0.04) !important; 
-        opacity: 1 !important; 
-        z-index: 3 !important; 
-    }
-    
-    .feature-item.card-next { 
-        transform: translateY(6px) scale(0.95) !important; 
-        background-color: #F8F3E8 !important; 
-        border: none !important;
-        box-shadow: none !important; 
-        filter: none !important;
-        opacity: 1 !important; 
-        z-index: 2 !important; 
-        pointer-events: none; 
-    }
-    
-    /* Hidden Cards */
-    .feature-item.card-hidden { 
-        transform: translateY(12px) scale(0.90) !important; 
-        background-color: #F8F3E8 !important; 
-        border: none !important;
-        box-shadow: none !important; 
-        filter: none !important;
-        opacity: 0 !important; 
-        z-index: 1 !important; 
-        pointer-events: none; 
-    }
-    .feature-item.card-prev { 
-        transform: translateY(12px) scale(0.90) !important; 
-        background-color: #F8F3E8 !important; 
-        border: none !important;
-        box-shadow: none !important; 
-        filter: none !important;
-        opacity: 0 !important; 
-        z-index: 1 !important; 
-        pointer-events: none; 
-    }
     /*  7. CARD TYPOGRAPHY & ICON                 */
     
     .feature-icon { 

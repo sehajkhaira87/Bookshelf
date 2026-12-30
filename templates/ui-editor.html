@@ -2,7 +2,7 @@
 {% from 'pyq-preview-button.html' import preview_button %}
 {% set workspace_role = 'ui_editor' %}
 {% set workspace_title = 'UI editor' %}
-{% set workspace_subtitle = 'Manage website snowfall, PDF previews, and departments.' %}
+{% set workspace_subtitle = 'Manage website snowfall, homepage cards, PDF previews, and departments.' %}
 {% set active_page = 'appearance' %}
 {% set page_title = workspace_title %}
 {% set page_description = workspace_subtitle %}
@@ -45,6 +45,27 @@
                         <div id="snowfallPreview" aria-hidden="true"></div>
                         <figcaption>Snowfall preview</figcaption>
                     </figure>
+                </div>
+            </section>
+            <section class="role-panel surface editor-setting-panel" aria-labelledby="pageCardsHeading">
+                <div class="panel-heading"><h2 id="pageCardsHeading">Paper page cards</h2><p>Turn the four cards on the phone homepage into paper pages that fold and turn.</p></div>
+                <div class="editor-setting-panel-body">
+                    <form action="{{ url_for(route_prefix ~ 'save_page_cards') }}" method="post">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="revision" value="{{ revisions.page_cards_enabled }}">
+                        <fieldset{% if unavailable %} disabled{% endif %}>
+                            <legend class="sr-only">Paper page card settings</legend>
+                            <div class="editor-field picker-field picker-control">
+                                <label id="page-cards-enabled-label" for="pageCardsEnabled">Paper page cards</label>
+                                <select id="pageCardsEnabled" name="page_cards_enabled" aria-describedby="pageCardsHelp">
+                                    <option value="off"{% if not page_cards_enabled %} selected{% endif %}>Off</option>
+                                    <option value="on"{% if page_cards_enabled %} selected{% endif %}>On</option>
+                                </select>
+                                <p class="field-help" id="pageCardsHelp">Saving On shows them to every phone visitor. Off shows the simple cards.</p>
+                            </div>
+                            <button type="submit" class="{{ 'primary' if admin_editor else 'primary-button' }}">Save card setting</button>
+                        </fieldset>
+                    </form>
                 </div>
             </section>
             <section class="role-panel surface editor-setting-panel pyq-preview-panel" aria-labelledby="pyqPreviewHeading">

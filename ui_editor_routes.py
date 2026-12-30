@@ -52,6 +52,9 @@ def register_routes(app, admin_required, csrf_protected):
     def ui_editor_save_pyq_preview():
         return save_effect('pyq_preview_enabled', service.save_pyq_preview, 'PDF preview', 'pyqPreviewHeading')
 
+    def ui_editor_save_page_cards():
+        return save_effect('page_cards_enabled', service.save_page_cards, 'Paper page cards', 'pageCardsHeading')
+
     def save_effect(field, save, label, anchor=None):
         try:
             save(request.form.get(field), current_actor_email(), request.form.get('revision'))
@@ -87,6 +90,7 @@ def register_routes(app, admin_required, csrf_protected):
         ('', 'GET', ui_editor_dashboard),
         ('/save', 'POST', ui_editor_save),
         ('/pyq-preview', 'POST', ui_editor_save_pyq_preview),
+        ('/page-cards', 'POST', ui_editor_save_page_cards),
         ('/departments', 'POST', ui_editor_add_department),
     ):
         protected_view = csrf_protected(view) if method == 'POST' else view
