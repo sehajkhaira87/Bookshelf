@@ -394,11 +394,17 @@ body{
 
 /*  5. PAGE 1: HERO ARTWORK (IMAGES & GLOW)*/
 
+/* The cat is placed from these too, so it stays on its shelf at every size. */
+.hero-visual{
+    --shelf-top: clamp(50px, 15vh, 150px);
+    --shelf-width: min(42vw, 650px);
+}
+
 .hero-image{
     position: absolute;
-    top: clamp(50px, 15vh, 150px);
+    top: var(--shelf-top);
     right: -5px;
-    width: min(42vw, 650px);
+    width: var(--shelf-width);
     display: flex;
     justify-content: flex-end;
     will-change: transform;
@@ -425,15 +431,16 @@ body{
 
 .cat{
     position: absolute;
-    top: clamp(82px, 20vh, 195px);
-    right: clamp(100px, 16vw, 240px);
-    width: min(10vw, 120px);
+    top: calc(var(--shelf-top) + var(--shelf-width) * .076);
+    right: calc(var(--shelf-width) * .361 - 5px);
+    width: calc(var(--shelf-width) * .215);
     z-index: 20;
     will-change: transform;
 }
 
 .cat img{
-    width: 140px;
+    display: block;
+    width: 100%;
 }
 
 /* Hero Glow Effects */
@@ -1233,7 +1240,7 @@ body.mobile-exit {
     .features-container { padding: 20px 30px; }
     .hero-text { top: 60px; }
     .hero-title { font-size: clamp(3rem, 15vh, 100px); }
-    .hero-image { width: min(35vw, 400px); }
+    .hero-visual { --shelf-width: min(35vw, 400px); }
 }
 .features-track, 
 .hero-visual {
@@ -1378,14 +1385,13 @@ body.mobile-exit {
     
     .cat { 
         position: absolute; 
-        top: 9%;    
+        top: 11%;    
         right: 35%;  
-        width: min(55px, 19%) !important; 
+        width: 19%; 
         z-index: 20; 
     }
     
     .cat img { 
-        width: 100% !important; 
         filter: drop-shadow(0 4px 6px rgba(30,26,23,.28)); 
     }
 
