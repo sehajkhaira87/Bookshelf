@@ -35,7 +35,7 @@
             <label id="resource-semester-label" for="resource-semester">Semester</label>
             <select id="resource-semester" name="semester"{% if branch == 'as' %} disabled{% endif %}>
                 <option value="">All semesters</option>
-                {% for value in range(1, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}
+                {% for value in range(3, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}
             </select>
         </div>
         <button type="submit">Search</button>
