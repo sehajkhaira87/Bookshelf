@@ -25,11 +25,11 @@
 
 .bulb picture, .hero-image picture, .gndec-logo-wrap picture { display: contents; }
 
-/* Homepage heading only. One weight; the range stops browsers faking a bold. */
+/* Homepage heading only. Fraunces SemiBold (SIL OFL 1.1, see font/Fraunces-OFL.txt). */
 @font-face {
-    font-family: "Instrument Serif";
-    src: url("font/InstrumentSerif-Regular.ttf") format("truetype");
-    font-weight: 100 900;
+    font-family: "Fraunces";
+    src: url("font/fraunces-semibold-latin.woff2") format("woff2");
+    font-weight: 600;
     font-style: normal;
     font-display: swap;
 }
@@ -344,13 +344,18 @@ body{
 .hero-title{
     display: flex;
     flex-direction: column;
-    font-family: "Instrument Serif", serif;
+    font-family: "Fraunces", serif;
     font-size: clamp(4rem, min(9vw, 18vh), 210px);
     line-height: .95;
     letter-spacing: -0.03em;
     word-spacing: 0.15em;
     color: #1E1A17;
     margin: 0;
+}
+
+/* Keep the heading clear of the bookshelf on smaller laptops and tablets. */
+@media (min-width: 821px) and (max-width: 1200px) {
+    .hero-text .hero-title { font-size: 6vw; }
 }
 
 .hero-title .char{
