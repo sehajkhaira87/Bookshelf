@@ -242,6 +242,24 @@ def home():
     )
 
 
+def render_policy(template):
+    officers = os.getenv('BOOKSHELF_GRIEVANCE_OFFICER', '').strip() or 'Santa Singh, Sehaj Khaira'
+    return render_template(template, legal_contact={
+        'officers': [name.strip() for name in officers.split(',') if name.strip()],
+        'email': os.getenv('BOOKSHELF_CONTACT_EMAIL', '').strip() or 'support.bookshelf@gmail.com',
+    })
+
+
+@app.get('/terms')
+def terms():
+    return render_policy('terms.html')
+
+
+@app.get('/privacy')
+def privacy():
+    return render_policy('privacy.html')
+
+
 def signed_in_dashboard():
     if is_administrator():
         return 'admin_dashboard'

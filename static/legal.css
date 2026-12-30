@@ -1,0 +1,75 @@
+@font-face {
+    font-family: "Newsreader";
+    src: url("font/newsreader-latin.woff2") format("woff2");
+    font-weight: 300 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Inter";
+    src: url("font/inter-latin-variable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-padding-top: 24px; }
+
+body {
+    margin: 0;
+    background: #FFFDF9;
+    color: #3B2F24;
+    font: 16px/1.65 "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+a { color: #7A5712; text-underline-offset: 3px; }
+a:hover { color: #241B12; }
+a:focus-visible, .legal-table:focus-visible { outline: 2px solid #B4862A; outline-offset: 3px; }
+
+.legal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 24px;
+    border-bottom: 1px solid #E8DFD0;
+}
+
+.legal-header a { display: inline-block; padding: 8px 0; color: #241B12; text-decoration: none; }
+.legal-header > a { font: 400 24px/1.2 "Newsreader", Georgia, serif; }
+.legal-header nav { display: flex; gap: 24px; font-size: 15px; }
+.legal-header a:hover, .legal-header a[aria-current] { text-decoration: underline; }
+
+main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+
+h1, h2 { color: #241B12; font-family: "Newsreader", Georgia, serif; font-weight: 400; line-height: 1.2; }
+h1 { margin: 0 0 8px; font-size: clamp(36px, 7vw, 48px); letter-spacing: -.02em; }
+h2 { margin: 44px 0 12px; font-size: 26px; }
+p { margin: 0 0 16px; }
+ul { margin: 0 0 16px; padding-left: 22px; }
+li + li { margin-top: 6px; }
+.legal-date { margin-bottom: 32px; color: #75675A; font-size: 14px; }
+
+.legal-table { margin-bottom: 20px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.55; }
+th, td { padding: 12px 16px 12px 0; border-bottom: 1px solid #E8DFD0; text-align: left; vertical-align: top; }
+tbody th { width: 38%; color: #241B12; font-weight: 500; }
+
+.legal-contact { margin-top: 48px; padding-top: 4px; border-top: 1px solid #E8DFD0; }
+.legal-contact h2 { margin-top: 28px; }
+.legal-contact a { overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+    main { padding-top: 36px; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr, tbody th, td { display: block; width: 100%; }
+    tr { padding: 14px 0; border-bottom: 1px solid #E8DFD0; }
+    tbody th, td { padding: 0; border: 0; }
+    tbody th { margin-bottom: 4px; }
+}
+
+@media print {
+    .legal-header nav { display: none; }
+    main { max-width: none; padding: 24px 0; }
+}
