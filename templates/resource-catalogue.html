@@ -5,7 +5,7 @@
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} · Bookshelf</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='books.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='books.css', v='2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css', v='7') }}">
     {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
@@ -35,7 +35,7 @@
             <label id="resource-semester-label" for="resource-semester">Semester</label>
             <select id="resource-semester" name="semester"{% if branch == 'as' %} disabled{% endif %}>
                 <option value="">All semesters</option>
-                {% for value in range(1, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}
+                {% for value in range(3, 9) %}<option value="{{ value }}"{% if semester == value|string %} selected{% endif %}>Semester {{ value }}</option>{% endfor %}
             </select>
         </div>
         <button type="submit">Search</button>

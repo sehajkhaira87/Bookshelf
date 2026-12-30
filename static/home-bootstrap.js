@@ -263,7 +263,7 @@
                 bulb, core,
                 optional('creators-shelf.js?v=2', '[CreatorsBook]'),
                 optional('grid-bg.js?v=3', '[Grid]'),
-                optional('page-wheel.js?v=3', '[PageWheel]'),
+                optional('page-wheel.js?v=4', '[PageWheel]'),
                 optional('page2-narrative.js', '[PageNarrative]')
             ]);
             const book = core.then(() => load(base + 'three.js?v=3', 'module')).catch(error => console.error('[Book3D]', error));

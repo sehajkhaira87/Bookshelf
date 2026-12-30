@@ -258,6 +258,17 @@ def uses_ldap_student_profile(user):
     return provider == 'ldap'
 
 
+def _login_response(destination, *, error=None, status=200):
+    target = url_for(destination)
+    if request.accept_mimetypes.best == 'application/json':
+        if error:
+            return jsonify(error=error), status
+        return jsonify(redirect_url=target)
+    if error:
+        flash(error, 'error')
+    return redirect(target)
+
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'GET':
@@ -276,8 +287,7 @@ def login():
 
     if not identifier or not password:
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='missing_credentials')
-        flash('Please enter your CRN and password.', 'error')
-        return redirect(url_for('login'))
+        return _login_response('login', error='Please enter your CRN and password.', status=400)
 
     admin_emails = app.config['ADMIN_EMAILS']
     directory_name = None
@@ -302,8 +312,7 @@ def login():
             user = verify_student_login(identifier, password)
     except LoginUnavailableError:
         log_event('auth.login_unavailable', level=logging.ERROR, provider=provider)
-        flash("Sign-in is temporarily unavailable. Please try again shortly.", "error")
-        return redirect(url_for('login'))
+        return _login_response('login', error='Sign-in is temporarily unavailable. Please try again shortly.', status=503)
 
     email = normalize_email(user.get('email')) if user else ''
     directory_admin_allowed = app.config['LDAP_ALLOW_ADMIN_LOGIN'] and linked_directory_account
@@ -313,14 +322,12 @@ def login():
             message = 'Directory sign-in failed. Check your credentials or contact Bookshelf support.'
         else:
             message = 'Incorrect CRN or password. Please try again.'
-        flash(message, 'error')
-        return redirect(url_for('login'))
+        return _login_response('login', error=message, status=401)
 
     if user.get('is_banned'):
         log_event('auth.login_failed', level=logging.WARNING, provider=provider,
                   reason='account_suspended', actor_id=user.get('id'))
-        flash("This account has been banned. Contact an administrator for help.", "error")
-        return redirect(url_for('login'))
+        return _login_response('login', error='This account has been banned. Contact an administrator for help.', status=403)
 
     session.clear()
     session.permanent = True
@@ -335,7 +342,7 @@ def login():
             admin_auth.update(directory_id=directory.directory_id, subject_id=identity.subject_id)
         session['admin_auth'] = admin_auth
         log_event('auth.login_succeeded', provider=provider)
-        return redirect(url_for('admin_dashboard'))
+        return _login_response('admin_dashboard')
 
     directory_crn = identifier.strip() if directory else None
     session['user'] = {
@@ -349,7 +356,7 @@ def login():
     if directory_name:
         session['user']['ldap_display_name'] = directory_name
     log_event('auth.login_succeeded', provider=provider)
-    return redirect(url_for('dashboard'))
+    return _login_response('dashboard')
 
 
 @app.get('/auth/google')

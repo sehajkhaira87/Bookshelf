@@ -61,9 +61,9 @@ body {
 }
 
 @font-face {
-    font-family: "Bookshelf Library Sign";
-    src: url("font/Canela-Light-Trial.otf") format("opentype");
-    font-weight: 400;
+    font-family: "Newsreader";
+    src: url("font/newsreader-latin.woff2") format("woff2");
+    font-weight: 300 400;
     font-style: normal;
     font-display: swap;
 }
@@ -73,10 +73,10 @@ body {
     position: absolute;
     z-index: 1;
     transform: translate(-50%, -50%);
-    font-family: "Bookshelf Library Sign", Georgia, serif;
+    font-family: "Newsreader", Georgia, serif;
     font-size: 11px;
     line-height: 1;
-    font-weight: 500;
+    font-weight: 350;
     white-space: nowrap;
     color: #DAC69A;
     -webkit-text-stroke: .16px #48301B96;
@@ -154,7 +154,7 @@ body {
     bottom: 44px;
     left: 50%;
     transform: translateX(-50%);
-    font-family: "Canela", serif;
+    font-family: serif;
     font-style: italic;
     font-size: 16px;
     color: rgba(245,239,228,.5);
@@ -212,7 +212,7 @@ body {
 }
 
 .login-formside h1 {
-    font-family: "Canela", serif;
+    font-family: serif;
     font-size: 32px;
     font-weight: 500;
     color: #241B12;
@@ -241,6 +241,10 @@ body {
     max-width: 300px;
     margin-left: auto;
     margin-right: auto;
+}
+
+.login-feedback {
+    width: 100%;
 }
 
 .login-alert {
@@ -284,6 +288,103 @@ body {
     color: #241B12;
     transition: all 0.3s ease;
     outline: none;
+}
+
+.login-password-group {
+    position: relative;
+}
+
+.login-password-group .login-input {
+    padding-right: 52px;
+}
+
+/* Edge adds its own eye button. */
+.login-password-group .login-input::-ms-reveal {
+    display: none;
+}
+
+.login-password-toggle {
+    position: absolute;
+    inset: 0 2px 0 auto;
+    width: 48px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: #7A7268;
+    cursor: pointer;
+    transition: color 0.25s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.login-password-toggle[hidden] {
+    display: none;
+}
+
+.login-password-toggle:focus-visible {
+    outline: 2px solid #B4862A;
+    outline-offset: -6px;
+}
+
+.login-password-toggle[aria-pressed="true"] {
+    color: #241B12;
+}
+
+@media (hover: hover) {
+    .login-password-toggle:hover {
+        color: #241B12;
+    }
+}
+
+/* The closed lid flips up to open the eye. */
+.login-eye {
+    overflow: visible;
+    transition: transform 0.2s ease;
+}
+
+.login-password-toggle:active .login-eye {
+    transform: scale(0.9);
+}
+
+.login-eye-lid,
+.login-eye-lashes {
+    transform-origin: 12px 12px;
+    transition: transform 0.36s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease;
+}
+
+/* Keep the line the same thickness while the lid flips. */
+.login-eye-lid {
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1.5px;
+}
+
+/* login.js moves the eye, so only its fade is animated here. */
+.login-eye-iris {
+    opacity: 0;
+    transition: opacity 0.16s ease;
+}
+
+[aria-pressed="true"] .login-eye-lid {
+    transform: scaleY(-1);
+}
+
+[aria-pressed="true"] .login-eye-lashes {
+    opacity: 0;
+    transform: scaleY(0.7);
+}
+
+[aria-pressed="true"] .login-eye-iris {
+    opacity: 1;
+    transition-delay: 0.1s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-eye,
+    .login-eye * {
+        transition: none;
+    }
 }
 
 .login-input::placeholder {

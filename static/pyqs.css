@@ -1,8 +1,8 @@
 /* Student PYQ catalogue only. Shared glass styles remain opt-in on the back link. */
 @font-face {
-    font-family: "Bookshelf PYQ Canela";
-    src: url("font/CanelaDeck-Regular-Trial.otf") format("opentype");
-    font-weight: 400;
+    font-family: "Newsreader";
+    src: url("font/newsreader-latin.woff2") format("woff2");
+    font-weight: 300 400;
     font-style: normal;
     font-display: swap;
 }
@@ -71,7 +71,7 @@ body.pyqs-page {
 .pyqs-page .page-title h1 {
     margin: 0 0 10px;
     color: var(--pyq-ink);
-    font-family: "Bookshelf PYQ Canela", "Canela", Georgia, serif;
+    font-family: "Newsreader", Georgia, serif;
     font-size: 42px;
     font-weight: 400;
     line-height: 1.15;
@@ -192,7 +192,7 @@ body.pyqs-page {
 .pyqs-page .pyq-empty-icon svg { width: 28px; height: 28px; }
 .pyqs-page .pyq-empty-state h2 {
     margin: 0 0 9px;
-    font-family: "Bookshelf PYQ Canela", "Canela", Georgia, serif;
+    font-family: "Newsreader", Georgia, serif;
     font-size: 25px;
     font-weight: 400;
     line-height: 1.3;

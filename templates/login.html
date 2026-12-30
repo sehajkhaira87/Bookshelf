@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login — Bookshelf</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='login.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='login.css', v='6') }}">
     {% include 'site-effects.html' %}
 </head>
 
@@ -32,11 +32,11 @@
                     <h1>Welcome back</h1>
                     <p class="login-subtext">Enter your CRN and password to pick up right where you left off.</p>
 
-                    {% with messages = get_flashed_messages(with_categories=true) %}
-                        {% for category, message in messages %}
-                            <div class="login-alert login-alert--{{ category }}" role="alert">{{ message }}</div>
+                    <div id="login-feedback" class="login-feedback" role="alert">
+                        {% for category, message in get_flashed_messages(with_categories=true) %}
+                            <div class="login-alert login-alert--{{ category }}">{{ message }}</div>
                         {% endfor %}
-                    {% endwith %}
+                    </div>
 
                     <form method="POST" action="{{ url_for('login') }}" class="login-custom-form">
                         {% if config['LDAP_AUTH'] %}
@@ -46,8 +46,15 @@
                             <input type="text" name="username" class="login-input" placeholder="CRN" aria-label="CRN" required autocomplete="username">
                         </div>
                         
-                        <div class="login-input-group">
+                        <div class="login-input-group login-password-group">
                             <input type="password" name="password" class="login-input" placeholder="Password" aria-label="Password" required autocomplete="current-password">
+                            <button type="button" class="login-password-toggle" aria-label="Show password" aria-pressed="false" hidden>
+                                <svg class="login-eye" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                                    <path class="login-eye-lashes" d="M6.3 15.9 5 17.8M12 17.7v2.3M17.7 15.9 19 17.8"/>
+                                    <circle class="login-eye-iris" cx="12" cy="12.6" r="3.4" fill="currentColor" stroke="none"/>
+                                    <path class="login-eye-lid" d="M2.6 12a10.6 10.6 0 0 0 18.8 0"/>
+                                </svg>
+                            </button>
                         </div>
 
                         <button type="submit" class="login-submit-hero">
@@ -67,7 +74,7 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='login.js') }}"></script>
+    <script src="{{ url_for('static', filename='login.js', v='3') }}"></script>
 
 </body>
 
