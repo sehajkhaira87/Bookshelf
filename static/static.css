@@ -35,9 +35,9 @@
 }
 
 @font-face {
-    font-family: "Canela";
-    src: url("/static/font/Canela-Light-Trial.otf") format("opentype");
-    font-weight: 300;
+    font-family: "Newsreader";
+    src: url("font/newsreader-latin.woff2") format("woff2");
+    font-weight: 300 400;
     font-style: normal;
     font-display: swap;
 }
@@ -1041,8 +1041,8 @@ body.mobile-exit {
 .p2-quote{
     position: relative;
     margin: 0 0 13px;
-    font-family: "Canela",serif;
-    font-weight: 400;
+    font-family: "Newsreader",serif;
+    font-weight: 350;
     font-size: clamp(20px,2vw,28px);
     line-height: 1.2;
     letter-spacing: -.015em;
@@ -1145,8 +1145,8 @@ body.mobile-exit {
 .p2-layer.is-lit .p2-stat{ opacity: 1; transform: none; }
 
 .p2-stat-value{
-    font-family: "Canela",serif;
-    font-weight: 400;
+    font-family: "Newsreader",serif;
+    font-weight: 350;
     font-size: clamp(23px,2.25vw,34px);
     line-height: 1;
     letter-spacing: -.01em;

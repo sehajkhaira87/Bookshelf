@@ -61,9 +61,9 @@ body {
 }
 
 @font-face {
-    font-family: "Bookshelf Library Sign";
-    src: url("font/Canela-Light-Trial.otf") format("opentype");
-    font-weight: 400;
+    font-family: "Newsreader";
+    src: url("font/newsreader-latin.woff2") format("woff2");
+    font-weight: 300 400;
     font-style: normal;
     font-display: swap;
 }
@@ -73,10 +73,10 @@ body {
     position: absolute;
     z-index: 1;
     transform: translate(-50%, -50%);
-    font-family: "Bookshelf Library Sign", Georgia, serif;
+    font-family: "Newsreader", Georgia, serif;
     font-size: 11px;
     line-height: 1;
-    font-weight: 500;
+    font-weight: 350;
     white-space: nowrap;
     color: #DAC69A;
     -webkit-text-stroke: .16px #48301B96;
@@ -154,7 +154,7 @@ body {
     bottom: 44px;
     left: 50%;
     transform: translateX(-50%);
-    font-family: "Canela", serif;
+    font-family: serif;
     font-style: italic;
     font-size: 16px;
     color: rgba(245,239,228,.5);
@@ -212,7 +212,7 @@ body {
 }
 
 .login-formside h1 {
-    font-family: "Canela", serif;
+    font-family: serif;
     font-size: 32px;
     font-weight: 500;
     color: #241B12;
