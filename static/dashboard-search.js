@@ -43,6 +43,11 @@
   let reflectionRight = 54, reflectionY = 26, reflectionStrength = 0;
   const pad = 18;
   const baseDisplacement = 104;
+  // iPadOS and "Request Desktop Website" report a Mac, but Macs have no touch points.
+  const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const useGlassLens = () => appleTouch && host === dock;
+  let glassLens, repaintFrame;
 
   function filterNode(name, attributes) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -106,8 +111,287 @@
     lensSize = `${width}/${height}`;
   }
 
+  // Safari on iPhone and iPad does not draw the SVG lens correctly. There, the page is
+  // painted once into a texture and WebGL applies the same bend as fitLensFilter().
+  const lensShader = `
+    precision highp float;
+    uniform sampler2D page;
+    uniform vec2 size, offset, pageSize;
+    uniform float ratio;
+    vec3 bend(vec2 point) {
+      vec2 fromCentre = point - size * .5;
+      float radius = size.y * .5;
+      float halfFlat = max(0., size.x * .5 - radius);
+      float bevel = min(19., radius * .58);
+      vec2 curve = vec2(sign(fromCentre.x) * max(0., abs(fromCentre.x) - halfFlat), fromCentre.y);
+      float reach = length(curve);
+      float edge = radius - reach;
+      vec2 normal = reach > 0. ? curve / reach : vec2(0.);
+      float cap = abs(normal.x);
+      float progress = clamp(edge / bevel, 0., 1.);
+      float rolloff = edge < 0. ? max(0., 1. + edge / 18.) : pow(1. - progress, 1.65);
+      vec2 shift = -vec2(.045, .105) * fromCentre * progress - normal * (22. + 20. * cap) * rolloff;
+      return vec3(shift, .72 * (.6 + .4 * cap) * rolloff);
+    }
+    vec3 bent(vec2 point) {
+      return texture2D(page, (point + bend(point).xy - offset) / pageSize).rgb;
+    }
+    void main() {
+      vec2 point = vec2(gl_FragCoord.x / ratio, size.y - gl_FragCoord.y / ratio);
+      vec3 soft = vec3(0.);
+      float total = 0.;
+      for (int row = -2; row <= 2; row++) {
+        for (int col = -2; col <= 2; col++) {
+          vec2 step = vec2(float(col), float(row)) * 1.6;
+          float weight = exp(-dot(step, step) / 5.445);
+          soft += bent(point + step) * weight;
+          total += weight;
+        }
+      }
+      gl_FragColor = vec4(mix(soft / total, bent(point), bend(point).z), 1.);
+    }`;
+
+  function createGlassLens() {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'dashboard-search-glass-canvas';
+    const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false});
+    if (!gl) return null;
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, 'attribute vec2 corner; void main() { gl_Position = vec4(corner, 0., 1.); }'],
+      [gl.FRAGMENT_SHADER, lensShader]
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+    const corner = gl.getAttribLocation(program, 'corner');
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+    const uniforms = {};
+    for (const name of ['size', 'offset', 'pageSize', 'ratio']) uniforms[name] = gl.getUniformLocation(program, name);
+    canvas.addEventListener('webglcontextlost', () => {
+      // The frosted surface underneath stays visible until search is opened again.
+      glassLens = undefined;
+      clearLens();
+    });
+    return {canvas, gl, uniforms, maxTexture:Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE))};
+  }
+
+  function opaqueBackground(node) {
+    for (; node; node = node.parentElement) {
+      const colour = getComputedStyle(node).backgroundColor;
+      if (colour !== 'transparent' && !/, 0\)$/.test(colour)) return colour;
+    }
+    return '#f7f3ea';
+  }
+
+  const inlineIcons = new Map();
+  function inlineIcon(node, style, width, height) {
+    const copy = node.cloneNode(true);
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    copy.setAttribute('width', width);
+    copy.setAttribute('height', height);
+    copy.style.color = style.color;
+    const source = new XMLSerializer().serializeToString(copy);
+    if (!inlineIcons.has(source)) {
+      const image = new Image();
+      image.src = `data:image/svg+xml,${encodeURIComponent(source)}`;
+      inlineIcons.set(source, image);
+    }
+    return inlineIcons.get(source);
+  }
+
+  function paintImage(context, image, x, y, width, height, fit) {
+    if (!image.complete) {
+      image.addEventListener('load', queueRepaint, {once:true});
+      return;
+    }
+    const ratio = image.naturalWidth && image.naturalHeight ? image.naturalWidth / image.naturalHeight : 0;
+    if (fit === 'contain' && ratio) {
+      const fitted = Math.min(width, height * ratio);
+      x += (width - fitted) / 2;
+      y += (height - fitted / ratio) / 2;
+      width = fitted;
+      height = fitted / ratio;
+    }
+    try {
+      context.drawImage(image, x, y, width, height);
+    } catch {
+      // A broken image is left out, as it is on the page.
+    }
+  }
+
+  function paintText(context, node, style, origin) {
+    const range = document.createRange();
+    const lines = [];
+    for (const {0:word, index} of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const rect = range.getClientRects()[0];
+      if (!rect) continue;
+      const line = lines.at(-1);
+      if (line && Math.abs(line.top - rect.top) < 2) {
+        line.text += ` ${word}`;
+        line.right = rect.right;
+      } else lines.push({text:word, left:rect.left, right:rect.right, top:rect.top, height:rect.height});
+    }
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.fillStyle = style.color;
+    for (const line of lines) {
+      const text = style.textTransform === 'uppercase' ? line.text.toUpperCase() : line.text;
+      const metrics = context.measureText(text);
+      const ascent = metrics.fontBoundingBoxAscent, descent = metrics.fontBoundingBoxDescent;
+      context.save();
+      context.translate(line.left - origin.left, line.top - origin.top + (line.height - ascent - descent) / 2 + ascent);
+      // Matching the measured width also covers letter spacing.
+      context.scale((line.right - line.left) / metrics.width, 1);
+      context.fillText(text, 0, 0);
+      context.restore();
+    }
+  }
+
+  function paintNode(context, node, origin, alpha) {
+    if (node.matches('script, style, iframe, canvas, .notification-panel')) return;
+    const style = getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return;
+    if (node !== backdrop) alpha *= Number(style.opacity);
+    if (!alpha) return;
+    context.globalAlpha = alpha;
+    const rect = node.getBoundingClientRect();
+    const x = rect.left - origin.left, y = rect.top - origin.top, {width, height} = rect;
+    if (node !== backdrop && width && height) {
+      const corner = style.borderTopLeftRadius;
+      const radius = Math.min(width / 2, height / 2,
+        corner.includes('%') ? parseFloat(corner) / 100 * Math.min(width, height) : parseFloat(corner) || 0);
+      const border = style.borderTopStyle === 'none' ? 0 : parseFloat(style.borderTopWidth) || 0;
+      const outline = inset => {
+        context.beginPath();
+        if (context.roundRect) context.roundRect(x + inset, y + inset, width - 2 * inset, height - 2 * inset, Math.max(0, radius - inset));
+        else context.rect(x + inset, y + inset, width - 2 * inset, height - 2 * inset);
+      };
+      outline(0);
+      context.fillStyle = style.backgroundColor;
+      context.fill();
+      const colours = style.backgroundImage.startsWith('linear-gradient') && style.backgroundImage.match(/rgba?\([^)]+\)/g);
+      if (colours) {
+        const gradient = context.createLinearGradient(x, y, x, y + height);
+        colours.forEach((colour, index) => gradient.addColorStop(index / Math.max(1, colours.length - 1), colour));
+        context.fillStyle = gradient;
+        context.fill();
+      }
+      if (border) {
+        outline(border / 2);
+        context.lineWidth = border;
+        context.strokeStyle = style.borderTopColor;
+        context.stroke();
+      }
+      if (node instanceof HTMLImageElement) paintImage(context, node, x, y, width, height, style.objectFit);
+      if (node instanceof SVGSVGElement) {
+        paintImage(context, inlineIcon(node, style, width, height), x, y, width, height);
+        return;
+      }
+    }
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE) paintNode(context, child, origin, alpha);
+      else if (child.nodeType === Node.TEXT_NODE && child.data.trim()) {
+        context.globalAlpha = alpha;
+        paintText(context, child, style, origin);
+      }
+    }
+  }
+
+  function paintPage() {
+    const {gl, uniforms, maxTexture} = glassLens;
+    const origin = backdrop.getBoundingClientRect();
+    const scale = Math.min(2, devicePixelRatio, maxTexture / origin.width, maxTexture / origin.height);
+    const page = document.createElement('canvas');
+    page.width = Math.round(origin.width * scale);
+    page.height = Math.round(origin.height * scale);
+    const context = page.getContext('2d');
+    context.fillStyle = opaqueBackground(backdrop);
+    context.fillRect(0, 0, page.width, page.height);
+    context.scale(page.width / origin.width, page.height / origin.height);
+    paintNode(context, backdrop, origin, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, page);
+    gl.uniform2f(uniforms.pageSize, origin.width, origin.height);
+    glassLens.pageHeight = origin.height;
+    page.width = page.height = 0;
+  }
+
+  function queueRepaint() {
+    if (repaintFrame) return;
+    repaintFrame = requestAnimationFrame(() => {
+      repaintFrame = undefined;
+      if (!lensCopy || lensCopy !== glassLens?.canvas) return;
+      paintPage();
+      queueLensTracking();
+    });
+  }
+
+  // Safari moves the page before scripts hear about it. On fast scrolls, aim about one
+  // frame ahead so the glass does not trail behind.
+  function scrollLead(track, position, limit, now) {
+    const elapsed = now - track.time;
+    if (elapsed >= 4) {
+      const speed = elapsed < 100 ? (position - track.position) / elapsed : 0;
+      // Slow down and turn faster than speeding up, to keep overshoot small.
+      const slowing = speed * track.speed <= 0 || Math.abs(speed) < Math.abs(track.speed);
+      track.speed += (speed - track.speed) * (slowing ? .75 : .5);
+      if (Math.abs(track.speed) < .02) track.speed = 0;
+      track.position = position;
+      track.time = now;
+    }
+    // Slow scrolling already looks right, so the lead fades in with speed.
+    const strength = Math.max(0, Math.min(1, (Math.abs(track.speed) - .3) / .7));
+    const lead = Math.max(-40, Math.min(40, track.speed * 16 * strength));
+    return Math.max(0, Math.min(limit, position + lead)) - Math.max(0, Math.min(limit, position));
+  }
+
+  function drawGlass() {
+    const {canvas, gl, uniforms} = glassLens;
+    const source = backdrop.getBoundingClientRect();
+    if (source.height !== glassLens.pageHeight) paintPage();
+    const sample = canvas.getBoundingClientRect();
+    const lead = scrollLead(glassLens.track, scrollY, document.documentElement.scrollHeight - innerHeight, performance.now());
+    gl.uniform2f(uniforms.offset, source.left - sample.left, source.top - sample.top - lead);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function showGlassLens() {
+    glassLens ??= createGlassLens();
+    if (!glassLens) return;
+    const {canvas, gl, uniforms} = glassLens;
+    const width = lensSample.offsetWidth, height = lensSample.offsetHeight;
+    const ratio = Math.min(3, devicePixelRatio);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(uniforms.size, width, height);
+    gl.uniform1f(uniforms.ratio, ratio);
+    glassLens.track = {position:scrollY, time:performance.now(), speed:0};
+    lensCopy = canvas;
+    lensSample.replaceChildren(canvas);
+    paintPage();
+    drawGlass();
+    optics.dataset.ready = '';
+  }
+
   function alignLens() {
     if (!lensCopy) return;
+    if (lensCopy === glassLens?.canvas) {
+      drawGlass();
+      return;
+    }
     const source = backdrop.getBoundingClientRect();
     const sample = lensSample.getBoundingClientRect();
     lensCopy.style.transform = `translate3d(${source.left - sample.left}px,${source.top - sample.top}px,0)`;
@@ -124,15 +408,17 @@
     scrollFrame = null;
     if ((mode === 'dock' && host === dock) || !lensCopy) return;
     alignLens();
-    if (time < settleBy) scrollFrame = requestAnimationFrame(trackLens);
+    const leading = lensCopy === glassLens?.canvas && glassLens.track.speed;
+    if (time < settleBy || leading) scrollFrame = requestAnimationFrame(trackLens);
   }
 
   function queueLensTracking() {
     if ((mode === 'dock' && host === dock) || !lensCopy) return;
-    if (host === dock) {
+    if (host === dock && lensCopy !== glassLens?.canvas) {
       queueViewportUpdate();
       return;
     }
+    // Drawing on for a moment also covers browsers that show each WebGL frame one draw late.
     settleBy = performance.now() + 240;
     if (!scrollFrame) scrollFrame = requestAnimationFrame(trackLens);
   }
@@ -141,6 +427,11 @@
     if (reducedTransparency.matches) return;
     clearLens();
     surface.style.setProperty('--dashboard-search-optics-width', `${host.clientWidth}px`);
+    lensSample.classList.toggle('dashboard-search-glass-sample', useGlassLens());
+    if (useGlassLens()) {
+      showGlassLens();
+      return;
+    }
     lensCopy = backdrop.cloneNode(true);
     lensCopy.classList.add('dashboard-search-lens-copy');
     lensCopy.querySelector('#step-dept')?.setAttribute('data-lens-departments', '');
@@ -437,6 +728,8 @@
     if (open) {
       dismiss.hidden = false;
       updateViewport();
+      // Pick up anything on the page that was still fading when search opened.
+      queueRepaint();
       showResults();
       if (focusInput) input.focus({preventScroll:true});
     } else {
@@ -489,7 +782,7 @@
     // Desktop keeps one optical layer mounted through the entire morph.
     if (host === desktop) {
       queueDesktopLensRefresh();
-    } else if (!reducedTransparency.matches && window.requestIdleCallback) {
+    } else if (!appleTouch && !reducedTransparency.matches && window.requestIdleCallback) {
       requestIdleCallback(() => {
         if (mode === 'dock') fitLensFilter(host.clientWidth + 2 * pad, host.clientHeight + 2 * pad);
       });

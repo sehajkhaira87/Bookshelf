@@ -63,6 +63,11 @@
   animation:none !important; box-shadow:none !important; border-radius:0; overflow:hidden !important; }
 .dashboard-search-lens-copy [data-lens-departments] { position:relative; display:flex; flex-direction:column; }
 .dashboard-search-lens-copy .selection-step.hidden { display:none !important; }
+.dashboard-search-lens-sample.dashboard-search-glass-sample { inset:0; filter:none; }
+.dashboard-search-glass-canvas { display:block; width:100%; height:100%; }
+/* The finished lens covers the frosted surface, so its live blur would be wasted work. */
+[data-search-mode=search] .dashboard-search-surface:has(.dashboard-search-glass-canvas) {
+  -webkit-backdrop-filter:none; backdrop-filter:none; }
 .dashboard-search-lens-definitions { position:absolute; pointer-events:none; }
 .dashboard-search-rim-sweep { position:absolute; inset:0; z-index:4; border-radius:inherit; padding:1px;
   pointer-events:none; opacity:0; }
