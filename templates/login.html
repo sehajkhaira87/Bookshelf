@@ -33,11 +33,11 @@
                     <h1>Welcome back</h1>
                     <p class="login-subtext">Enter your CRN and password to pick up right where you left off.</p>
 
-                    {% with messages = get_flashed_messages(with_categories=true) %}
-                        {% for category, message in messages %}
-                            <div class="login-alert login-alert--{{ category }}" role="alert">{{ message }}</div>
+                    <div id="login-feedback" class="login-feedback" role="alert">
+                        {% for category, message in get_flashed_messages(with_categories=true) %}
+                            <div class="login-alert login-alert--{{ category }}">{{ message }}</div>
                         {% endfor %}
-                    {% endwith %}
+                    </div>
 
                     <form method="POST" action="{{ url_for('login') }}" class="login-custom-form">
                         {% if config['LDAP_AUTH'] %}
@@ -68,7 +68,7 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='login.js') }}"></script>
+    <script src="{{ url_for('static', filename='login.js', v='2') }}"></script>
 
 </body>
 

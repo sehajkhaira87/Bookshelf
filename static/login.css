@@ -235,6 +235,10 @@ body {
     margin-right: auto;
 }
 
+.login-feedback {
+    width: 100%;
+}
+
 .login-alert {
     width: 100%;
     margin: -14px 0 8px;

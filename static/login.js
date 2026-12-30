@@ -1,3 +1,49 @@
+(() => {
+    const form = document.querySelector('.login-custom-form');
+    const feedback = document.getElementById('login-feedback');
+    if (!form || !feedback || !window.fetch) return;
+
+    const submit = form.querySelector('button[type="submit"]');
+    const password = form.elements.password;
+
+    function showError(message) {
+        const alert = document.createElement('div');
+        alert.className = 'login-alert login-alert--error';
+        alert.textContent = message;
+        feedback.replaceChildren(alert);
+        password.value = '';
+        password.focus();
+    }
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        submit.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        feedback.replaceChildren();
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body: new URLSearchParams(new FormData(form)),
+            });
+            const isJson = response.headers.get('Content-Type')?.includes('application/json');
+            const result = isJson ? await response.json() : null;
+            if (response.ok && result?.redirect_url) {
+                window.location.replace(result.redirect_url);
+                return;
+            }
+            showError(result?.error || 'Sign-in could not be completed. Refresh this page and try again.');
+        } catch {
+            showError('Could not reach Bookshelf. Please try again.');
+        } finally {
+            submit.disabled = false;
+            form.removeAttribute('aria-busy');
+        }
+    });
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
     const googleBtn = document.getElementById('googleSignIn');
     
