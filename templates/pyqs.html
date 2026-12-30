@@ -58,7 +58,7 @@
         </header>
 
         {% if not admin %}
-        {% with endpoint='pyqs', branch=pyq_context.get('branch', ''), semester=pyq_context.get('semester', ''), show_pyqs_tab=true %}
+        {% with endpoint='pyqs', branch=pyq_context.get('branch', ''), semester=pyq_context.get('semester', '') %}
         {% include 'study-material-tabs.html' %}
         {% endwith %}
         {% endif %}

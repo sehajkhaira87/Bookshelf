@@ -1,8 +1,14 @@
 <nav class="library-tabs" aria-label="Study materials">
-    {% if show_pyqs_tab|default(false) %}
-    <a href="{{ url_for('pyqs', branch=branch, semester=semester or none) }}"{% if endpoint == 'pyqs' %} aria-current="page"{% endif %}>PYQs</a>
-    {% endif %}
-    {% for target, label in [('notes', 'Notes'), ('assignments', 'Assignments'), ('mst_papers', 'MST Papers'), ('books', 'Digital Books')] %}
+    {% for target, label in [('pyqs', 'PYQs'), ('notes', 'Notes'), ('assignments', 'Assignments'), ('mst_papers', 'MST Papers'), ('books', 'Digital Books')] %}
     <a href="{{ url_for(target, branch=branch, semester=semester or none) }}"{% if endpoint == target %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
 </nav>
+<script>
+    // Switching tabs replaces the page, so one Back returns to the dashboard.
+    document.querySelector('.library-tabs').addEventListener('click', event => {
+        const tab = event.target.closest('a');
+        if (!tab || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        window.location.replace(tab.href);
+    });
+</script>
