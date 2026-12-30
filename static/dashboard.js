@@ -1,11 +1,15 @@
 
+// The browser keeps the login referrer on Back and reload, so check how we got here.
+const arrivedFromLogin = /login|auth/.test(document.referrer)
+    && performance.getEntriesByType('navigation')[0]?.type === 'navigate';
+
 document.addEventListener("DOMContentLoaded", () => {
     const loader = document.getElementById("loader");
     const overlay = document.getElementById("onboardingOverlay");
     const sidebar = document.querySelector(".sidebar");
     const mainContent = document.querySelector(".main-content");
 
-    if (document.referrer.includes("login") || document.referrer.includes("auth")) {
+    if (arrivedFromLogin) {
         sessionStorage.removeItem("dashboard_visited");
     }
 
@@ -43,11 +47,21 @@ let selectionScrollFrame;
 const dashboardContent = document.querySelector('.main-content');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function scrollToSelection(step) {
+// Remember the choice so coming back from a resource page does not start over.
+const SELECTION_KEY = 'dashboard_selection';
+function saveSelection() {
+    if (selectedDepartment) {
+        sessionStorage.setItem(SELECTION_KEY, JSON.stringify([selectedDepartment, selectedSemester]));
+    } else {
+        sessionStorage.removeItem(SELECTION_KEY);
+    }
+}
+
+function scrollToSelection(step, instant = false) {
     cancelAnimationFrame(selectionScrollFrame);
     selectionScrollFrame = requestAnimationFrame(() => {
         step.scrollIntoView({
-            behavior: reducedMotion.matches ? 'auto' : 'smooth',
+            behavior: instant ? 'instant' : reducedMotion.matches ? 'auto' : 'smooth',
             block: 'start'
         });
     });
@@ -76,6 +90,7 @@ function resetSelections(department = '') {
     window.scrollTo({top: window.scrollY, behavior: 'instant'});
     selectedDepartment = department;
     selectedSemester = '';
+    saveSelection();
     deptCards.forEach(card => {
         card.classList.toggle('selected', card.dataset.dept === department);
         card.classList.toggle('dimmed', Boolean(department) && card.dataset.dept !== department);
@@ -94,13 +109,13 @@ function revealSemesters() {
     semStep.classList.add('visible');
 }
 
-function revealCategories(message) {
+function revealCategories(message, instant = false) {
     instructionText.textContent = message;
     instructionText.style.opacity = 1;
     categoryStep.inert = false;
     categoryStep.classList.remove('hidden');
     categoryStep.classList.add('visible');
-    scrollToSelection(categoryStep);
+    scrollToSelection(categoryStep, instant);
 }
 
 deptCards.forEach(card => {
@@ -224,6 +239,7 @@ async function showFirstYear(open) {
         allDepartments.hidden = !open;
         if (open) {
             selectedDepartment = 'as';
+            saveSelection();
             revealCategories('Applied Science selected. What do you need?');
             allDepartments.focus({preventScroll:true});
         } else {
@@ -257,6 +273,7 @@ semCards.forEach(card => {
     card.addEventListener('click', () => {
         clearTimeout(categoryRevealTimer);
         selectedSemester = card.dataset.semester;
+        saveSelection();
         semCards.forEach(c => {
             c.classList.remove('selected');
             c.classList.add('dimmed');
@@ -294,6 +311,51 @@ categoryCards.forEach(card => {
         if (selectedSemester) target.searchParams.set('semester', selectedSemester);
         window.location.assign(target.href);
     });
+});
+
+function restoreSelection() {
+    if (arrivedFromLogin) sessionStorage.removeItem(SELECTION_KEY);
+    let saved;
+    try {
+        saved = JSON.parse(sessionStorage.getItem(SELECTION_KEY));
+    } catch {
+        saved = null;
+    }
+    if (!Array.isArray(saved)) return;
+    const [department, semester] = saved;
+
+    if (department === 'as') {
+        resetSelections('as');
+        setFirstYearLayout(true);
+        departmentGrid.inert = true;
+        appliedCard.disabled = true;
+        allDepartments.hidden = false;
+        revealCategories('Applied Science selected. What do you need?', true);
+        return;
+    }
+
+    if (![...deptCards].some(card => card.dataset.dept === department)) return;
+    resetSelections(department);
+    appliedNote.hidden = true;
+    allDepartments.hidden = false;
+    revealSemesters();
+    const semesterCard = [...semCards].find(card => card.dataset.semester === semester);
+    if (!semesterCard) {
+        scrollToSelection(semStep, true);
+        return;
+    }
+    selectedSemester = semester;
+    saveSelection();
+    semCards.forEach(card => {
+        card.classList.toggle('selected', card === semesterCard);
+        card.classList.toggle('dimmed', card !== semesterCard);
+    });
+    revealCategories('Semester selected. What do you need?', true);
+}
+restoreSelection();
+// Back can show the page exactly as it was left, still saying "Loading".
+window.addEventListener('pageshow', event => {
+    if (event.persisted) restoreSelection();
 });
 
 document.querySelectorAll('.dept-card[data-dept], .category-card').forEach(card => {
