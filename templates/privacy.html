@@ -1,0 +1,67 @@
+{% extends 'legal-layout.html' %}
+{% block title %}Privacy Policy{% endblock %}
+{% block content %}
+<p>This policy explains what personal information Bookshelf collects, why we need it and what you can do about it. Bookshelf is a digital library for students of Guru Nanak Dev Engineering College (GNDEC), Ludhiana. “We” means the team that runs it. We don’t sell your information or show advertising.</p>
+
+<h2>What we collect and why</h2>
+<div class="legal-table" tabindex="0" role="region" aria-label="Information we collect">
+<table>
+    <thead><tr><th scope="col">Information</th><th scope="col">Why we use it</th></tr></thead>
+    <tbody>
+        <tr><th scope="row">CRN and password</th><td>To sign you in. {% if config['LDAP_AUTH'] %}We send your password to the college directory to check it, and Bookshelf does not store it.{% else %}We store your password only as a one-way hash.{% endif %}</td></tr>
+        <tr><th scope="row">Name, email address and directory ID</th><td>To create your account and recognise you when you return. When you sign in through the college directory, these details come from there.</td></tr>
+        <tr><th scope="row">URN, department and semester</th><td>To complete your student profile and manage accounts.</td></tr>
+        <tr><th scope="row">Files you upload, their details and any removal reason you give</th><td>To review, publish and manage contributions, and to work out contribution points.</td></tr>
+        <tr><th scope="row">Which notes and assignments you download while signed in</th><td>To count how many students use a file.</td></tr>
+        <tr><th scope="row">When you were last active</th><td>To show administrators who is currently online. We update this while a Bookshelf page is open and visible.</td></tr>
+        <tr><th scope="row">Notifications, warnings, suspensions, badges and roles</th><td>To run the site and enforce the <a href="{{ url_for('terms') }}">Terms</a>.</td></tr>
+        <tr><th scope="row">Sign-in, error and administrative records, linked to an account ID where relevant</th><td>To keep the site secure, fix problems and see who made a change.</td></tr>
+        <tr><th scope="row">Messages you send us</th><td>To reply and resolve your request.</td></tr>
+    </tbody>
+</table>
+</div>
+<p>Administrators can sign in with Google, which gives us their name, email address and basic profile.</p>
+<p>We use this information to provide the service you asked for, with your consent, or where the law requires or allows it. You can choose not to provide it, but we can’t give you an account without the details needed to sign you in.</p>
+
+<h2>Who can see it</h2>
+<ul>
+    <li><strong>Other signed-in users</strong> can see the name, URN and points of students in the contribution rankings.</li>
+    <li><strong>Anyone who can open the library</strong> can see files after they are published. Remove personal details from a file before you upload it.</li>
+    <li><strong>Administrators and student managers</strong> can see the account and contribution information they need for their role.</li>
+    <li><strong>Service providers</strong> that host our site, database and files process information for us. Their servers may be outside India.</li>
+    <li><strong>The college, courts or authorities</strong> may receive information when the law requires it, or when it is needed to deal with misuse.</li>
+</ul>
+<p>Some pages load fonts from Google and code from jsDelivr and unpkg. Your browser sends those services your IP address and basic browser details. Their own privacy policies apply.</p>
+
+<h2 id="cookies">Cookies and browser storage</h2>
+<p>We use one essential cookie to keep you signed in and protect forms. It lasts up to 31 days after your last visit, or until you sign out. Your browser also stores small preferences, such as your theme and whether you have seen the search guide. We don’t use advertising or analytics cookies.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+    <li><strong>Account and activity information:</strong> while your account exists, unless you ask us to erase it sooner.</li>
+    <li><strong>Uploaded files:</strong> until they are removed. We then keep a record of the contribution and its removal, without the file.</li>
+    <li><strong>Technical logs:</strong> normally up to 30 days.</li>
+    <li><strong>Administrative history:</strong> for as long as we need it for security and accountability.</li>
+</ul>
+<p>We may keep information longer when the law requires it or to resolve a complaint.</p>
+
+<h2>How we protect it</h2>
+<p>We limit access by role, keep uploads private until they are approved, protect forms against forged requests and record important administrative changes. No system is completely secure. If a breach affects your personal information, we will tell you and the authorities as the law requires.</p>
+
+<h2 id="rights">Your choices and rights</h2>
+<p>Write to either Grievance Officer below, from the email address on your account if you can, to:</p>
+<ul>
+    <li>get a summary of the personal information we hold about you and who we have shared it with</li>
+    <li>correct, complete or update it</li>
+    <li>have it erased, unless we must keep it by law</li>
+    <li>withdraw your consent, which may mean closing your account</li>
+    <li>name someone to exercise these rights for you if you die or become unable to</li>
+</ul>
+<p>We may need to check who you are first. If we don’t resolve your complaint, you can take it to the Data Protection Board of India once the relevant provisions of the Digital Personal Data Protection Act, 2023 are in force.</p>
+
+<h2>Students under 18</h2>
+<p>If you are under 18, ask your parent or guardian to read this policy and agree before you use Bookshelf. They can contact us about your information at any time. We don’t use students’ information for targeted advertising.</p>
+
+<h2>Changes to this policy</h2>
+<p>If we change this policy, we’ll update the date at the top and announce important changes on Bookshelf.</p>
+{% endblock %}

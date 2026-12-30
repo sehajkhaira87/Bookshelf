@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} · Bookshelf</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='legal.css', v='1') }}">
+</head>
+<body>
+<header class="legal-header">
+    <a href="{{ url_for('home') }}">Bookshelf</a>
+    <nav aria-label="Policies">
+        <a href="{{ url_for('terms') }}"{% if request.endpoint == 'terms' %} aria-current="page"{% endif %}>Terms</a>
+        <a href="{{ url_for('privacy') }}"{% if request.endpoint == 'privacy' %} aria-current="page"{% endif %}>Privacy</a>
+    </nav>
+</header>
+<main>
+    <h1>{{ self.title() }}</h1>
+    <p class="legal-date">In effect from 31 December 2026</p>
+    {% block content %}{% endblock %}
+    <section id="contact" class="legal-contact">
+        <h2>{% block contact_title %}Contact and complaints{% endblock %}</h2>
+        <p>
+            <strong>{{ legal_contact.officers|join(' and ') }}, Grievance Officer{{ 's' if legal_contact.officers|length > 1 }}</strong><br>
+            Bookshelf, Guru Nanak Dev Engineering College, Ludhiana, Punjab, India<br>
+            <a href="mailto:{{ legal_contact.email }}">{{ legal_contact.email }}</a>
+        </p>
+        <p>Tell us what happened and include a link or the title of any file involved. We acknowledge complaints within 24 hours and resolve them within 7 days. Some reports are handled faster:</p>
+        <ul>
+            <li>Content that breaks the upload rules in our <a href="{{ url_for('terms') }}#uploads">Terms</a>: within 36 hours.</li>
+            <li>Intimate images, or content impersonating someone: within 2 hours.</li>
+        </ul>
+    </section>
+</main>
+</body>
+</html>

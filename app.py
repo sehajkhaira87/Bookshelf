@@ -247,6 +247,24 @@ def home():
     )
 
 
+def render_policy(template):
+    officers = os.getenv('BOOKSHELF_GRIEVANCE_OFFICER', '').strip() or 'Santa Singh, Sehaj Khaira'
+    return render_template(template, legal_contact={
+        'officers': [name.strip() for name in officers.split(',') if name.strip()],
+        'email': os.getenv('BOOKSHELF_CONTACT_EMAIL', '').strip() or 'support.bookshelf@gmail.com',
+    })
+
+
+@app.get('/terms')
+def terms():
+    return render_policy('terms.html')
+
+
+@app.get('/privacy')
+def privacy():
+    return render_policy('privacy.html')
+
+
 def signed_in_dashboard():
     if is_administrator():
         return 'admin_dashboard'
@@ -1833,10 +1851,20 @@ def library_search_suggestions():
         app.logger.warning('Search suggestions are temporarily unavailable')
         return jsonify(items=[]), 503
     by_category = {row['category']: row for row in rows}
-    return jsonify(items=[
-        {'title': by_category[kind]['title'], 'category': label}
-        for kind, (_, label) in library_search.GROUPS.items() if kind in by_category
-    ][:3])
+    items = []
+    for kind, (_, label) in library_search.GROUPS.items():
+        row = by_category.get(kind)
+        if not row:
+            continue
+        if kind == 'pyq':
+            open_url = _pyq_open_url(row)
+        else:
+            _set_resource_open_links([row], 'open_resource_pdf', kind)
+            open_url = row['open_url']
+        # A record without a usable file still leads to its matching results.
+        items.append({'title': row['title'], 'category': label,
+                      'url': open_url or url_for('search_library', q=query, category=kind)})
+    return jsonify(items=items[:3])
 
 
 @app.get('/api/site-effects')
