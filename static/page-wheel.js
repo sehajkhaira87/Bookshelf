@@ -73,7 +73,7 @@
         card.appendChild(chip);
 
         const label = document.createElement('div');
-        label.style.cssText = `position:absolute;font-family:"Instrument Serif",serif;font-size:26px;font-weight:400;color:#F4EFE3;white-space:nowrap;opacity:0;pointer-events:none;letter-spacing:0.01em;transition:opacity .5s ease;`;
+        label.style.cssText = `position:absolute;font-family:"Canela",serif;font-size:26px;font-weight:400;color:#F4EFE3;white-space:nowrap;opacity:0;pointer-events:none;letter-spacing:0.01em;transition:opacity .5s ease;`;
         label.textContent = item.label;
         stage.appendChild(label);
 

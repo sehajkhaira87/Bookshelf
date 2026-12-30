@@ -22,7 +22,7 @@
 .user-manager-workspace .student-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
 .user-manager-workspace .student-card { padding: 24px; min-width: 0; }
 .user-manager-workspace .student-card-header { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px 11px; align-items: start; }
-.user-manager-workspace .student-avatar { display: grid; place-items: center; background: #fff4d2; color: #7b5b25; width: 40px; height: 40px; border-radius: 13px; font-family: "Instrument Serif", Georgia, serif; font-size: 23px; }
+.user-manager-workspace .student-avatar { display: grid; place-items: center; background: #fff4d2; color: #7b5b25; width: 40px; height: 40px; border-radius: 13px; font-family: Canela, Georgia, serif; font-size: 23px; }
 .user-manager-workspace .student-identity { min-width: 0; }
 .user-manager-workspace .student-identity h3 { font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .user-manager-workspace .student-identity p { font-size: 12px; color: var(--role-muted); overflow-wrap: anywhere; margin-top: 3px; }

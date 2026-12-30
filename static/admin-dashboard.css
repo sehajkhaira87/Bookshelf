@@ -5,6 +5,13 @@
     font-display: swap;
 }
 
+@font-face {
+    font-family: Canela;
+    src: url("font/CanelaDeck-Regular-Trial.otf") format("opentype");
+    font-weight: 400;
+    font-display: swap;
+}
+
 :root {
     --canvas: #f4f6ef;
     --surface: #fdfef9;
@@ -200,7 +207,7 @@ body.admin-app {
 
 .admin-content { max-width: 1536px; min-width: 0; margin-inline: auto; padding: 38px clamp(20px, 3.5vw, 52px) 58px; }
 .admin-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 28px; }
-.admin-app h1 { font-family: "Instrument Serif", Georgia, serif; font-size: clamp(36px, 4vw, 58px); font-weight: 400; letter-spacing: -.015em; line-height: 1.07; }
+.admin-app h1 { font-family: Canela, Georgia, serif; font-size: clamp(36px, 4vw, 58px); font-weight: 400; letter-spacing: -.045em; line-height: 1.07; }
 .admin-heading p { margin-top: 9px; color: var(--muted); }
 .admin-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 .admin-back { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 12px; color: var(--muted); font-size: 13px; text-decoration: none; }

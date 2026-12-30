@@ -3,7 +3,7 @@
 {% set workspace_title = 'User manager' %}
 {% set workspace_subtitle = 'Help students thrive. Keep shared study materials useful and trustworthy.' %}
 {% block role_styles %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='user-manager.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='user-manager.css', v='2') }}">
 {% endblock %}
 {% macro form_context() -%}
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

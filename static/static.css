@@ -25,6 +25,23 @@
 
 .bulb picture, .hero-image picture, .gndec-logo-wrap picture { display: contents; }
 
+/* Homepage heading only. One weight; the range stops browsers faking a bold. */
+@font-face {
+    font-family: "Instrument Serif";
+    src: url("font/InstrumentSerif-Regular.ttf") format("truetype");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Canela";
+    src: url("/static/font/Canela-Light-Trial.otf") format("opentype");
+    font-weight: 300;
+    font-style: normal;
+    font-display: swap;
+}
+
 *{
     margin: 0;
     padding: 0;
@@ -327,7 +344,7 @@ body{
 .hero-title{
     display: flex;
     flex-direction: column;
-    font-family: "Instrument Serif";
+    font-family: "Instrument Serif", serif;
     font-size: clamp(4rem, min(9vw, 18vh), 210px);
     line-height: .95;
     letter-spacing: -0.03em;
@@ -1019,7 +1036,7 @@ body.mobile-exit {
 .p2-quote{
     position: relative;
     margin: 0 0 13px;
-    font-family: "Instrument Serif",serif;
+    font-family: "Canela",serif;
     font-weight: 400;
     font-size: clamp(20px,2vw,28px);
     line-height: 1.2;
@@ -1123,7 +1140,7 @@ body.mobile-exit {
 .p2-layer.is-lit .p2-stat{ opacity: 1; transform: none; }
 
 .p2-stat-value{
-    font-family: "Instrument Serif",serif;
+    font-family: "Canela",serif;
     font-weight: 400;
     font-size: clamp(23px,2.25vw,34px);
     line-height: 1;

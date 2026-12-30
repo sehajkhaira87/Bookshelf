@@ -60,12 +60,20 @@ body {
     --library-light-radius: 170px;
 }
 
+@font-face {
+    font-family: "Bookshelf Library Sign";
+    src: url("font/Canela-Light-Trial.otf") format("opentype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
 /* Lettering is positioned in the photograph's recessed doorway panel. */
 .login-library-sign {
     position: absolute;
     z-index: 1;
     transform: translate(-50%, -50%);
-    font-family: "Instrument Serif", Georgia, serif;
+    font-family: "Bookshelf Library Sign", Georgia, serif;
     font-size: 11px;
     line-height: 1;
     font-weight: 500;
@@ -146,9 +154,9 @@ body {
     bottom: 44px;
     left: 50%;
     transform: translateX(-50%);
-    font-family: "Instrument Serif", serif;
+    font-family: "Canela", serif;
     font-style: italic;
-    font-size: 18px;
+    font-size: 16px;
     color: rgba(245,239,228,.5);
     text-align: center;
     white-space: nowrap;
@@ -204,8 +212,8 @@ body {
 }
 
 .login-formside h1 {
-    font-family: "Instrument Serif", serif;
-    font-size: 38px;
+    font-family: "Canela", serif;
+    font-size: 32px;
     font-weight: 500;
     color: #241B12;
     margin-bottom: 8px;
