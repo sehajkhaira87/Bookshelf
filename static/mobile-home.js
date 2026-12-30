@@ -33,6 +33,10 @@
     selector.max = String(cards.length - 1);
     let index = 0, gesture = null, position = 0, target = 0, velocity = 0;
     let frame = null, lastTime = 0, tap = null, announce = false;
+    // Present only while paper pages are switched on; otherwise the cards swipe as a simple stack.
+    const pages = window.bookshelfPaperPages?.({
+        cards, track, rail, selector, mobile, reduced, select, current: () => index, busy: () => Boolean(gesture)
+    });
 
     function render() {
         cards.forEach((card, i) => {
@@ -40,9 +44,11 @@
                 card.removeAttribute('aria-hidden');
                 return;
             }
-            card.classList.toggle('card-active', i === index);
-            card.classList.toggle('card-next', i === (index + 1) % cards.length);
-            card.classList.toggle('card-hidden', i !== index && i !== (index + 1) % cards.length);
+            if (!pages) {
+                card.classList.toggle('card-active', i === index);
+                card.classList.toggle('card-next', i === (index + 1) % cards.length);
+                card.classList.toggle('card-hidden', i !== index && i !== (index + 1) % cards.length);
+            }
             card.setAttribute('aria-hidden', String(i !== index));
         });
         selector.value = String(index);
@@ -95,8 +101,9 @@
         if (frame === null) frame = requestAnimationFrame(tick);
     }
 
-    function select(value, glide = true, notify = true) {
+    function select(value, glide = true, notify = true, direction = 0) {
         const goal = clamp(Math.round(value));
+        pages?.show(goal, direction || (goal < index ? 1 : -1), glide);
         stop(); index = goal; render(); announce = notify;
         if (glide && !reduced.matches && !document.hidden && Math.abs(goal - position) > .0004) {
             tap = { from: position, to: goal, started: null };
@@ -118,19 +125,31 @@
     function cancelGesture() {
         const old = clearGesture();
         if (old?.kind === 'bar') select(old.previous, false, false);
+        else if (old && pages) { pages.drop(); pages.release(); }
     }
 
     // Original swipe thresholds, wrapping and CSS card transitions are unchanged.
     track.addEventListener('pointerdown', event => {
         if (!mobile.matches || !event.isPrimary || event.button !== 0 || gesture) return;
+        pages?.grab(event.clientX, event.clientY);
         gesture = { kind: 'card', element: track, id: event.pointerId, x: event.clientX, y: event.clientY };
         track.setPointerCapture(event.pointerId);
+    }, { passive: true });
+    if (pages) track.addEventListener('pointermove', event => {
+        if (gesture?.kind === 'card' && event.pointerId === gesture.id) pages.drag(event.clientX, event.clientY);
     }, { passive: true });
     track.addEventListener('pointerup', event => {
         if (!mobile.matches || gesture?.kind !== 'card' || event.pointerId !== gesture.id) return;
         const dx = event.clientX - gesture.x;
         const dy = event.clientY - gesture.y;
         clearGesture();
+        if (pages) {
+            const direction = pages.drop();
+            if (!direction) { pages.release(); return; }
+            pages.learned();
+            select((index - direction + cards.length) % cards.length, true, true, direction);
+            return;
+        }
         if (Math.abs(dx) < 30 || Math.abs(dx) < Math.abs(dy)) return;
         select((index + (dx < 0 ? 1 : -1) + cards.length) % cards.length);
     }, { passive: true });
@@ -138,6 +157,7 @@
     selector.addEventListener('pointerdown', event => {
         if (!mobile.matches || !event.isPrimary || event.button !== 0 || gesture) return;
         event.preventDefault();
+        pages?.learned();
         stop(); target = position; velocity = 0;
         gesture = { kind: 'bar', element: selector, id: event.pointerId, x: event.clientX, moved: false, previous: index };
         selector.setPointerCapture(event.pointerId);
@@ -159,22 +179,22 @@
         element.addEventListener('pointercancel', cancelGesture);
         element.addEventListener('lostpointercapture', () => { if (gesture?.element === element) cancelGesture(); });
     }
-    selector.addEventListener('input', () => { if (mobile.matches && !gesture) select(Number(selector.value)); });
+    selector.addEventListener('input', () => { if (mobile.matches && !gesture) { pages?.learned(); select(Number(selector.value)); } });
     selector.addEventListener('keydown', event => {
         if (!mobile.matches) return;
         const next = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? index + 1
             : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? index - 1
             : event.key === 'Home' ? 0 : event.key === 'End' ? cards.length - 1 : null;
-        if (next !== null) { event.preventDefault(); select(next); }
+        if (next !== null) { event.preventDefault(); pages?.learned(); select(next); }
         else if (event.key === 'Escape') cancelGesture();
     });
     function resetMotion() {
-        cancelGesture(); stop(); target = index; finish(); render();
+        cancelGesture(); stop(); target = index; finish(); render(); pages?.reset();
     }
     mobile.addEventListener('change', resetMotion);
     reduced.addEventListener('change', () => { if (reduced.matches) resetMotion(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) resetMotion(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetMotion(); else pages?.wait(); });
     window.addEventListener('blur', cancelGesture);
     window.addEventListener('pagehide', resetMotion);
-    render(); paint();
+    render(); pages?.reset(); paint();
 })();

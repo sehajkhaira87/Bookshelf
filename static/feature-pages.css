@@ -1,0 +1,126 @@
+/* Paper pages for the phone homepage (feature-pages.js folds them). Switched on in the UI editor. */
+.feature-finger,
+.feature-flap {
+    display: none;
+}
+
+@media (max-width: 820px) {
+    .feature-item > * {
+        animation: none !important;
+    }
+
+    .feature-item {
+        --paper: #FFFFFF;
+        position: absolute;
+        top: 0;
+        left: 2%;
+        width: 96%;
+        height: min(160px, calc(var(--cards-height) - 22px));
+        z-index: 4;
+        flex: none;
+        flex-direction: column;
+        justify-content: center;
+        gap: 9px;
+        padding: 14px 20px;
+        box-sizing: border-box;
+        border-radius: 7px 18px 18px 7px;
+        background: linear-gradient(90deg, rgba(120,85,40,.11), transparent 16px) var(--paper);
+        filter: drop-shadow(0 1px 1px rgba(74,52,24,.10)) drop-shadow(0 6px 12px rgba(74,52,24,.07));
+        text-align: center;
+        opacity: 1 !important;
+        cursor: grab;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .feature-item img { pointer-events: none; }
+
+    /* Resting places until the script is ready. */
+    .feature-item.card-next { --paper: #FAF3E7; z-index: 3; transform: translateY(5px); }
+    .feature-item.card-hidden { --paper: #F4E9D6; z-index: 2; transform: translateY(10px); }
+    .feature-item.card-hidden ~ .card-hidden { --paper: #ECDEC4; z-index: 1; transform: translateY(15px); }
+
+    .feature-flap {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 2%;
+        width: 96%;
+        height: min(160px, calc(var(--cards-height) - 22px));
+        filter: drop-shadow(0 2px 5px rgba(60,40,14,.24));
+        pointer-events: none;
+    }
+    .feature-flap-paper {
+        position: absolute;
+        inset: 0;
+        border-radius: 7px 18px 18px 7px;
+        transform-origin: 0 0;
+    }
+
+    /* Only the front card shows its content. The next one fades in, line by line, with the swipe. */
+    .feature-item :is(.feature-icon, h3, p) { opacity: 0; transform: none; transition: none; }
+    .feature-item.card-active :is(.feature-icon, h3, p) { opacity: 1; }
+    .feature-item .feature-icon { --line: .15; }
+    .feature-item h3 { --line: .45; }
+    .feature-item p { --line: .75; }
+    .feature-item.is-rising :is(.feature-icon, h3, p) {
+        --shown: clamp(0, calc(var(--rise) * 1.75 - var(--line)), 1);
+        opacity: var(--shown);
+        transform: translateY(calc((1 - var(--shown)) * 16px));
+    }
+
+    .feature-finger {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 10;
+        width: 38px;
+        height: 38px;
+        margin: -19px;
+        border: 2px solid rgba(255,255,255,.9);
+        border-radius: 50%;
+        background: rgba(30,26,23,.2);
+        box-shadow: 0 3px 10px rgba(30,26,23,.22);
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .feature-hint {
+        position: absolute;
+        top: 22px;
+        left: 50%;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        transform: translate(-50%, -50%);
+        font: 600 13px "Inter", sans-serif;
+        color: #6B5B45;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .4s ease;
+    }
+    .feature-hint svg { width: 26px; height: 12px; overflow: visible; }
+    .feature-hint path {
+        fill: none;
+        stroke: #B4862A;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        animation: hintArrow 1.5s infinite;
+    }
+    .feature-hint path:nth-child(2) { animation-delay: -.18s; }
+    .feature-hint path:nth-child(1) { animation-delay: -.36s; }
+    @keyframes hintArrow {
+        0%, 100% { opacity: .18; }
+        40% { opacity: 1; }
+    }
+    .f-dot, .feature-dot-indicator { transition: opacity .4s ease; }
+    .show-hint .feature-hint { opacity: 1; }
+    .show-hint :is(.f-dot, .feature-dot-indicator) { opacity: 0; }
+    @media (prefers-reduced-motion: reduce) {
+        .feature-hint path { animation: none; }
+    }
+}

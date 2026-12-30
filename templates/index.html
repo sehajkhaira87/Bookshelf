@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html{% if page_cards %} data-paper-pages{% endif %}>
 <head>
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,13 +9,14 @@
     <link rel="preload" href="{{ url_for('static', filename='font/inter-latin-variable.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ url_for('static', filename='images/hero-background.webp') }}" as="image" media="(min-width: 821px)">
     <link rel="preload" href="{{ url_for('static', filename='models/book.glb') }}" as="fetch" crossorigin media="(min-width: 821px)">
-    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v='11') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v='12') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='feature-pages.css' if page_cards else 'feature-stack.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='home-after-hours.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-book.css', v='2') }}" media="(min-width: 821px)">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-shelf.css', v='2') }}" media="(min-width: 821px)">
     <meta name="view-transition" content="same-origin">
     {% include 'site-effects.html' %}
-    <script src="{{ url_for('static', filename='home-bootstrap.js', v='5') }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
+    <script src="{{ url_for('static', filename='home-bootstrap.js', v='6') }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
 </head>
 
 <body>
