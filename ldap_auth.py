@@ -17,7 +17,9 @@ from database import LoginUnavailableError
 
 TIMEOUT = 5
 ATTRIBUTE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9-]*')
-DISPLAY_NAME_ATTRIBUTES = ('displayName', 'cn')
+# Places a directory may keep a person's name, best first. Grouped attributes are joined.
+NAME_SOURCES = (('displayName',), ('cn',), ('givenName', 'sn'), ('gecos',))
+NAME_ATTRIBUTES = tuple(attribute for source in NAME_SOURCES for attribute in source)
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,8 @@ class LDAPAuth:
             with self._connection(server, self.bind_dn, self.bind_password) as lookup:
                 if not lookup.bind():
                     raise LoginUnavailableError('LDAP search account bind failed.')
-                lookups = self._search(lookup, self.search_base, query, SUBTREE, size_limit=2)
+                lookups = self._search(lookup, self.search_base, query, SUBTREE, size_limit=2,
+                                       extra_attributes=NAME_ATTRIBUTES)
                 if len(lookups) != 1:
                     return None
                 dn = lookups[0].entry_dn
@@ -122,13 +125,15 @@ class LDAPAuth:
                     raise LoginUnavailableError('LDAP user bind could not finish.')
 
                 # Confirm the bound DN still identifies the original directory entry.
-                profile_attributes = DISPLAY_NAME_ATTRIBUTES
+                profile_attributes = NAME_ATTRIBUTES
                 if self.email_attribute:
                     profile_attributes += (self.email_attribute,)
                 matches = self._search(user, dn, query, BASE, size_limit=1, extra_attributes=profile_attributes)
                 if len(matches) == 1 and self._subject_id(matches[0]) == subject_id:
                     entry = matches[0]
-                    return LDAPIdentity(subject_id, self._display_name(entry), self._email(entry))
+                    # Some directories do not let people read their own name attributes.
+                    name = self._display_name(lookups[0], username) or self._display_name(entry, username)
+                    return LDAPIdentity(subject_id, name, self._email(entry))
                 return None
         except (LDAPException, OSError, ValueError):
             raise LoginUnavailableError('LDAP connection or search failed.') from None
@@ -177,12 +182,26 @@ class LDAPAuth:
         return str(UUID(raw.decode('ascii')))
 
     @staticmethod
-    def _display_name(entry):
-        for attribute in DISPLAY_NAME_ATTRIBUTES:
+    def _display_name(entry, username):
+        """Return the person's name, skipping attributes that only repeat their CRN or login."""
+        def first_name_value(attribute):
             for raw in entry.entry_raw_attributes.get(attribute, []):
-                name = ' '.join(raw.decode('utf-8', errors='replace').split())
-                if name:
-                    return name[:255]
+                value = raw.decode('utf-8', errors='replace')
+                if attribute == 'gecos':
+                    value = value.split(',', 1)[0]  # The rest holds office and phone details.
+                words = value.split()
+                value = ' '.join(words)
+                # A real name has a word without digits. A CRN or roll number does not.
+                if value.casefold() != username.casefold() and any(
+                    any(map(str.isalpha, word)) and not any(map(str.isdigit, word)) for word in words
+                ):
+                    return value
+            return None
+
+        for source in NAME_SOURCES:
+            name = ' '.join(filter(None, map(first_name_value, source)))
+            if name:
+                return name[:255]
         return None
 
     def _email(self, entry):
