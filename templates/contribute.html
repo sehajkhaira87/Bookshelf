@@ -6,7 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Contribute - BOOKSHELF</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='9') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='hall-of-fame.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='laurel.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='badges.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='hall-of-fame.css', v='2') }}">
     {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}
 </head>
@@ -187,7 +189,9 @@
             </section>
         </main>
     </div>
-<script defer src="{{ url_for('static', filename='hall-of-fame.js', v='1') }}"></script>
+<script defer src="{{ url_for('static', filename='laurel.js', v='1') }}"></script>
+<script defer src="{{ url_for('static', filename='badges.js', v='1') }}"></script>
+<script defer src="{{ url_for('static', filename='hall-of-fame.js', v='2') }}"></script>
 <script defer src="{{ url_for('static', filename='contribute.js', v='10') }}"></script>
 {% include 'student-activity.html' %}
 </body>

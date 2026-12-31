@@ -1,0 +1,45 @@
+/* The laurel wreath drawn by laurel.js, used in the Hall of Fame and around a champion's photo. */
+.hall-wreath svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; will-change: transform; }
+.hall-wreath text { font: 350 46px "Newsreader", Georgia, serif; font-variant-numeric: lining-nums; text-anchor: middle; }
+.hall-halo { position: absolute; inset: -32%; border-radius: 50%; opacity: 0.55; background: radial-gradient(circle, rgba(255, 190, 50, 0.5), rgba(255, 194, 64, 0.34) 26%, rgba(255, 200, 80, 0.15) 46%, rgba(255, 205, 92, 0.04) 60%, transparent 70%); }
+.place-2 .hall-halo { background: radial-gradient(circle, rgba(150, 170, 205, 0.36), rgba(160, 180, 212, 0.16) 38%, transparent 68%); }
+.place-3 .hall-halo { background: radial-gradient(circle, rgba(226, 132, 78, 0.32), rgba(230, 145, 95, 0.14) 38%, transparent 68%); }
+.hall-lit { opacity: 0; visibility: hidden; }
+
+/* An open place keeps its leaves folded until one student wins it. */
+.is-open .hall-leaf { transform: rotate(calc(var(--in) * 20deg)) rotate(var(--r)) scale(0.8, 0.26) rotate(calc(var(--r) * -1)); }
+.is-open svg { opacity: 0.5; }
+.is-open .hall-digit { opacity: 0.75; }
+
+@media (prefers-reduced-motion: no-preference) {
+    /* A leaf starts folded along its own spine, opens from the stem, swings past, and settles. */
+    .is-drawn .hall-leaf { animation: hall-open 1.7s both; animation-delay: calc(var(--wait) + var(--i) * 105ms); }
+    /* Then a light breeze runs along the branch, turning each leaf a little as it passes. */
+    .is-drawn .hall-sway { animation: hall-sway var(--t) ease-in-out infinite; animation-delay: calc(var(--wait) + var(--i) * 230ms + 1.5s); }
+    .is-drawn .hall-stem { stroke-dasharray: 1; animation: hall-stem 1.2s cubic-bezier(0.4, 0, 0.2, 1) both; animation-delay: var(--wait); }
+    .is-drawn .hall-digit { transform-origin: 50px 50px; animation: hall-digit 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--wait) + 0.7s); }
+    .is-drawn .hall-halo { animation: hall-fade 1.2s 1.3s both; }
+    .is-drawn .is-open .hall-leaf { animation: hall-bud 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; animation-delay: calc(var(--wait) + var(--i) * 80ms); }
+    .is-drawn .is-open .hall-sway { animation: none; }
+    .is-drawn .is-open .hall-digit { animation-name: hall-fade; }
+    /* Nothing plays until the card is on screen, and it rests again once it leaves. */
+    .is-drawn:not(.is-live) *, .is-drawn:not(.is-live) { animation-play-state: paused !important; }
+}
+@keyframes hall-open {
+    0% { transform: rotate(calc(var(--in) * 48deg)) rotate(var(--r)) scale(0, 0) rotate(calc(var(--r) * -1)); animation-timing-function: cubic-bezier(0.3, 0.1, 0.3, 1); }
+    38% { transform: rotate(calc(var(--in) * 26deg)) rotate(var(--r)) scale(0.86, 0.24) rotate(calc(var(--r) * -1)); animation-timing-function: cubic-bezier(0.35, 0, 0.3, 1); }
+    66% { transform: rotate(calc(var(--in) * -9deg)) rotate(var(--r)) scale(1.03, 1.05) rotate(calc(var(--r) * -1)); animation-timing-function: ease-in-out; }
+    84% { transform: rotate(calc(var(--in) * 3.5deg)) rotate(var(--r)) scale(1, 0.96) rotate(calc(var(--r) * -1)); animation-timing-function: ease-in-out; }
+    100% { transform: rotate(0deg) rotate(var(--r)) scale(1, 1) rotate(calc(var(--r) * -1)); }
+}
+@keyframes hall-sway {
+    0%, 100% { transform: rotate(0deg) rotate(var(--r)) scale(1, 1) rotate(calc(var(--r) * -1)); }
+    24% { transform: rotate(calc(var(--s) * 1deg)) rotate(var(--r)) scale(1, 0.8) rotate(calc(var(--r) * -1)); }
+    46% { transform: rotate(calc(var(--s) * -0.35deg)) rotate(var(--r)) scale(1, 1) rotate(calc(var(--r) * -1)); }
+    70% { transform: rotate(calc(var(--s) * 0.65deg)) rotate(var(--r)) scale(1, 0.88) rotate(calc(var(--r) * -1)); }
+}
+@keyframes hall-stem { from { stroke-dashoffset: 1; } }
+@keyframes hall-digit { from { opacity: 0; transform: translateY(7px) scale(0.86); } }
+@keyframes hall-fade { from { opacity: 0; } }
+@keyframes hall-bud { from { transform: scale(0); } }
+

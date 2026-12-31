@@ -3,7 +3,7 @@ import re
 from hashlib import sha256
 
 from mysql.connector import Error, errorcode
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from db_agent import create_resources_table
 from mysql_db import get_connection, ensure_column, ensure_index, decode_roles
@@ -149,15 +149,6 @@ def _normalize_email(email):
     normalized = str(email or "").strip().casefold()
     if not normalized or len(normalized) > 255 or "@" not in normalized:
         raise ValueError("A valid email address is required.")
-    return normalized
-
-
-def _normalize_name(value, field_label, maximum=255):
-    normalized = " ".join(str(value or "").split())
-    if len(normalized) < 2 or len(normalized) > maximum:
-        raise ValueError(f"{field_label} must be between 2 and {maximum} characters.")
-    if any(character.isdigit() or ord(character) < 32 for character in normalized):
-        raise ValueError(f"{field_label} contains invalid characters.")
     return normalized
 
 
@@ -353,77 +344,6 @@ def provision_ldap_student(directory_id, subject_id, crn, email, display_name, *
     return get_user_by_ldap_identity(directory_id, subject_id)
 
 
-def update_user_profile(email, preferred_name, department, urn, crn, semester_no):
-    """Validate and persist a student's required onboarding details.
-
-    Returns the updated user dict, None when no such account exists, and raises
-    ValueError for user-correctable validation errors.
-    """
-    normalized_email = _normalize_email(email)
-    normalized_name = _normalize_name(preferred_name, "Full name")
-    normalized_department = str(department or "").strip().upper()
-    from department_service import is_valid_department
-    if not is_valid_department(normalized_department):
-        raise ValueError("Please select a valid department.")
-
-    normalized_urn = _normalize_student_id(urn, "URN")
-    normalized_crn = _normalize_student_id(crn, "CRN")
-    try:
-        normalized_semester = int(semester_no)
-    except (TypeError, ValueError) as error:
-        raise ValueError("Semester must be a number from 1 to 8.") from error
-    if normalized_semester not in range(1, 9):
-        raise ValueError("Semester must be a number from 1 to 8.")
-
-    conn = get_connection()
-    if not conn:
-        return None
-
-    cur = None
-    try:
-        cur = conn.cursor()
-        cur.execute('SELECT id FROM users WHERE LOWER(username)=%s AND email<>%s LIMIT 1',
-                    (normalized_crn.casefold(), normalized_email))
-        if cur.fetchone():
-            raise ValueError('This CRN is already used as an account username.')
-        cur.execute(
-            f"""
-            UPDATE users
-               SET preferred_name = %s,
-                   department = %s,
-                   urn = %s,
-                   crn = %s,
-                   semester_no = %s,
-                   profile_completed = TRUE,
-                   updated_at = CURRENT_TIMESTAMP
-             WHERE email = %s;
-            """,
-            (
-                normalized_name, normalized_department, normalized_urn,
-                normalized_crn, normalized_semester, normalized_email,
-            ),
-        )
-        cur.execute(f'SELECT {USER_SELECT_COLUMNS} FROM users WHERE email=%s', (normalized_email,))
-        updated_user = _user_from_row(cur.fetchone())
-        if not updated_user:
-            conn.rollback()
-            return None
-        conn.commit()
-        logger.info("Completed student profile for %s", normalized_email)
-        return updated_user
-    except ValueError:
-        conn.rollback()
-        raise
-    except Exception:
-        conn.rollback()
-        logger.exception("Could not update user profile for %s", normalized_email)
-        return None
-    finally:
-        if cur:
-            cur.close()
-        conn.close()
-
-
 def verify_student_login(crn, password):
     """Verify a username or student CRN using the account's password hash."""
     identifier = str(crn or "").strip()
@@ -462,6 +382,72 @@ def verify_student_login(crn, password):
     except Exception:
         logger.exception("Could not verify username/CRN login")
         return None
+    finally:
+        if cur:
+            cur.close()
+        conn.close()
+
+
+def update_student_course(email, department, semester_no):
+    """Save the branch and semester a student chose. Their name and CRN come from the college."""
+    from department_service import is_valid_department
+    normalized_department = str(department or '').strip().upper()
+    if not is_valid_department(normalized_department):
+        raise ValueError('Please choose a valid branch.')
+    if str(semester_no) not in {str(number) for number in range(1, 9)}:
+        raise ValueError('Semester must be a number from 1 to 8.')
+
+    conn = get_connection()
+    if not conn:
+        return False
+    cur = None
+    try:
+        cur = conn.cursor()
+        cur.execute('SELECT id FROM users WHERE email = %s AND is_banned = FALSE FOR UPDATE', (_normalize_email(email),))
+        user = cur.fetchone()
+        if user:
+            cur.execute('UPDATE users SET department = %s, semester_no = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s',
+                        (normalized_department, int(semester_no), user[0]))
+        conn.commit()
+        return bool(user)
+    except Exception:
+        conn.rollback()
+        logger.exception('Could not save a student branch and semester')
+        return False
+    finally:
+        if cur:
+            cur.close()
+        conn.close()
+
+
+def change_password(user_id, current_password, new_password):
+    """Replace a Bookshelf password after checking the current one."""
+    if not 12 <= len(new_password) <= 256:
+        raise ValueError('Use a new password with at least 12 characters.')
+    if new_password == current_password:
+        raise ValueError('Choose a password you are not using now.')
+
+    conn = get_connection()
+    if not conn:
+        return False
+    cur = None
+    try:
+        cur = conn.cursor()
+        cur.execute('SELECT password_hash FROM users WHERE id = %s AND is_banned = FALSE FOR UPDATE', (user_id,))
+        row = cur.fetchone()
+        if not row or not row[0] or len(current_password) > 256 or not check_password_hash(row[0], current_password):
+            raise ValueError('Your current password is not correct.')
+        cur.execute('UPDATE users SET password_hash = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s',
+                    (generate_password_hash(new_password), user_id))
+        conn.commit()
+        return True
+    except ValueError:
+        conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        logger.exception('Could not change a password')
+        return False
     finally:
         if cur:
             cur.close()

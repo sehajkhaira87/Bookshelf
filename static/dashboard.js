@@ -5,7 +5,6 @@ const arrivedFromLogin = /login|auth/.test(document.referrer)
 
 document.addEventListener("DOMContentLoaded", () => {
     const loader = document.getElementById("loader");
-    const overlay = document.getElementById("onboardingOverlay");
     const sidebar = document.querySelector(".sidebar");
     const mainContent = document.querySelector(".main-content");
 
@@ -15,7 +14,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (sessionStorage.getItem("dashboard_visited") === "true") {
         if (loader) loader.style.display = "none";
-        if (overlay) overlay.style.display = "none";
         
         if (sidebar) { sidebar.style.animation = "none"; sidebar.style.opacity = "1"; }
         if (mainContent) { mainContent.style.animation = "none"; mainContent.style.opacity = "1"; }
@@ -365,20 +363,6 @@ document.querySelectorAll('.dept-card[data-dept], .category-card').forEach(card 
             card.click();
         }
     });
-});
-
-document.addEventListener('DOMContentLoaded', () => {
-    const form = document.getElementById('onboardingForm');
-
-    if (form) {
-        form.addEventListener('submit', () => {
-            const submitButton = form.querySelector('button[type="submit"]');
-            if (submitButton) {
-                submitButton.disabled = true;
-                submitButton.textContent = 'Saving your details…';
-            }
-        });
-    }
 });
 
 const settingsBtn = document.getElementById('settingsBtn');
