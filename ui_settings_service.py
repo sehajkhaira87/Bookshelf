@@ -18,7 +18,8 @@ SHAPES = {'rounded': {'card_radius': 24, 'small_radius': 12},
           'square': {'card_radius': 4, 'small_radius': 4}}
 DENSITIES = {'comfortable': {'card_gap': 24, 'card_padding': 24},
              'compact': {'card_gap': 16, 'card_padding': 18}}
-SEASONS = {'off': 'Off', 'winter': 'Winter snowfall', 'autumn': 'Autumn leaves', 'lohri': 'Lohri bonfire'}
+SEASONS = {'off': 'Off', 'winter': 'Winter snowfall', 'autumn': 'Autumn leaves', 'lohri': 'Lohri bonfire',
+           'diwali': 'Diwali diyas'}
 EFFECT_LABELS = {'snowfall_enabled': 'snowfall', 'pyq_preview_enabled': 'PDF preview',
                  'page_cards_enabled': 'paper page cards'}
 SETTING_FIELDS = ('dashboard_title', 'dashboard_subtitle', 'banner_text', 'palette', 'card_shape', 'density', 'season', *EFFECT_LABELS)
