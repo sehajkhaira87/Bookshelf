@@ -36,6 +36,9 @@
   let tutorialDismissed = false, tutorialSearch = false;
   let motion = null;
   let suggestionTimer, suggestionRequest;
+  // Each example shows a different kind of search: material, short form, department, code.
+  const searchExamples = ['sem 1 physics notes', 'dbms pyq', 'cse sem 3 notes', 'os assignment', 'btcs 502'];
+  let exampleTimer;
   let viewportFrame;
   let keyboardOffset = 0, resultsDockHeight;
   let lensCopy, lensSize, lensDisplacement, scrollFrame, settleBy, lensRefresh;
@@ -577,6 +580,21 @@
     matches.replaceChildren();
   }
 
+  function showSearchExamples() {
+    clearInterval(exampleTimer);
+    let position = 0;
+    const show = () => { input.placeholder = `Try “${searchExamples[position]}”`; };
+    show();
+    if (reduced.matches) return;
+    // Go through the list once, then rest on the first example.
+    exampleTimer = setInterval(() => {
+      if (mode !== 'search' || input.value) return clearInterval(exampleTimer);
+      position = (position + 1) % searchExamples.length;
+      show();
+      if (!position) clearInterval(exampleTimer);
+    }, 3000);
+  }
+
   function showResults() {
     const query = input.value.trim();
     submit.hidden = !query;
@@ -592,7 +610,7 @@
       try {
         const response = await fetch(url, {signal:request.signal});
         if (!response.ok) return;
-        const {items} = await response.json();
+        const {items, more_url:moreUrl} = await response.json();
         if (request.signal.aborted || mode !== 'search' || !items.length) return;
         for (const {title, category, url:href} of items) {
           const item = document.createElement('li');
@@ -604,6 +622,15 @@
           link.textContent = title;
           subtitle.textContent = category;
           link.append(subtitle);
+          item.append(link);
+          matches.append(item);
+        }
+        if (moreUrl) {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          item.className = 'dashboard-search-more';
+          link.href = moreUrl;
+          link.textContent = 'See more…';
           item.append(link);
           matches.append(item);
         }
@@ -736,6 +763,7 @@
       // Pick up anything on the page that was still fading when search opened.
       queueRepaint();
       showResults();
+      showSearchExamples();
       if (focusInput) input.focus({preventScroll:true});
     } else {
       if (!onDesktop) clearLens();

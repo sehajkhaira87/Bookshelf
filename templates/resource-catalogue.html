@@ -42,7 +42,7 @@
         {% if search or branch or semester %}<a href="{{ url_for(endpoint) }}">Clear filters</a>{% endif %}
     </form>
     {% if error %}<p class="library-message" role="alert">{{ error }}</p>
-    {% else %}<p class="result-count">{{ total }} resources{% if branch %} · {{ 'Applied Science' if branch == 'as' else branch|upper }}{% endif %}{% if semester %} · Semester {{ semester }}{% endif %}</p>
+    {% else %}<p class="result-count">{{ total }} resources{% if branch %} · {{ 'Applied Science' if branch == 'as' else branch|upper }}{% endif %}{% if semester %} · Semester {{ semester }}{% endif %}{% if understood %} · Showing results for <strong>{{ understood }}</strong>{% endif %}</p>
     <main class="content-grid">
         {% for resource in resources %}
         <article class="resource-card">

@@ -22,7 +22,7 @@ import department_service
 from user_manager_routes import register_routes as register_user_manager_routes
 from ui_editor_routes import register_routes as register_ui_editor_routes
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial, wraps
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -106,6 +106,7 @@ ALLOWED_SEMESTERS = {str(value) for value in range(1, 9)}
 CONTRIBUTION_SEMESTERS = ALLOWED_SEMESTERS - {'1', '2'}
 # Zero means the resource is not scoped to a semester.
 APPLIED_SCIENCE_SEMESTER = 0
+SUGGESTION_LIMIT = 3
 
 
 def file_content_matches_extension(file_stream, extension):
@@ -1170,6 +1171,7 @@ def _pyq_catalogue(admin):
         paper['open_url'] = _pyq_open_url(paper, admin=admin)
     return render_template('admin-pyqs.html' if admin else 'pyqs.html', papers=papers, total=total, page=page,
                            search=search, year=year, admin=admin, archive=archive,
+                           understood=library_search.plan_search(search).meaning if search and papers else None,
                            pyq_preview_enabled=not admin and any(paper['can_open_pdf'] for paper in papers)
                            and _pdf_preview_enabled())
 
@@ -1752,6 +1754,7 @@ def _resource_catalogue(category, title, endpoint):
     return render_template('resource-catalogue.html', title=title, endpoint=endpoint,
         resources=resources, total=total, branch=branch, semester=semester, search=search,
         page=page, error=error, category=category,
+        understood=library_search.understood_as(search) if search and resources else None,
         pdf_preview_enabled=any(item['can_open_pdf'] for item in resources) and _pdf_preview_enabled()), 503 if error else 200
 
 
@@ -1778,6 +1781,11 @@ def resource_scope(branch, semester, short=False):
         return 'Applied Science'
     label = 'Sem' if short else 'Semester'
     return f'{branch.upper()} · {label} {semester}'
+
+
+def _upload_date(created_at):
+    """Return the calendar date in India for a stored UTC time."""
+    return (created_at + timedelta(hours=5, minutes=30)).date() if created_at else None
 
 
 def _external_file_url(url):
@@ -1815,7 +1823,8 @@ def search_library():
         by_category = {}
         for row in rows:
             by_category.setdefault(row['category'], []).append(row)
-        for kind, (anchor, label) in library_search.GROUPS.items():
+        for kind in library_search.group_order(query) if rows else ():
+            anchor, label = library_search.GROUPS[kind]
             items = by_category.get(kind)
             if not items:
                 continue
@@ -1828,15 +1837,23 @@ def search_library():
                     item['open_label'] = 'Open PDF'
                 else:
                     item['metadata'] = resource_scope(item['branch'], item['semester'])
+                    item['upload_date'] = _upload_date(item['created_at'])
                     item['open_label'] = 'Open PDF' if item['can_open_pdf'] else 'Open file'
             groups.append({'category': kind, 'anchor': anchor, 'label': label,
                            'items': items, 'total': items[0]['total']})
+    request_plan = library_search.plan_search(query) if groups and not category else None
+    found = {group['category'] for group in groups}
+    requested = [(kind, library_search.GROUPS[kind][1]) for kind in request_plan.kinds] if request_plan else []
     return render_template(
         'library-search.html', query=query, groups=groups, category=category,
+        shown_first=[label for kind, label in requested if kind in found] if len(groups) > 1 else [],
+        not_found=[{'notes': 'notes', 'assignment': 'assignments', 'book': 'books'}.get(kind, label)
+                   for kind, label in requested if kind not in found],
+        needs_subject=bool(request_plan and not request_plan.required and 'pyq' not in found),
         category_label=library_search.GROUPS[category][1] if category else None,
         total=sum(group['total'] for group in groups), query_limit=library_search.QUERY_LIMIT,
         page=page, has_next=bool(category and groups and page * limit < groups[0]['total']),
-        error=error,
+        error=error, understood=library_search.understood_as(query) if groups else None,
     ), 503 if error else 200
 
 
@@ -1846,25 +1863,34 @@ def library_search_suggestions():
     if len(query) < 2:
         return jsonify(items=[])
     try:
-        rows = library_search.find_matches(query, limit=1)
+        rows = library_search.find_matches(query, limit=SUGGESTION_LIMIT)
+        order = library_search.group_order(query)
+        kinds = library_search.plan_search(query).kinds
     except Exception:
         app.logger.warning('Search suggestions are temporarily unavailable')
         return jsonify(items=[]), 503
-    by_category = {row['category']: row for row in rows}
+    by_category = {}
+    for row in rows:
+        by_category.setdefault(row['category'], []).append(row)
+    # Offer two of the requested kind and one of each other kind, then more of the requested kind.
+    first_choice = 2 if len(kinds) == 1 else 1
+    chosen = [row for kind in order for row in by_category.get(kind, [])[:first_choice if kind in kinds else 1]]
+    chosen += [row for kind in kinds for row in by_category.get(kind, [])[first_choice:]]
     items = []
-    for kind, (_, label) in library_search.GROUPS.items():
-        row = by_category.get(kind)
-        if not row:
-            continue
+    for row in chosen[:SUGGESTION_LIMIT]:
+        kind = row['category']
         if kind == 'pyq':
             open_url = _pyq_open_url(row)
+            detail = row['year']
         else:
             _set_resource_open_links([row], 'open_resource_pdf', kind)
             open_url = row['open_url']
+            detail = resource_scope(row['branch'], row['semester'], short=True)
         # A record without a usable file still leads to its matching results.
-        items.append({'title': row['title'], 'category': label,
+        items.append({'title': row['title'], 'category': f'{library_search.GROUPS[kind][1]} · {detail}',
                       'url': open_url or url_for('search_library', q=query, category=kind)})
-    return jsonify(items=items[:3])
+    total = sum(group[0]['total'] for group in by_category.values())
+    return jsonify(items=items, more_url=url_for('search_library', q=query) if total > len(items) else None)
 
 
 @app.get('/api/site-effects')

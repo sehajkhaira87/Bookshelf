@@ -6,12 +6,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Previous Papers - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='5') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='pyqs.css', v='6') }}">
     {% include 'mobile-select-assets.html' %}
     {% if pyq_preview_enabled %}{% include 'pyq-preview-assets.html' %}{% endif %}
     {% include 'site-effects.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='liquid-glass.css') }}">
     <script defer src="{{ url_for('static', filename='liquid-glass.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='pyq-select.js', v='1') }}"></script>
 </head>
 <body class="pyqs-page">
     {% set pyq_context = {} %}
@@ -77,10 +78,21 @@
             <button type="submit">Upload PYQ</button>
         </form>
         {% endif %}
-        <p class="results-count">{{ '{:,}'.format(total) }} papers found · {{ '{:,}'.format(archive.total) }} in the shared archive</p>
+        <div class="results-bar">
+        <p class="results-count">{{ '{:,}'.format(total) }} papers found · {{ '{:,}'.format(archive.total) }} in the shared archive{% if understood %} · Showing results for <strong>{{ understood }}</strong>{% endif %}</p>
+        <button type="button" class="select-toggle" data-select-toggle hidden>Select papers</button>
+        </div>
         <main class="content-grid">
             {% for paper in papers %}
             <article class="paper-card">
+                {% if paper.can_download %}
+                <label class="paper-select">
+                    <input type="checkbox" value="{{ paper.id }}" data-paper-select
+                           data-url="{{ url_for('download_pyq_pdf', paper_id=paper.id) }}"
+                           data-name="{{ paper.title }} - {{ paper.year }}" data-size="{{ paper.file_size or 0 }}"
+                           aria-label="Select {{ paper.title }}, {{ paper.year }}" autocomplete="off">
+                </label>
+                {% endif %}
                 <h2>{{ paper.title }}</h2>
                 <p>Exam year: {{ paper.year }}</p>
                 {% set has_preview = pyq_preview_enabled and paper.can_open_pdf %}
@@ -138,6 +150,24 @@
             {% if page * 50 < total %}<a href="{{ url_for('admin_pyqs' if admin else 'pyqs', page=page+1, q=search, year=year or '', **pyq_context) }}">Next</a>{% endif %}
         </nav>
     </div>
+
+    <section class="select-tray" data-select-tray aria-label="Selected papers" hidden>
+        <div class="select-summary">
+            <p data-select-status role="status"></p>
+            <p class="select-note" data-select-note role="status" hidden></p>
+            <progress aria-label="Download progress" value="0" max="1" hidden></progress>
+        </div>
+        <div class="select-actions">
+            <button type="button" data-select-page>Select page</button>
+            <button type="button" data-select-separate hidden>Separate PDFs</button>
+            <button type="button" class="select-download" data-select-download disabled>Download</button>
+        </div>
+        <button type="button" class="select-close" data-select-close aria-label="Cancel selection">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+                <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+        </button>
+    </section>
 
 {% include 'student-activity.html' %}
 </body>

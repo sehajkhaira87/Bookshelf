@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ query or 'Search' }} · Bookshelf</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='resource-catalogue.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='library-search.css', v='2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='library-search.css', v='3') }}">
 </head>
 <body class="resource-catalogue-page">
 <main>
@@ -17,9 +17,12 @@
         {% if query %}<p>{{ category_label or 'Search results' }}</p>{% endif %}
         <h1>{{ query or 'Search Bookshelf' }}</h1>
         {% if query and not error %}<p>{{ '{:,}'.format(total) }} matching {{ 'resource' if total == 1 else 'resources' }}</p>{% endif %}
+        {% if understood or shown_first %}
+            <p class="understood">Showing {% if understood %}results for <strong>{{ understood }}</strong>{% endif %}{% if understood and shown_first %}, {% endif %}{% if shown_first %}<strong>{{ shown_first|join(' and ') }}</strong> first{% endif %}</p>
+        {% endif %}
     </header>
     <form action="{{ url_for('search_library') }}" class="query-form" role="search">
-        <input type="search" name="q" value="{{ query }}" aria-label="Search Bookshelf" placeholder="Subject, code, or title" enterkeyhint="search" maxlength="{{ query_limit }}" required>
+        <input type="search" name="q" value="{{ query }}" aria-label="Search Bookshelf" placeholder="Try “sem 1 physics notes”" enterkeyhint="search" maxlength="{{ query_limit }}" required>
         <button type="submit">Search</button>
     </form>
 
@@ -30,6 +33,11 @@
     {% if error %}
         <p class="empty" role="alert">{{ error }}</p>
     {% elif groups %}
+        {% if needs_subject and 'PYQs' in not_found %}
+            <p class="missing-kind">PYQs are not sorted by semester or department. Add a subject to find them.</p>
+        {% elif not_found %}
+            <p class="missing-kind">No {{ not_found|join(' or ') }} found for this yet. Here is the other material.</p>
+        {% endif %}
         {% if not category %}
             <nav class="group-links" aria-label="Jump to resource type">
                 {% for group in groups %}
@@ -48,7 +56,7 @@
                             </span>
                             <div>
                                 <h3>{{ item.title }}</h3>
-                                <p>{{ item.metadata }}</p>
+                                <p>{{ item.metadata }}{% if item.upload_date %} · Uploaded on <time datetime="{{ item.upload_date.isoformat() }}">{{ item.upload_date.strftime('%d %b %Y') }}</time>{% endif %}</p>
                                 {% if item.open_url %}
                                     <a class="open-result" href="{{ item.open_url }}" target="_blank" rel="noopener" aria-label="{{ item.open_label }}: {{ item.title }}, {{ item.metadata }}">{{ item.open_label }} ↗</a>
                                 {% endif %}
