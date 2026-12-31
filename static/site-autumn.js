@@ -1,4 +1,5 @@
 // Autumn: a few leaves drift down the homepage, and some rest a while on the bookshelf and the cards.
+// The student dashboard gets only a handful, so they never distract from the work there.
 // The UI editor chooses the season; site-snowfall.js loads this file when it is autumn.
 (() => {
     const still = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
@@ -36,7 +37,7 @@
         canvas.setAttribute('aria-hidden', 'true');
         let width = 0, height = 0, falling = [], frame = 0, last = 0, shown = 0, night = 0, enabled = false, leaving = false;
         const hero = preview ? null : document.querySelector('.hero'), below = preview ? null : document.querySelector('.page2');
-        const small = () => preview || phone.matches;
+        const small = () => preview || phone.matches, quiet = !preview && Boolean(document.querySelector('.dashboard-flow'));
 
         const fresh = anywhere => {
             const depth = Math.random();
@@ -54,7 +55,7 @@
             const ratio = Math.min(devicePixelRatio || 1, 2);
             canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
             ink.setTransform(ratio, 0, 0, ratio, 0, 0);
-            const count = small() ? 9 : Math.round(Math.min(20, Math.max(13, width / 85)));
+            const count = quiet ? (phone.matches ? 4 : 8) : small() ? 9 : Math.round(Math.min(20, Math.max(13, width / 85)));
             while (falling.length < count) falling.push(fresh(true));
             falling.length = count;
         }
@@ -105,7 +106,7 @@
                     if (leaf.y > 1.08 || leaf.x < -.12 || leaf.x > 1.12) { falling[i] = fresh(false); return; }
                 }
                 ink.save();
-                ink.globalAlpha = alpha * shown * (.82 + leaf.depth * .18) * (1 - night * .62);
+                ink.globalAlpha = alpha * shown * (.82 + leaf.depth * .18) * (quiet ? .8 : 1) * (1 - night * .62);
                 ink.translate(x, y);
                 if (leaf.rest) { ink.scale(1, tip); ink.rotate(turn); } else { ink.rotate(turn); ink.scale(tip, 1); }
                 ink.drawImage(leaf.picture, -leaf.size / 2, -leaf.size / 2, leaf.size, leaf.size);
