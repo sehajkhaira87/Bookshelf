@@ -1,10 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
     const season = document.getElementById('siteSeason');
     const preview = document.getElementById('seasonPreview');
-    if (season && preview && window.BookshelfSnowfall && window.BookshelfAutumn) {
+    if (season && preview && window.BookshelfSnowfall && window.BookshelfAutumn && window.BookshelfLohri) {
         const figure = preview.closest('figure');
         const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const effects = { winter: window.BookshelfSnowfall.create(preview, true), autumn: window.BookshelfAutumn.create(preview, true) };
+        const effects = { winter: window.BookshelfSnowfall.create(preview, true), autumn: window.BookshelfAutumn.create(preview, true),
+            lohri: window.BookshelfLohri.create(preview, true) };
         function updateSeasonPreview() {
             figure.hidden = motionPreference.matches || season.matches(':disabled');
             for (const [name, effect] of Object.entries(effects)) effect.setEnabled(!figure.hidden && season.value === name);

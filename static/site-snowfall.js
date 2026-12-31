@@ -955,11 +955,18 @@
 
     window.BookshelfSnowfall = {create};
 
-    function loadAutumn() {
+    const seasons = {
+        autumn: { file: 'site-autumn.js?v=1', made: 'BookshelfAutumn', thing: 'leaves', label: 'Autumn leaves',
+            icon: '<path d="M12 3.2c4.4 3.6 6.2 7.6 5.4 11.4-.6 2.6-2.8 4.4-5.4 5.2-2.6-.8-4.8-2.6-5.4-5.2C5.8 10.8 7.6 6.8 12 3.2Z"/><path d="M12 8v14M12 13.5l3-2.6M12 16.5l-3-2.6"/>' },
+        lohri: { file: 'site-lohri.js?v=1', made: 'BookshelfLohri', thing: 'the bonfire', label: 'Lohri bonfire',
+            icon: '<path d="M12.4 2.8c.6 3.4 5.6 6 5.6 11a6 6 0 0 1-12 0c0-2.3 1.2-3.9 2.5-5.3.2 1.5.8 2.3 1.7 2.8-.3-3.400.5-6.300 2.200-8.500Z"/><path d="M12 20c-1.700 0-2.800-1.200-2.800-2.800 0-1.700 1.500-2.700 2.800-4.200 1.300 1.500 2.800 2.500 2.800 4.200 0 1.600-1.100 2.800-2.800 2.800Z"/>' }
+    };
+
+    function loadSeason({ file: name, made }) {
         return new Promise((resolve, reject) => {
             const file = document.createElement('script');
-            file.src = new URL('site-autumn.js?v=1', script.src).href;
-            file.onload = () => resolve(window.BookshelfAutumn);
+            file.src = new URL(name, script.src).href;
+            file.onload = () => resolve(window[made]);
             file.onerror = reject;
             document.head.append(file);
         });
@@ -971,23 +978,24 @@
         .then(response => response.ok ? response.json() : null)
         .then(settings => {
             const season = settings?.season ?? (settings?.snowfall_enabled === true ? 'winter' : 'off');
-            // Leaves only fall on the homepage.
-            if (season !== 'winter' && !(season === 'autumn' && isHomepage())) return;
-            const autumn = season === 'autumn', maker = autumn ? loadAutumn().catch(() => null) : Promise.resolve(window.BookshelfSnowfall);
+            // Snow falls everywhere; the other seasons belong to the homepage.
+            const other = seasons[season];
+            if (season !== 'winter' && !(other && isHomepage())) return;
+            const maker = other ? loadSeason(other).catch(() => null) : Promise.resolve(window.BookshelfSnowfall);
             // Each visitor can switch the effect off for themselves; the choice holds on every page and in every season.
             const key = 'bookshelf_snow', button = document.querySelector('.snow-switch');
             let wanted = true, effect = null;
             try { wanted = localStorage.getItem(key) !== 'off'; } catch (_) { /* Storage may be blocked. */ }
             const label = () => {
                 button.setAttribute('aria-checked', String(wanted));
-                button.title = `Turn ${autumn ? 'leaves' : 'snow'} ${wanted ? 'off' : 'on'}`;
+                button.title = `Turn ${other ? other.thing : 'snow'} ${wanted ? 'off' : 'on'}`;
             };
             const show = () => maker.then(made => { if (wanted && made) (effect ||= made.create(document.body)).setEnabled(true); });
             if (button) {
-                if (autumn) {
-                    button.classList.add('is-autumn');
-                    button.setAttribute('aria-label', 'Autumn leaves');
-                    button.querySelector('svg').innerHTML = '<path d="M12 3.2c4.4 3.6 6.2 7.6 5.4 11.4-.6 2.6-2.8 4.4-5.4 5.2-2.6-.8-4.8-2.6-5.4-5.2C5.8 10.8 7.6 6.8 12 3.2Z"/><path d="M12 8v14M12 13.5l3-2.6M12 16.5l-3-2.6"/>';
+                if (other) {
+                    button.classList.add(`is-${season}`);
+                    button.setAttribute('aria-label', other.label);
+                    button.querySelector('svg').innerHTML = other.icon;
                 }
                 label();
                 button.hidden = false;

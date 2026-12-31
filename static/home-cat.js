@@ -281,8 +281,8 @@
     let step = 0, hush = 0, pending = 0;
 
     function choose(kind) {
-        const list = lines[kind];
-        if (!waiting[kind]?.length) {
+        const list = window.bookshelfSeason?.lines[kind] || lines[kind]; // A festival may bring its own.
+        if (!waiting[kind]?.length || waiting[kind].list !== list) {
             // The jokes and shelf lines come in a new order each time; the short lists keep theirs.
             // On phones the word about the desktop always comes second.
             const opening = kind === 'shelf' && layout === phone ? 2 : 1, rest = list.slice(opening);
@@ -291,6 +291,7 @@
                 [rest[i], rest[k]] = [rest[k], rest[i]];
             }
             waiting[kind] = [...list.slice(0, opening), ...rest];
+            waiting[kind].list = list;
         }
         return waiting[kind].shift();
     }
@@ -386,7 +387,7 @@
         step = (step + 1) % 6;
         if (now === 0) { quiet(); leap(false); }
         else if (now === 1) {
-            const invite = layout === desktop && guide === 'idle' && !invited && !dark() && book;
+            const invite = layout === desktop && guide === 'idle' && window.bookshelfSeason?.guide !== false && !invited && !dark() && book;
             if (invite) invited = true;
             say(invite ? 'invite' : 'shelf', 'card');
             react();
@@ -430,6 +431,7 @@
 
     function follow(on) {
         if (layout !== desktop || reduced.matches || !book || guide === 'done') return;
+        if (window.bookshelfSeason?.guide === false && guide === 'idle') return; // Busy with the festival.
         if (!on) { lead(); return; }
         if (guide === 'idle') return;
         clearInterval(watch); clearTimeout(nudger);

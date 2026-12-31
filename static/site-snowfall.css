@@ -59,6 +59,11 @@
 .snow-switch.is-autumn .snow-switch-sky::after { background: linear-gradient(180deg, #F0C988, #C98544); }
 .snow-switch.is-autumn .snow-switch-sky i { background: #FFD48A; border-radius: 60% 0; }
 .snow-switch.is-autumn[aria-checked="true"] .snow-switch-ball { color: #B5562A; background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #FFF6E8 64%, #F0D9B6 100%); }
+/* For Lohri, a flame against the night. */
+.snow-switch.is-lohri .snow-switch-sky { background: linear-gradient(180deg, #2B1A1E 0%, #6B2E1C 62%, #D9682B 100%); box-shadow: inset 0 2px 5px rgba(20, 6, 2, .5), inset 0 0 0 1px rgba(50, 16, 6, .32); }
+.snow-switch.is-lohri .snow-switch-sky::after { background: linear-gradient(180deg, #FFB347, #D9562A); }
+.snow-switch.is-lohri .snow-switch-sky i { background: #FFC15C; animation-direction: reverse; }
+.snow-switch.is-lohri[aria-checked="true"] .snow-switch-ball { color: #D9562A; background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #FFF3E0 64%, #F5D0A4 100%); }
 @keyframes snow-switch-in { from { opacity: 0; } }
 @keyframes snow-switch-fall { to { transform: translate(5px, 44px); } }
 /* Closer links make room for the switch, so Home stays clear of the hanging bulb. */
