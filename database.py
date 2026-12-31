@@ -78,6 +78,7 @@ def create_tables(*, seed=True):
                 roles JSON NOT NULL DEFAULT (JSON_ARRAY()),
                 contributor_badge VARCHAR(20) NOT NULL DEFAULT ''
                     CHECK (contributor_badge IN ('', 'trusted', 'best_contributor')),
+                points_adjustment INTEGER NOT NULL DEFAULT 0,
                 last_seen_at DATETIME(6),
                 CONSTRAINT users_roles_valid CHECK (
                     JSON_TYPE(roles) = 'ARRAY'
@@ -100,6 +101,7 @@ def create_tables(*, seed=True):
             ('banned_at', 'DATETIME(6)'),
             ('updated_at', 'DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6)'),
             ('contributor_badge', "VARCHAR(20) NOT NULL DEFAULT '' CHECK (contributor_badge IN ('', 'trusted', 'best_contributor'))"),
+            ('points_adjustment', 'INTEGER NOT NULL DEFAULT 0'),
             ('last_seen_at', 'DATETIME(6)'),
         ):
             ensure_column(cur, 'users', name, definition)

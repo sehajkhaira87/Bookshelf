@@ -11,6 +11,7 @@ from typing import Any
 
 from audit_service import record_audit
 from database import get_connection
+from db_agent import UPLOAD_POINTS_SQL, contribution_points
 from mysql_db import decode_roles, ensure_column, ensure_index, in_clause, transaction
 
 
@@ -19,6 +20,7 @@ MAX_WARNING_LENGTH = 2_000
 MAX_WARNING_ACTOR_LENGTH = 255
 DEFAULT_USER_LIMIT = 100
 MAX_USER_LIMIT = 500
+MAX_POINTS_CHANGE = 1_000
 
 
 class AdminUserServiceError(RuntimeError):
@@ -162,6 +164,7 @@ def search_users(search_term: str | None = None, limit: int = DEFAULT_USER_LIMIT
                 COALESCE(u.is_banned, FALSE) AS is_banned,
                 u.banned_at,
                 u.contributor_badge,
+                {contribution_points('p.uploads', 'u.points_adjustment')} AS contribution_points,
                 u.role,
                 u.roles,
                 COALESCE(w.warning_count, 0) AS warning_count,
@@ -173,6 +176,7 @@ def search_users(search_term: str | None = None, limit: int = DEFAULT_USER_LIMIT
                 FROM user_warnings
                 GROUP BY user_id
             ) AS w ON w.user_id = u.id
+            LEFT JOIN ({UPLOAD_POINTS_SQL}) AS p ON p.uploaded_by = LOWER(TRIM(u.email))
             {where_clause}
             ORDER BY COALESCE(u.is_banned, FALSE) DESC, u.created_at DESC, u.id DESC
             LIMIT %s
@@ -208,6 +212,56 @@ def set_contributor_badge(user_id: Any, badge: str) -> bool:
             return updated
     except Exception as exc:
         raise AdminUserServiceError('Could not update the contributor badge.') from exc
+    finally:
+        connection.close()
+
+
+def adjust_contribution_points(user_id: Any, action: str, amount: Any, expected_points: Any,
+                               excluded_emails=()) -> int | None:
+    """Add or remove points and return the new total, or None for an unknown student.
+
+    ``expected_points`` is the total the admin saw. A mismatch rejects repeated
+    submissions and changes based on an outdated page.
+    """
+    user_id = _positive_user_id(user_id)
+    if action not in ('add', 'remove'):
+        raise AdminUserValidationError('Choose whether to add or remove points.')
+    try:
+        amount, expected_points = int(amount), int(expected_points)
+    except (TypeError, ValueError) as exc:
+        raise AdminUserValidationError('Enter a whole number of points.') from exc
+    if not 1 <= amount <= MAX_POINTS_CHANGE:
+        raise AdminUserValidationError(f'Enter between 1 and {MAX_POINTS_CHANGE} points.')
+
+    connection = _open_connection()
+    try:
+        with transaction(connection) as cursor:
+            cursor.execute('''SELECT LOWER(TRIM(email)) AS email, points_adjustment FROM users
+                WHERE id = %s AND is_hidden_from_admin = FALSE FOR UPDATE''', (user_id,))
+            student = cursor.fetchone()
+            if student is None:
+                return None
+            if student['email'] in excluded_emails:
+                raise AdminUserValidationError('Administrator accounts do not earn contribution points.')
+            cursor.execute(f'SELECT uploads FROM ({UPLOAD_POINTS_SQL}) AS totals WHERE uploaded_by = %s',
+                           (student['email'],))
+            row = cursor.fetchone()
+            uploads = row['uploads'] if row else 0
+            current = max(0, uploads + student['points_adjustment'])
+            if current != expected_points:
+                raise AdminUserValidationError(
+                    f"This student's total has changed to {current}. Check it and try again.")
+            if action == 'remove' and amount > current:
+                raise AdminUserValidationError(f'This student only has {current} points to remove.')
+            total = current + (amount if action == 'add' else -amount)
+            cursor.execute('UPDATE users SET points_adjustment = %s WHERE id = %s', (total - uploads, user_id))
+            record_audit(cursor, 'user.points_changed', target_type='user', target_id=user_id,
+                         from_points=current, to_points=total)
+            return total
+    except AdminUserValidationError:
+        raise
+    except Exception as exc:
+        raise AdminUserServiceError('Could not update the contribution points.') from exc
     finally:
         connection.close()
 

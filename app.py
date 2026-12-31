@@ -54,6 +54,7 @@ from admin_user_service import (
     list_warnings_for_users,
     search_users,
     set_contributor_badge,
+    adjust_contribution_points,
     unban_user,
 )
 from storage_agent import (
@@ -95,6 +96,9 @@ ADMIN_EMAILS = frozenset(
 )
 if not ADMIN_EMAILS:
     raise RuntimeError("The Emails environment variable must list at least one administrator.")
+
+SUPPORT_EMAIL = os.getenv('BOOKSHELF_CONTACT_EMAIL', '').strip() or 'support.bookshelf@gmail.com'
+STUDENT_BAN_MESSAGE = f'This account has been banned. For help, email {SUPPORT_EMAIL}.'
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + (1024 * 1024)
@@ -252,7 +256,7 @@ def render_policy(template):
     officers = os.getenv('BOOKSHELF_GRIEVANCE_OFFICER', '').strip() or 'Santa Singh, Sehaj Khaira'
     return render_template(template, legal_contact={
         'officers': [name.strip() for name in officers.split(',') if name.strip()],
-        'email': os.getenv('BOOKSHELF_CONTACT_EMAIL', '').strip() or 'support.bookshelf@gmail.com',
+        'email': SUPPORT_EMAIL,
     })
 
 
@@ -343,7 +347,7 @@ def login():
     if not user or (directory and email in admin_emails and not directory_admin_allowed):
         log_event('auth.login_failed', level=logging.WARNING, provider=provider, reason='credentials_rejected')
         if directory:
-            message = 'Directory sign-in failed. Check your credentials or contact Bookshelf support.'
+            message = f'College sign-in failed. Check your CRN and password, or email {SUPPORT_EMAIL} for help.'
         else:
             message = 'Incorrect CRN or password. Please try again.'
         return _login_response('login', error=message, status=401)
@@ -351,7 +355,7 @@ def login():
     if user.get('is_banned'):
         log_event('auth.login_failed', level=logging.WARNING, provider=provider,
                   reason='account_suspended', actor_id=user.get('id'))
-        return _login_response('login', error='This account has been banned. Contact an administrator for help.', status=403)
+        return _login_response('login', error=STUDENT_BAN_MESSAGE, status=403)
 
     session.clear()
     session.permanent = True
@@ -473,7 +477,7 @@ def dashboard():
         return redirect(url_for('login'))
     if profile.get('is_banned'):
         session.clear()
-        flash("This account has been banned. Contact an administrator for help.", "error")
+        flash(STUDENT_BAN_MESSAGE, "error")
         return redirect(url_for('login'))
 
     warnings = []
@@ -576,7 +580,7 @@ def complete_profile():
         return redirect(url_for('login'))
     if current_profile.get('is_banned'):
         session.clear()
-        flash("This account has been banned. Contact an administrator for help.", "error")
+        flash(STUDENT_BAN_MESSAGE, "error")
         return redirect(url_for('login'))
 
     try:
@@ -709,6 +713,27 @@ def admin_contributor_badge(user_id):
         flash(str(error), 'error')
         return redirect(destination)
     flash('Contributor badge saved.' if updated else 'User not found.', 'success' if updated else 'error')
+    return redirect(destination)
+
+
+@app.route('/admin/users/<int:user_id>/points', methods=['POST'])
+@admin_required
+@csrf_protected
+def admin_contribution_points(user_id):
+    destination = url_for('admin_dashboard', panel='users', q=request.form.get('q', '')[:200])
+    try:
+        total = adjust_contribution_points(
+            user_id, request.form.get('action'), request.form.get('amount'),
+            request.form.get('current_points'), app.config['ADMIN_EMAILS'])
+    except (AdminUserValidationError, AdminUserServiceError) as error:
+        if isinstance(error, AdminUserServiceError):
+            app.logger.exception('Could not change contribution points for user %s', user_id)
+        flash(str(error), 'error')
+        return redirect(destination)
+    if total is None:
+        flash('User not found.', 'error')
+    else:
+        flash(f"Contribution points saved. New total: {total}.", 'success')
     return redirect(destination)
 
 
@@ -1305,7 +1330,7 @@ def contribute():
         abort(503, description='Your account could not be checked. Please try again.')
     if not profile or profile.get('is_banned'):
         session.clear()
-        message = ('This account has been banned. Contact an administrator for help.'
+        message = (STUDENT_BAN_MESSAGE
                    if profile else 'Your account could not be loaded. Please sign in again.')
         if request.method == 'POST' and request.accept_mimetypes.best == 'application/json':
             return _contribution_response(message, 401)

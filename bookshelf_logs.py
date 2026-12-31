@@ -222,7 +222,7 @@ def _reverse_lines(file, end):
         yield 0, carry
 
 
-def list_events(directory, start, end, *, before=None, level=''):
+def list_events(directory, start, end, *, before=None, level='', prefixes=(), actor_id=None):
     cursor_name, offset = '', None
     if before:
         cursor_name, separator, raw_offset = before.partition('~')
@@ -260,6 +260,10 @@ def list_events(directory, start, end, *, before=None, level=''):
                     if not isinstance(entry, dict) or not isinstance(entry.get('timestamp'), str):
                         continue
                     if level and entry.get('level') != level:
+                        continue
+                    if prefixes and not str(entry.get('event')).startswith(tuple(prefixes)):
+                        continue
+                    if actor_id and entry.get('actor_id') != actor_id:
                         continue
                     rows.append(entry)
                 remaining -= previous_position

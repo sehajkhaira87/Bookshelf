@@ -1,54 +1,134 @@
 {% extends 'admin-layout.html' %}
 {% set page_title = 'Logs' %}
 {% set active_page = 'logs' %}
-{% set page_description = 'Review administrative changes and service activity. Dates and times are shown in UTC.' %}
+{% set page_description = 'See who changed what, who it affected and when. Dates and times are shown in UTC.' %}
 
 {% block page_styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='admin-logs.css', v='2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-logs.css', v='3') }}">
 {% endblock %}
 
+{% macro person_or_item(entry, narrow=None, hint='') %}
+{% if entry.known and narrow %}<a class="log-name" href="{{ narrow }}" title="{{ hint }}">{{ entry.name }}</a>{% else %}<strong class="log-name">{{ entry.name }}</strong>{% endif %}
+{% if entry.reference %}<small class="cell-note">{{ entry.reference }}</small>{% endif %}
+{% if entry.role %}<small class="cell-note">{{ entry.role }}</small>{% endif %}
+{% endmacro %}
+
 {% block page_content %}
+{% set audit = kind != 'operational' %}
 <section class="surface log-panel" aria-labelledby="logs-heading">
-    <div class="surface-heading"><h2 id="logs-heading">{{ types[kind] }}</h2></div>
+    <div class="surface-heading"><h2 id="logs-heading">{{ types[kind] }}</h2>
+        {% if export_url %}<a class="secondary" href="{{ export_url }}" title="Up to {{ '{:,}'.format(max_export) }} entries that match these filters">Download CSV</a>{% endif %}
+    </div>
     <nav class="log-tabs" aria-label="Log type">
         {% for key, label in types.items() %}
-        <a class="{{ 'secondary' if key == kind else 'quiet' }}" href="{{ url_for('admin_logs', kind=key, **{'from': start_date, 'to': end_date}) }}"{% if key == kind %} aria-current="page"{% endif %}>{{ label }}</a>
+        <a class="{{ 'secondary' if key == kind else 'quiet' }}" href="{{ url_for('admin_logs', kind=key, **{'from': filters['from'], 'to': filters['to']}) }}"{% if key == kind %} aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
     </nav>
     <form class="table-toolbar log-filters" action="{{ url_for('admin_logs') }}" method="get">
         <input type="hidden" name="kind" value="{{ kind }}">
-        <label>From date <input type="date" name="from" value="{{ start_date }}" required></label>
-        <label>Through date <input type="date" name="to" value="{{ end_date }}" required></label>
-        {% if kind == 'operational' %}
+        {% for name in ('actor', 'target', 'target_type') if filters[name] %}<input type="hidden" name="{{ name }}" value="{{ filters[name] }}">{% endfor %}
+        {% if audit %}
+        <label class="log-search">Person or item <input type="search" name="q" value="{{ filters.q or '' }}" maxlength="200" placeholder="Name, email, URN, CRN, title or #ID"></label>
+        {% endif %}
+        {% if kind != 'roles' %}
+        <div class="picker-field picker-control picker-stacked">
+            <label id="log-event-label" for="log-event">{{ 'Action' if audit else 'Activity' }}</label>
+            <select id="log-event" name="event">
+                <option value="">{{ 'All actions' if audit else 'All activity' }}</option>
+                {% if audit %}
+                <option value="sensitive"{% if filters.event == 'sensitive' %} selected{% endif %}>High-impact actions</option>
+                {% for key, (label, prefixes) in areas.items() %}
+                <optgroup label="{{ label }}">
+                    <option value="{{ key }}"{% if filters.event == key %} selected{% endif %}>All: {{ label }}</option>
+                    {% for code, (name, _) in event_names.items() if code.startswith(prefixes) %}
+                    <option value="{{ code }}"{% if filters.event == code %} selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+                {% if filters.event and filters.event != 'sensitive' and filters.event not in areas and filters.event not in event_names %}<option selected>{{ filters.event }}</option>{% endif %}
+                {% else %}
+                {% for key, (label, _) in areas.items() %}<option value="{{ key }}"{% if filters.event == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                {% endif %}
+            </select>
+        </div>
+        {% endif %}
+        {% if not audit %}
         <div class="picker-field picker-control picker-stacked">
             <label id="log-level-label" for="log-level">Level</label>
             <select id="log-level" name="level"><option value="">All levels</option>
-            {% for option in levels %}<option{% if option == level %} selected{% endif %}>{{ option }}</option>{% endfor %}
+            {% for option in levels %}<option{% if option == filters.level %} selected{% endif %}>{{ option }}</option>{% endfor %}
         </select>
         </div>
-        {% else %}
-        {% if kind == 'audit' %}<label>Event name <input name="event" value="{{ event_filter }}" maxlength="80" placeholder="e.g. resource.uploaded"></label>{% endif %}
-        <label>Actor ID <input name="actor" value="{{ actor_filter }}" inputmode="numeric" maxlength="19"></label>
-        <label>Target ID <input name="target" value="{{ target_filter }}" inputmode="numeric" maxlength="19"></label>
         {% endif %}
+        <label>From date <input type="date" name="from" value="{{ filters['from'] }}" required></label>
+        <label>Through date <input type="date" name="to" value="{{ filters['to'] }}" required></label>
         <button class="primary" type="submit">Apply filters</button>
         <a class="quiet" href="{{ url_for('admin_logs', kind=kind) }}">Reset</a>
     </form>
+    <div class="log-shortcuts">
+        <nav aria-label="Date range">
+            {% for label, first, last in ranges %}
+            <a href="{{ page_url(**{'from': first, 'to': last}) }}"{% if first == filters['from'] and last == filters['to'] %} aria-current="true"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+        {% for label, name, keys in narrowed %}
+        <a class="log-chip" href="{{ page_url(**dict.fromkeys(keys)) }}" aria-label="Stop filtering by {{ label|lower }} {{ name }}">{{ label }}: <strong>{{ name }}</strong> <span aria-hidden="true">×</span></a>
+        {% endfor %}
+    </div>
+
+    {% if summary and summary.total %}
+    <dl class="log-summary" aria-label="Summary of matching entries">
+        <div><dt>Actions</dt><dd>{{ '{:,}'.format(summary.total) }}</dd></div>
+        <div><dt>High impact</dt><dd>{% if kind == 'audit' and summary.sensitive %}<a href="{{ page_url(event='sensitive') }}">{{ '{:,}'.format(summary.sensitive) }}</a>{% else %}{{ '{:,}'.format(summary.sensitive) }}{% endif %}</dd></div>
+        <div><dt>People who acted</dt><dd>{{ '{:,}'.format(summary.people) }}</dd></div>
+        <div class="log-summary-wide"><dt>Most active</dt><dd>
+            {% for person, count in summary.actors %}<a href="{{ page_url(actor=person.id) }}">{{ person.name }} <span>{{ '{:,}'.format(count) }}</span></a>{% else %}<span>None recorded</span>{% endfor %}
+        </dd></div>
+        {% if kind == 'audit' %}
+        <div class="log-summary-wide"><dt>By area</dt><dd>
+            {% for key, label, count in summary.areas %}<a href="{{ page_url(event=key) }}">{{ label }} <span>{{ '{:,}'.format(count) }}</span></a>{% endfor %}
+        </dd></div>
+        {% endif %}
+    </dl>
+    {% endif %}
 
     {% if error %}
     <p class="empty-state" role="alert">{{ error }}</p>
     {% elif rows %}
     <div class="table-scroll" tabindex="0" role="region" aria-label="{{ types[kind] }} entries">
-        <table class="data-table log-table">
-            <thead><tr><th scope="col">Date and time (UTC)</th><th scope="col">Event</th><th scope="col">Actor</th><th scope="col">Details</th></tr></thead>
+        <table class="data-table log-table{% if not audit %} log-table-operational{% endif %}">
+            <thead><tr><th scope="col">Date and time (UTC)</th><th scope="col">{{ 'Action' if audit else 'Event' }}</th><th scope="col">Done by</th>{% if audit %}<th scope="col">Affected</th>{% endif %}<th scope="col">Details</th></tr></thead>
             <tbody>
                 {% for row in rows %}
                 <tr>
-                    <td class="date-cell"><time datetime="{{ row.timestamp }}">{{ row.timestamp[:10] }}<span class="cell-note">{{ row.timestamp[11:23] }} UTC</span></time></td>
-                    <td>{% if row.event == 'resource.removed' %}<strong>Contribution removed</strong><small class="cell-note">{{ row.event }}</small>
-                        {% elif row.event == 'resource.verification_changed' and row.details %}<strong>{{ 'Contribution placed on hold' if row.details.to_status == 'unverified' else 'Contribution restored' }}</strong><small class="cell-note">{{ row.event }}</small>
-                        {% else %}<strong>{{ row.event }}</strong>{% endif %}{% if row.level %}<small class="cell-note">{{ row.level }}</small>{% endif %}</td>
-                    <td>{{ actor_urns.get(row.actor_id, '—') if row.actor_id is integer else '—' }}</td>
+                    <td class="date-cell"><time datetime="{{ row.timestamp }}">{{ row.timestamp[:10] }}<span class="cell-note">{{ row.timestamp[11:19] }} UTC</span></time></td>
+                    <td><strong class="log-action{% if row.tone %} log-{{ row.tone }}{% endif %}">{{ row.label }}</strong>
+                        {% if row.level %}<small class="cell-note{% if row.level != 'INFO' %} log-level-{{ row.level|lower }}{% endif %}">{{ row.level }}</small>{% endif %}
+                        {% if not audit %}<small class="cell-note">{{ row.event }}</small>{% endif %}</td>
+                    <td>{{ person_or_item(row.actor, page_url(actor=row.actor.id) if row.actor.id else None, 'Show everything done by this account') }}</td>
+                    {% if audit %}
+                    <td>
+                        {% if row.target %}
+                        {{ person_or_item(row.target, page_url(target=row.target.id, target_type=row.target.type) if row.target.id else None, 'Show the history of this ' ~ ('account' if row.target.type == 'user' else 'item')) }}
+                        {% if row.target.owner %}<small class="cell-note">Uploaded by {{ row.target.owner.name }}{% if row.target.owner.reference %} · {{ row.target.owner.reference }}{% endif %}</small>{% endif %}
+                        {% else %}<span class="muted">—</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if row.facts %}<dl class="log-facts">{% for label, text in row.facts %}<div><dt>{{ label }}</dt><dd>{{ text }}</dd></div>{% endfor %}</dl>{% endif %}
+                        <details class="row-details"><summary>Technical details</summary>
+                            <dl class="log-facts">
+                                <div><dt>Event</dt><dd><code>{{ row.event }}</code></dd></div>
+                                {% if row.id %}<div><dt>Entry</dt><dd>{{ 'Role history' if row.source == 0 else 'Audit' }} #{{ row.id }}</dd></div>{% endif %}
+                                {% if row.actor_id is integer %}<div><dt>Done by</dt><dd>Account #{{ row.actor_id }}</dd></div>{% endif %}
+                                {% if row.target_type %}<div><dt>Affected</dt><dd>{{ row.target_type|capitalize }}{% if row.target_id %} #{{ row.target_id }}{% endif %}</dd></div>{% endif %}
+                                {% if row.details.warning_id %}<div><dt>Warning</dt><dd>#{{ row.details.warning_id }}</dd></div>{% endif %}
+                                {% if row.details.revision %}<div><dt>Revision</dt><dd>{{ row.details.revision }}</dd></div>{% endif %}
+                                {% if row.request_id %}<div><dt>Request</dt><dd><code>{{ row.request_id }}</code></dd></div>{% endif %}
+                            </dl>
+                            {% if row.target and row.target.type == 'user' and row.target.search %}<a class="text-link" href="{{ url_for('admin_dashboard', panel='users', q=row.target.search) }}">Open in Students</a>{% endif %}
+                        </details>
+                    </td>
+                    {% else %}
                     <td>
                         {% if row.message %}<div>{{ row.message }}</div>{% endif %}
                         {% if row.route %}<div>{{ row.method }} {{ row.route }}</div>{% endif %}
@@ -59,16 +139,12 @@
                         <small class="cell-note">Heartbeats {{ row.heartbeat_requests|default(0) }} · Inbox {{ row.inbox_requests|default(0) }} · Presence {{ row.presence_requests|default(0) }} · PDFs {{ row.pdf_requests|default(0) }}</small>
                         {% endif %}
                         {% if row.dropped_before %}<small class="cell-note">{{ row.dropped_before }} preceding entries could not be saved by this worker.</small>{% endif %}
-                        {% if row.outcome or row.reason or row.provider %}<small class="cell-note">{{ [row.outcome, row.reason, row.provider]|select|join(' · ') }}</small>{% endif %}
-                        {% if row.target_type %}<div>{{ row.target_type|capitalize }}{% if row.target_id %} #{{ row.target_id }}{% endif %}</div>{% endif %}
-                        {% if row.actor_id and row.details and row.details.scope == 'user_manager' %}<small class="cell-note">Manager account #{{ row.actor_id }}</small>{% endif %}
-                        {% for key, value in (row.details or {}).items() %}
-                        {% if key == 'scope' and value == 'user_manager' %}<small class="cell-note">Acting role · Student manager</small>{% else %}
-                        <small class="cell-note">{{ key.replace('_', ' ')|capitalize }} {% if value is string or value is number %}{{ value }}{% else %}{{ value|join(', ') or 'None' }}{% endif %}</small>{% endif %}
-                        {% endfor %}
+                        {% if row.reason %}<div>{{ row.reason|replace('_', ' ')|capitalize }}</div>{% endif %}
+                        {% if row.provider %}<small class="cell-note">Sign-in method · {{ {'ldap': 'College account', 'google': 'Google', 'local': 'Bookshelf password'}.get(row.provider, row.provider) }}</small>{% endif %}
                         {% if row.request_id %}<small class="cell-note">Request <code>{{ row.request_id }}</code></small>{% endif %}
                         {% if row.exception %}<details class="row-details"><summary>{{ row.exception }}</summary><ul class="log-stack">{% for frame in row.stack %}<li><code>{{ frame }}</code></li>{% endfor %}</ul></details>{% endif %}
                     </td>
+                    {% endif %}
                 </tr>
                 {% endfor %}
             </tbody>

@@ -37,6 +37,11 @@
 .user-manager-workspace .student-access { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 0; border-top: 1px solid var(--role-border); border-bottom: 1px solid var(--role-border); }
 .user-manager-workspace .student-access p { color: var(--role-muted); font-size: 12px; flex: 1 1 130px; }
 .user-manager-workspace .student-access button { white-space: nowrap; font-size: 12px; padding-inline: 12px; }
+.user-manager-workspace .ban-details > summary { padding: 11px 12px; border: 1px solid #e3b7a7; border-radius: 12px; background: #fffaf7; color: #9b3d29; font-size: 12px; font-weight: 600; }
+.user-manager-workspace .ban-details[open] { flex: 1 0 100%; }
+.user-manager-workspace .ban-details[open] > summary { width: fit-content; }
+.user-manager-workspace .ban-details form { display: grid; justify-items: start; gap: 12px; margin-top: 12px; padding: 16px; border: 1px solid #e3b7a7; border-radius: 12px; background: #fffaf7; }
+.user-manager-workspace .ban-details form p { flex: none; color: var(--role-ink); overflow-wrap: anywhere; }
 .user-manager-workspace .badge-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 18px 0; }
 .user-manager-workspace .badge-form .picker-field { flex: 1 1 145px; min-width: 0; }
 .user-manager-workspace .badge-form > button { white-space: nowrap; font-size: 12px; padding-inline: 12px; }
