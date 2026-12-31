@@ -288,6 +288,7 @@
             mobileStarted = true;
             const pages = 'paperPages' in root.dataset
                 ? load(base + 'feature-pages.js').catch(error => console.error('Paper pages could not load:', error)) : undefined;
+            load(base + 'phone-cat.js?v=10').catch(() => { /* The ordinary cat stays on the shelf. */ });
             mobileReady = Promise.resolve(pages).then(() => load(base + 'mobile-home.js?v=2')).catch(error => console.error('Mobile interactions could not start:', error));
         }
         revealMobile(mobileReady);

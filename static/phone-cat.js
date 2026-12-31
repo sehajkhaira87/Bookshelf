@@ -1,0 +1,395 @@
+// Phone homepage: tap the cat on the shelf and it leaps down onto the cards; and every tap
+// after that moves its little story along, see touch() below.
+// Until then the ordinary cat picture is untouched; wider screens never use this.
+(() => {
+    const mobile = window.matchMedia('(max-width: 820px)');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const seat = document.querySelector('.cat'), picture = seat?.querySelector('img');
+    const deck = document.getElementById('featuresTrack'), page = document.querySelector('.page1');
+    if (!picture || !deck || !page) return;
+
+    const FOOT = [142, 162], MIDDLE = [142, 116]; // In the drawing's own 280 x 200 units.
+    // What the cat says, tap by tap. Each list starts with its first line, and every line is used before any returns.
+    const lines = {
+        arrive: ['I only serve my masters.', 'You again.', 'This better be about books.'],
+        shelf: ['Everything is where it belongs. Now you are too.', 'Psst. Desktop is cooler.', 'Your seniors left you everything except excuses.',
+            'Other shelves hold books. This one holds your semester.', 'Four years of college. One shelf.'],
+        joke: ['I have nine lives. You have one semester.', 'I sleep 16 hours and still know more.', 'My syllabus: eat, sleep, judge you.',
+            'Curiosity never killed me. It made me a topper.', 'Open a book. I\u2019ll pretend not to be impressed.', 'Schr\u00f6dinger called. You\u2019ve passed and failed.'],
+        refuse: ['I am not a toy you can play with.', 'Do I look like a button to you?'],
+        agree: ['Fine. One last time.', 'Fine. But I\u2019m not happy about it.', 'Only because I was bored.'],
+        order: ['You are not the one who can order me.', 'I sit because I want to.', 'I left because I decided to.']
+    };
+    const random = (low, high) => low + Math.random() * (high - low);
+    const ramp = (value, from, to) => {
+        const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
+        return t * t * t * (10 + t * (6 * t - 15));
+    };
+
+    // The same outline in four poses, cut at matching places: sitting, stretched out in flight, reaching to land,
+    // and low to the ground, ready to pounce.
+    const outline = [
+        ['M117.6 106.4L117.6 82.77C117.6 70.28 127.82 60.06 140.3 60.06', 'M81 120C69 120 58 115 54 106C50 98 56 92 62 88C65 79 71 74 80 74', 'M84 124C72 124 61 119 57 110C53 102 59 96 65 92C68 83 74 78 83 78', 'M84 148C72 148 61 143 57 134C53 126 59 120 65 116C68 107 74 102 83 102'],
+        ['M140.3 60.06C152.8 60.06 163.02 70.28 163.02 82.77L163.02 92.3', 'M80 74C91 74 98 81 104 88', 'M83 78C94 78 101 85 107 92', 'M83 102C94 102 101 109 107 116'],
+        ['M163.02 92.3C173.1 100.66 179.98 116.14 180.14 133.85', 'M104 88C124 80 158 78 186 92', 'M107 92C127 83 158 82 178 98', 'M107 116C126 109 158 106 180 120'],
+        ['M180.14 133.85C180.22 142.6 178.7 150.8 175.94 157.97C175 160.4 173.2 161.9 171.24 161.9', 'M186 92C202 101 222 116 240 131C246 136 243 143 236 142', 'M178 98C192 110 197 128 191 146C189 153 182 155 176 152', 'M180 120C195 130 199 146 194 156C192 160 189 162 184 162'],
+        ['M171.24 161.9L149 161.9', 'M236 142C218 136 200 126 176 124', 'M176 152C169 149 168 140 162 130', 'M184 162L160 162'],
+        ['M149 161.9L146.5 161.9', 'M176 124C156 127 130 127 110 122', 'M162 130C148 133 130 132 118 128', 'M160 162C148 158 132 157 120 159'],
+        ['M146.5 161.9L143 161.9', 'M110 122C92 128 66 138 44 146C37 148 32 144 35 139', 'M118 128C108 138 92 152 78 162C72 166 66 163 69 157', 'M120 159C112 161 96 162 80 162C73 162 69 160 71 157'],
+        ['M143 161.9L120.3 161.9', 'M35 139C37 136 40 135 44 133C56 128 66 123 81 120', 'M69 157C74 147 78 136 84 124', 'M71 157C73 153 78 150 84 148'],
+        ['M120.3 161.9C118.35 161.9 116.5 160.4 115.6 158C112.9 151 111.4 143 111.39 134.5C111.39 124 113.7 114.3 117.6 106.4', 'M81 120L81.01 120', 'M84 124L84.01 124', 'M84 148L84.01 148']
+    ];
+    // The sitting outline again, cut from the other side, for leaping to the right with the flying poses mirrored.
+    const sitRight = ['M163.02 92.3L163.02 82.77C163.02 70.28 152.8 60.06 140.3 60.06', 'M140.3 60.06C127.82 60.06 117.6 70.28 117.6 82.77L117.6 106.4',
+        'M117.6 106.4C113.7 114.3 111.39 124 111.39 134.5', 'M111.39 134.5C111.4 143 112.9 151 115.6 158C116.5 160.4 118.35 161.9 120.3 161.9',
+        'M120.3 161.9L142 161.9', 'M142 161.9L145 161.9', 'M145 161.9L149 161.9', 'M149 161.9L171.24 161.9',
+        'M171.24 161.9C173.2 161.9 175 160.4 175.94 157.97C178.7 150.8 180.22 142.6 180.14 133.85C179.98 116.14 173.1 100.66 163.02 92.3'];
+    const chest = [['M144.4 111C145.04 109.45 145.33 107.77 145.09 106.11C144.2 100.02 141.31 85.83 133.61 83.78C123.77 81.15 122.62 97.56 124.26 108.56C125.9 119.56 128.69 113.81 129.84 132.36C130.99 150.91 131.6 157.82 130.79 159.87C130.31 161.08 129.02 161.9 129.02 161.9L142.82 161.95C142.82 161.95 140.18 159.93 140.02 155.01C139.86 150.39 139.56 122.7 144.4 111',
+        'M104 120C94 116 78 113 68 114C62 115 63 118 69 119C78 121 84 125 92 126C98 126 102 124 104 120', 'M110 126C101 121 84 118 75 119C69 120 70 123 76 124C84 126 89 131 98 132C104 132 108 130 110 126',
+        'M106 148C100 144 92 141 84 142C79 143 80 146 85 148C90 154 95 157 100 157C106 156 108 152 106 148']];
+
+    const space = 'http://www.w3.org/2000/svg';
+    const probe = document.createElementNS(space, 'path');
+    function trace(rows, count) {
+        return rows[0].map((_, pose) => rows.flatMap(row => {
+            probe.setAttribute('d', row[pose]);
+            const length = probe.getTotalLength();
+            return Array.from({ length: count }, (_, i) => { const at = probe.getPointAtLength(length * i / count); return [at.x, at.y]; });
+        }));
+    }
+    const mirror = points => points.map(([x, y]) => [284 - x, y]);
+    function prepare() {
+        const body = trace(outline, POINTS), bib = trace(chest, 90);
+        const other = trace(outline.map((row, i) => [sitRight[i], ...row.slice(1)]), POINTS);
+        // Walk the white chest the other way round, from its left edge.
+        const start = bib[0].reduce((best, [x, y], i) => Math.hypot(x - 124.3, y - 108.6) < Math.hypot(bib[0][best][0] - 124.3, bib[0][best][1] - 108.6) ? i : best, 0);
+        const turned = bib[0].map((_, i, all) => all[(start - i + all.length) % all.length]);
+        return {
+            left: { body, bib },
+            right: { body: [other[0], ...other.slice(1).map(mirror)], bib: [turned, ...bib.slice(1).map(mirror)] }
+        };
+    }
+    // Each pose pulls the sitting cat towards itself by its own weight.
+    const blend = (values, weights) => weights.reduce((sum, weight, i) => sum + weight * (values[i + 1] - values[0]), values[0]);
+    const mix = (poses, weights, settle) => 'M' + poses[0].map(([x, y], i) => {
+        let across = x, down = y;
+        weights.forEach((weight, k) => { if (weight) { across += (poses[k + 1][i][0] - x) * weight; down += (poses[k + 1][i][1] - y) * weight; } });
+        return settle(across, down, i).map(value => value.toFixed(2)).join(' ');
+    }).join('L') + 'Z';
+    // How firmly each part of the outline belongs to the head: face and crown fully, the neck partly, the body not at all.
+    const POINTS = 24;
+    const firm = Array.from({ length: outline.length * POINTS }, (_, i) => {
+        const part = Math.floor(i / POINTS), at = (i % POINTS) / POINTS;
+        return part === 0 ? .7 + .3 * ramp(at, 0, .25) : part === 1 ? 1 - .6 * ramp(at, .55, 1) : part === 2 ? .4 * (1 - ramp(at, 0, .35))
+            : part === 7 ? .7 * ramp(at, .4, 1) : part === 8 ? .7 : 0;
+    });
+
+    const holder = document.createElement('div');
+    holder.innerHTML = `<div class="cat-stage" style="position:fixed;inset:0;z-index:55;pointer-events:none;overflow:hidden">
+        <i style="position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(closest-side,rgba(74,48,24,.42),rgba(74,48,24,0))"></i>
+        <svg aria-hidden="true" viewBox="0 0 280 200" fill="none" style="position:absolute;left:0;top:0;overflow:visible;transform-origin:${FOOT[0] / 2.8}% ${FOOT[1] / 2}%;will-change:transform"><g>
+            <path stroke="#2A3042" stroke-width="10.5" stroke-linecap="round"/><path stroke="#2A3042" stroke-width="10.5" stroke-linecap="round"/>
+            <path stroke="#333a4e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="#212432" d="M6.19,-12.905C6,-15.952,2.151,-17.025,0.681,-14.349L-7.607,-4.578L5.423,17.025C5.423,17.025,7.607,9.782,6.19,-12.905Z"/>
+            <path fill="#212432" d="M6.957,-2.142L1.453,-8.288C0.011,-10.978,-4.07,-9.953,-4.07,-6.9L-6.957,10.978Z"/>
+            <path fill="#333a4e"/><path fill="#d9deed"/>
+            <path fill="#bac1d8" transform="translate(153.803 152.168)" d="M-3.946,9.749C-3.946,9.749,-0.511,7.996,-2.119,4.342C-2.661,3.017,-4.019,2.515,-4.019,2.515L-1.48,-9.227C-1.376,-9.707,-0.707,-9.749,-0.553,-9.282C0.246,-6.868,1.858,-2.42,3.824,0.746C4.019,1.06,3.822,1.46,3.452,1.477C2.316,1.529,0.408,1.89,0,3.685C-0.408,5.478,0.132,9.156,2.032,9.741Z"/>
+            <path fill="#020100" d="M1.084,-0.346C-1.078,-1.629,-3.826,-0.507,-2.139,0.561C-0.451,1.629,3.826,1.28,1.084,-0.346Z"/>
+        </g></svg><button type="button" aria-label="Cat" style="position:absolute;left:0;top:0;width:64px;height:58px;padding:0;border:0;background:none;pointer-events:auto;-webkit-tap-highlight-color:transparent" hidden></button></div>`;
+    const stage = holder.firstElementChild, shade = stage.querySelector('i'), drawing = stage.querySelector('svg'), back = stage.querySelector('button');
+    const cat = drawing.querySelector('g');
+    const [farFront, farHind, tail, rightEar, leftEar, body, bib, gap, nose] = cat.children;
+
+    // Directions along the tail in degrees, root to tip: 0 points right, 90 points down.
+    const tails = { sit: [10, -58, -100, -70, 14, 98], push: [12, 6, 0, -8, -26, -52], fly: [-24, -16, -4, 6, 4, -8], land: [-52, -62, -58, -40, -14, 16] };
+    // Mirrored for the leap to the right; the tail swings over the back to get there.
+    const tailsRight = { sit: tails.sit };
+    for (const name of ['push', 'fly', 'land']) tailsRight[name] = tails[name].map(angle => -180 - angle);
+    const curve = [...tails.sit], drift = curve.map(() => 0);
+
+    let shapes, trip = null, settled = true, fade = 0, clock = 0, frame = 0, last = 0, beat = 0, flick = null, nextFlick = 0, nudge = -9, sunk = 0;
+
+    // Where the cat's feet go, and how wide its drawing is, on the shelf and on the cards.
+    function spot(name) {
+        if (name === 'shelf') {
+            const box = picture.getBoundingClientRect(), high = box.width / 1.4;
+            return { width: box.width, x: box.left + box.width * FOOT[0] / 280, y: box.top + (box.height - high) / 2 + high * FOOT[1] / 200 };
+        }
+        // The card starts 4% in; the cat sits near its left end, in the open space beside the shelf.
+        const board = deck.getBoundingClientRect();
+        return { width: Math.min(board.width * .36, 128), x: board.left + board.width * .235, y: board.top - sunk + 1 };
+    }
+
+    function drawTail(elapsed, pose, stiff, root) {
+        const damp = 2 * Math.sqrt(stiff) * .78;
+        beat += elapsed * 1.9;
+        let [x, y] = root, line = `M${x.toFixed(2)} ${y.toFixed(2)}`;
+        for (let i = 0; i < curve.length; i++) {
+            const loose = stiff / (1 + i * .28); // The tip follows a little later than the root.
+            drift[i] += ((((trip.right ? tailsRight : tails)[pose][i]) - curve[i]) * loose - drift[i] * damp) * elapsed;
+            curve[i] += drift[i] * elapsed;
+        }
+        for (let i = 1; i <= 22; i++) {
+            const along = i / 22, at = along * (curve.length - 1), low = Math.min(Math.floor(at), curve.length - 2), part = at - low;
+            const ease = part * part * (3 - 2 * part), wave = Math.sin(beat - along * 2.4) * 10 * along;
+            const angle = (curve[low] + (curve[low + 1] - curve[low]) * ease + wave) * Math.PI / 180;
+            x += Math.cos(angle) * 3.2; y += Math.sin(angle) * 3.2;
+            line += `L${x.toFixed(2)} ${y.toFixed(2)}`;
+        }
+        tail.setAttribute('d', line);
+    }
+
+    function render(t, elapsed, now) {
+        const from = spot(trip.from), to = spot(trip.to), card = trip.right ? from : to, AIR = trip.air;
+        const poses = trip.right ? shapes.right : shapes.left;
+        const wind = trip.wind, air = t - wind, u = Math.max(0, Math.min(1, air / AIR)), after = air - AIR;
+        // How far the outline has moved from sitting towards each flying pose.
+        const up = ramp(air, -.09, .15), reach = ramp(air, AIR * .46, AIR * .9);
+        // Down come the front paws, the body folds low over them, then the cat sits up in its own time.
+        const touch = ramp(after, -.05, .15), rise = ramp(after, .2, .78);
+        const fly = up * (1 - reach) * (1 - touch), land = up * reach * (1 - touch), loose = fly + land;
+        const crouched = ramp(t, 0, wind * .56) * (1 - up) + touch * (1 - rise);
+        const weights = [fly, land, crouched];
+
+        // One clean arc over a point a little above the higher of the two places.
+        const peak = Math.min(from.y, to.y) - trip.rise, rising = Math.sqrt(from.y - peak), root = rising + Math.sqrt(to.y - peak);
+        const x = from.x + (to.x - from.x) * u;
+        const y = from.y - 2 * rising * root * u + root * root * u * u;
+        const size = from.width + (to.width - from.width) * ramp(u, -.12, 1.06);
+
+        // Gather, spring, and sink softly into the landing.
+        const gather = ramp(t, wind * .5, wind * .9) * (1 - ramp(air, -.06, .08));
+        // The little shuffle a cat does before it pounces.
+        const shuffle = ramp(t, wind * .42, wind * .58) * (1 - ramp(t, wind * .8, wind * .96)) * Math.sin((t - wind * .42) * 38);
+        const sink = after > 0 ? Math.exp(-6 * after) * Math.sin(after * 10.5) : 0;
+        const bump = now - nudge, sway = bump > 0 && bump < 1.4 ? Math.exp(-5 * bump) * Math.sin(bump * 13) : 0;
+        const breath = Math.sin(now * 2) * .011 * Math.max(0, 1 - loose - crouched);
+        const tall = 1 - gather * .1 - sink * .2 - sway * .05 + breath;
+        // The cards give a little when the cat lands on them or pushes off.
+        const kick = trip.right && air > -.05 ? Math.exp(-7 * (air + .05)) * Math.sin((air + .05) * 13) * 4 : 0;
+        const dip = trip.right ? kick : sink * 5 + sway * 1.5;
+        sunk = Math.abs(dip) > .02 ? dip : 0;
+        deck.style.translate = sunk ? `0 ${sunk.toFixed(2)}px` : '';
+
+        const scale = size / card.width, high = card.width / 1.4;
+        drawing.style.width = `${card.width}px`; drawing.style.height = `${high}px`;
+        const rest = !trip.right && after > 0 ? dip : 0;
+        drawing.style.transform = `translate3d(${(x - card.width * FOOT[0] / 280).toFixed(2)}px, ${(y + rest - high * FOOT[1] / 200).toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+        const tilt = (trip.right ? -(38 - 44 * ramp(u, .1, .98)) : 24 - 42 * ramp(u, .02, .98)) * loose;
+        cat.setAttribute('transform', `translate(${(FOOT[0] + shuffle * 2.6).toFixed(2)} ${FOOT[1]}) skewX(${(shuffle * 2.4).toFixed(2)}) translate(${-FOOT[0]} ${-FOOT[1]}) rotate(${tilt.toFixed(2)} ${MIDDLE[0]} ${MIDDLE[1]})`);
+
+        const near = trip.right ? 1 - ramp(u, 0, .4) : ramp(u, .45, 1), wide = card.width * .36;
+        shade.style.width = `${wide}px`; shade.style.height = `${wide * .13}px`;
+        shade.style.opacity = near.toFixed(3);
+        shade.style.transform = `translate(${(card.x - wide / 2).toFixed(1)}px, ${(card.y + rest - wide * .065).toFixed(1)}px) scale(${(1.5 - near * .4).toFixed(3)})`;
+
+        // The body gives under its own weight; the head rides on it without ever changing shape.
+        const across = values => trip.right ? [values[0], ...values.slice(1).map(value => 284 - value)] : values;
+        const broad = 1 + (1 - tall) * .55, press = (x, y) => [FOOT[0] + (x - FOOT[0]) * broad, FOOT[1] + (y - FOOT[1]) * tall];
+        const head = [blend(across([140, 80, 83, 83]), weights), blend([84, 98, 102, 126], weights)], moved = press(...head);
+        const carry = [moved[0] - head[0], moved[1] - head[1]], keep = Math.min(1, loose + crouched);
+        const settle = (x, y, hold) => { const [px, py] = press(x, y); return [px + (x + carry[0] - px) * hold, py + (y + carry[1] - py) * hold]; };
+        body.setAttribute('d', mix(poses.body, weights, (x, y, i) => settle(x, y, firm[i] * keep)));
+        bib.setAttribute('d', mix(poses.bib, weights, (x, y) => settle(x, y, .45 * keep)));
+        gap.setAttribute('opacity', Math.max(0, 1 - (loose + crouched) * 4).toFixed(2));
+        // Swap in the mirrored value of a flying pose when heading right.
+        const turn = values => trip.right ? [values[0], ...values.slice(1).map(value => -value)] : values;
+        for (const path of [farFront, farHind]) path.setAttribute('opacity', Math.min(1, loose * 5).toFixed(2));
+        const limb = (path, points) => path.setAttribute('d', `M${points.slice(0, 2).map((p, i) => blend(i % 2 ? p : across(p), weights).toFixed(1)).join(' ')}Q${points.slice(2).map((p, i) => blend(i % 2 ? p : across(p), weights).toFixed(1)).join(' ')}`);
+        limb(farFront, [[133, 106, 108, 100], [140, 112, 116, 146], [133, 84, 96, 96], [148, 120, 136, 150], [133, 56, 90, 92], [154, 124, 157, 155]]);
+        limb(farHind, [[162, 178, 172, 174], [140, 104, 112, 140], [162, 204, 186, 178], [148, 116, 128, 148], [162, 224, 176, 174], [154, 138, 140, 154]]);
+
+        if (now > nextFlick) { flick = now; nextFlick = now + random(2.4, 6.5); }
+        const age = flick === null ? 1 : (now - flick) / .28, twitch = age < 1 ? Math.sin(age * Math.PI) * 16 * (1 - loose) : 0;
+        leftEar.setAttribute('transform', `translate(${settle(blend(across(trip.right ? [132.43, 91, 94, 94] : [132.43, 69, 72, 72]), weights), blend([63.71, 79, 82, 106], weights), keep).map(value => value.toFixed(2)).join(' ')}) rotate(${(blend(turn([0, 14, 6, 2]), weights) - twitch).toFixed(1)})`);
+        rightEar.setAttribute('transform', `translate(${settle(blend(across(trip.right ? [156.59, 69, 72, 72] : [156.59, 91, 94, 94]), weights), blend([69.79, 80, 84, 108], weights), keep).map(value => value.toFixed(2)).join(' ')}) rotate(${(blend(turn([0, 24, 14, 10]), weights) + twitch).toFixed(1)})`);
+        nose.setAttribute('transform', `translate(${settle(blend(across([137.44, 57, 60, 60]), weights), blend([69.22, 101, 105, 129], weights), keep).map(value => value.toFixed(2)).join(' ')})`);
+
+        const pose = air < -.04 ? 'push' : air < AIR * .53 ? 'fly' : after < .12 ? 'land' : 'sit';
+        drawTail(elapsed, t === 0 ? 'sit' : pose, pose === 'sit' ? 46 : 210, press(blend(across([171, 185, 178, 190]), weights), blend([146, 98, 104, 142], weights)));
+    }
+
+    function tick(time) {
+        frame = requestAnimationFrame(tick);
+        const now = time / 1000, elapsed = Math.min(now - (last || now), .034);
+        last = now;
+        clock += elapsed;
+        render(clock, elapsed, now);
+        const after = clock - trip.wind - trip.air;
+        if (after > .62 && !settled) { settled = true; back.hidden = trip.right; if (!trip.right) { place(); landed(); } }
+        if (trip.right && after > 1.35) {
+            // Home again: bring the ordinary picture back underneath, then fade this drawing away.
+            picture.style.visibility = '';
+            fade += elapsed / .35;
+            drawing.style.opacity = Math.max(0, 1 - fade).toFixed(3);
+            if (fade >= 1) home();
+        }
+    }
+
+    function place() {
+        const card = spot('card');
+        back.style.transform = `translate(${(card.x - 28).toFixed(1)}px, ${(card.y - 56).toFixed(1)}px)`;
+    }
+
+    // Small capitals inside one hairline, left open on the cat's side.
+    const speech = document.createElement('div');
+    speech.setAttribute('role', 'status');
+    speech.style.cssText = 'position:fixed;left:0;top:0;z-index:56;pointer-events:none;opacity:0';
+    speech.innerHTML = '<svg aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path fill="none" stroke="#9A7850" stroke-width=".7" stroke-linecap="round"/></svg>'
+        + '<p style="box-sizing:border-box;margin:0;padding:8px 13px;font:500 9px/1.7 Inter,system-ui,sans-serif;letter-spacing:.125em;text-transform:uppercase;text-wrap:balance;color:#5A432D"></p>';
+    const hairline = speech.querySelector('path'), words = speech.querySelector('p');
+    const waiting = {};
+    let step = 0, hush = 0, pending = 0;
+
+    function choose(kind) {
+        const list = lines[kind];
+        if (!waiting[kind]?.length) {
+            // The jokes and shelf lines come in a new order each time; the short lists keep theirs.
+            // The word about the desktop always comes second.
+            const opening = kind === 'shelf' ? 2 : 1, rest = list.slice(opening);
+            if (list.length > 3) for (let i = rest.length - 1; i > 0; i--) {
+                const k = Math.floor(Math.random() * (i + 1));
+                [rest[i], rest[k]] = [rest[k], rest[i]];
+            }
+            waiting[kind] = [...list.slice(0, opening), ...rest];
+        }
+        return waiting[kind].shift();
+    }
+
+    function quiet() {
+        clearTimeout(hush);
+        speech.style.opacity = 0;
+    }
+
+    // A highlighter stroke drawn behind one word, just after the words appear.
+    function highlight(word) {
+        const [before, after] = words.textContent.split(word), mark = document.createElement('span');
+        mark.style.cssText = 'position:relative;z-index:0;display:inline-block';
+        mark.innerHTML = '<svg aria-hidden="true" viewBox="0 0 100 7" preserveAspectRatio="none" style="position:absolute;left:-2px;bottom:2px;z-index:-1;width:calc(100% + 2px);height:7px;overflow:visible"><path d="M-2 3.5H102" pathLength="1" vector-effect="non-scaling-stroke" fill="none" stroke="#FFD966" stroke-width="6.5" stroke-dasharray="1" stroke-dashoffset="1" opacity=".85"/></svg>';
+        mark.append(word);
+        words.replaceChildren(before, mark, after);
+        mark.querySelector('path').animate({ strokeDashoffset: [1, 0] }, { duration: 600, delay: 600, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+    }
+
+    // Beside the cat on the cards; in the clear space over the bookshelf when it sits there.
+    function say(kind, where) {
+        const text = choose(kind), at = spot(where), unit = at.width / 280, card = where === 'card';
+        clearTimeout(hush);
+        if (!speech.isConnected) page.append(speech);
+        speech.style.transition = 'none';
+        speech.style.opacity = 0;
+        words.textContent = text;
+        if (text === lines.arrive[0]) highlight('masters.');
+        // Wrapped text leaves its box too wide, so fit the box to the words.
+        words.style.width = 'max-content';
+        words.style.maxWidth = card ? '214px' : '162px';
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const wide = Math.ceil(range.getBoundingClientRect().width) + 27;
+        words.style.width = `${wide}px`;
+        const high = words.offsetHeight, r = Math.min(15, high / 2), corner = `A${r} ${r} 0 0 1 `;
+        let x, y;
+        if (card) {
+            x = Math.min(at.x + 94 * unit, innerWidth - wide - 10); y = Math.min(at.y - 50 * unit - high / 2, at.y - high - 9);
+            hairline.setAttribute('d', `M0 ${high * .42}V${r}${corner}${r} 0H${wide - r}${corner}${wide} ${r}V${high - r}${corner}${wide - r} ${high}H${wide * .3}`);
+        } else {
+            y = picture.closest('.hero-visual').getBoundingClientRect().top - high - 6;
+            // Keep to the right of whichever heading letters reach down this far.
+            const title = document.createRange(), letters = document.createTreeWalker(document.querySelector('.hero-text h1'), NodeFilter.SHOW_TEXT);
+            const heading = [];
+            while (letters.nextNode()) {
+                if (!letters.currentNode.data.trim()) continue;
+                title.selectNodeContents(letters.currentNode);
+                heading.push(...[...title.getClientRects()].filter(box => box.bottom - box.height * .2 > y));
+            }
+            const clear = Math.max(10, ...heading.map(box => box.right + 12));
+            x = Math.min(innerWidth - wide - 10, Math.max(clear, at.x - wide / 2));
+            const open = Math.max(r + 18, Math.min(wide - r - 18, at.x - x));
+            hairline.setAttribute('d', `M${open + 16} ${high}H${wide - r}A${r} ${r} 0 0 0 ${wide} ${high - r}V${r}A${r} ${r} 0 0 0 ${wide - r} 0H${r}A${r} ${r} 0 0 0 0 ${r}V${high - r}A${r} ${r} 0 0 0 ${r} ${high}H${open - 16}`);
+        }
+        speech.style.left = `${x.toFixed(1)}px`; speech.style.top = `${y.toFixed(1)}px`;
+        speech.offsetWidth; // Start the fade from nothing.
+        speech.style.transition = 'opacity .45s ease';
+        speech.style.opacity = 1;
+        const reading = 1300 + text.length * 48;
+        hush = setTimeout(quiet, reading + 600);
+        return reading;
+    }
+
+    // Leave after a pause, ignoring taps until then.
+    function later(delay, right) {
+        back.hidden = button.hidden = true;
+        pending = setTimeout(() => { pending = 0; quiet(); leap(right); }, delay);
+    }
+
+    // 1 leaps down; 2 speaks of the shelf; 3 jokes, then goes home; 4 refuses; 5 gives in and leaps; 6 has had enough,
+    // sits a while and goes home. Then it starts over with other lines.
+    function touch() {
+        if (pending || (trip && !settled)) return;
+        const now = step;
+        step = (step + 1) % 6;
+        if (now === 0) { quiet(); leap(false); }
+        else if (now === 1) { say('shelf', 'card'); react(); }
+        else if (now === 2) { later(say('joke', 'card'), true); react(); }
+        else if (now === 3) {
+            say('refuse', 'shelf');
+            // A small, firm shake: no.
+            picture.animate({ transform: ['none', 'translateX(-1.6px)', 'translateX(1.6px)', 'translateX(-1.2px)', 'translateX(.8px)', 'none'] }, { duration: 420, easing: 'ease-in-out' });
+        } else if (now === 4) { say('agree', 'shelf'); later(1500, false); }
+        else { later(say('order', 'card') + 1500, true); react(); }
+    }
+
+    function react() { nudge = flick = performance.now() / 1000; }
+
+    function landed() { if (step === 1) say('arrive', 'card'); } // After giving in, it lands in silence.
+
+    function leap(right) {
+        if (trip && !settled) return; // Already in the air.
+        shapes ||= prepare();
+        trip = right ? { right, from: 'card', to: 'shelf', wind: .62, air: .76, rise: 36 } : { right, from: 'shelf', to: 'card', wind: .5, air: .74, rise: 46 };
+        settled = false; back.hidden = true; button.hidden = true;
+        clock = fade = 0;
+        nudge = -9;
+        nextFlick = performance.now() / 1000 + 3;
+        if (frame) return;
+        last = 0;
+        page.append(stage);
+        render(0, 0, performance.now() / 1000);
+        picture.style.visibility = 'hidden';
+        frame = requestAnimationFrame(tick);
+    }
+
+    function home() {
+        cancelAnimationFrame(frame);
+        frame = 0; trip = null; settled = true;
+        stage.remove();
+        drawing.style.opacity = '';
+        deck.style.translate = ''; sunk = 0;
+        curve.splice(0, curve.length, ...tails.sit); drift.fill(0);
+        picture.style.visibility = '';
+        back.hidden = true;
+        button.hidden = !mobile.matches || reduced.matches;
+    }
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Cat');
+    button.style.cssText = 'position:absolute;left:50%;top:50%;width:52px;height:48px;margin:-24px 0 0 -26px;padding:0;border:0;background:none;-webkit-tap-highlight-color:transparent';
+    button.addEventListener('click', touch);
+    back.addEventListener('click', touch);
+    seat.append(button);
+
+    // A new card arriving underneath gives the cat a small bob.
+    new MutationObserver(() => { if (trip && !trip.right && settled) nudge = performance.now() / 1000; })
+        .observe(deck, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('visibilitychange', () => {
+        cancelAnimationFrame(frame);
+        last = 0;
+        if (trip && !document.hidden) frame = requestAnimationFrame(tick);
+    });
+    window.addEventListener('resize', () => { quiet(); if (trip) place(); });
+    const reset = () => { clearTimeout(pending); pending = step = 0; quiet(); home(); };
+    mobile.addEventListener('change', reset);
+    reduced.addEventListener('change', reset);
+    home();
+})();
