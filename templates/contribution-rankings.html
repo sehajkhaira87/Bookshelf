@@ -1,16 +1,41 @@
-{% if leaders is none %}
-<li class="empty-fame-state">Rankings are temporarily unavailable.</li>
+{% macro points(count) %}{{ count }} {{ 'point' if count == 1 else 'points' }}{% endmacro %}
+{% macro details(student, status) %}type="button" aria-haspopup="dialog" aria-expanded="false" data-name="{{ student.name }}" data-status="{{ status }}" data-branch="{{ student.branch }}" data-year="{{ student.year or '' }}" data-crn="{{ student.crn or '' }}"{% endmacro %}
+{% if hall is none %}
+<p class="hall-empty">Rankings are temporarily unavailable.</p>
 {% else %}
-{% for student in leaders %}
-<li class="rank-{{ student.place }}">
-    <span class="rank-num" aria-label="Rank {{ student.place }}">#{{ student.place }}</span>
-    <span class="user-info">
-        <strong class="user-name">{{ student.contributor_name or 'Student' }}</strong>
-        <span class="user-urn">URN {{ student.urn or 'unavailable' }}</span>
-    </span>
-    <span class="user-score">{{ student.points }} {{ 'point' if student.points == 1 else 'points' }}</span>
+<ol class="hall-podium" aria-label="Top three places">
+{% for spot in hall.podium %}
+{% set winner = spot.winner %}
+<li class="hall-place place-{{ spot.place }}{{ '' if winner else ' is-open' }}">
+    {% if winner %}
+    <button class="hall-spot" {{ details(winner, spot.ordinal ~ ' place' ~ (' for ' ~ winner.held if winner.held else '')) }}>
+    {% else %}
+    <div class="hall-spot">
+    {% endif %}
+        <span class="hall-label">{{ spot.ordinal }} place</span>
+        <span class="hall-wreath" data-place="{{ spot.place }}" aria-hidden="true">{{ spot.place }}</span>
+        {% if winner %}
+        {% set first, _, last = winner.name.partition(' ') %}
+        <strong class="hall-name">{{ first }}</strong>
+        {% if last %}<span class="hall-last">{{ last }}</span>{% endif %}
+        <span class="hall-points">{{ points(winner.points) }}</span>
+        {% elif spot.tied %}
+        <strong class="hall-name">{{ spot.tied }} tied</strong>
+        <span class="hall-points">{{ points(spot.points) }} each</span>
+        {% else %}
+        <strong class="hall-name">Open</strong>
+        {% endif %}
+    {% if winner %}</button>{% else %}</div>{% endif %}
 </li>
-{% else %}
-<li class="empty-fame-state">No approved student contributions yet.</li>
 {% endfor %}
+</ol>
+{% if hall.tied_place %}<p class="hall-hint">One more contribution takes {{ hall.tied_place }} place</p>{% endif %}
+{% if not hall.ranked %}<p class="hall-hint">No approved student contributions yet.</p>{% endif %}
+{% if hall.others %}
+<ul class="hall-others" style="--rows: {{ 10 - (hall.podium | selectattr('winner') | list | length) }}" aria-label="Other student rankings">
+{% for student in hall.others %}
+    <li><button class="hall-row" {{ details(student, 'Rank ' ~ student.place ~ ', ' ~ points(student.points)) }}><span class="hall-rank" aria-label="Rank {{ student.place }}">{{ student.place }}</span><span class="hall-student">{{ student.name }}</span><span class="hall-score" aria-label="{{ points(student.points) }}">{{ student.points }}</span></button></li>
+{% endfor %}
+</ul>
+{% endif %}
 {% endif %}

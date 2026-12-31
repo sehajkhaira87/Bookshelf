@@ -11,6 +11,7 @@ import contribution_categories
 from contribution_review_routes import register_routes as register_contribution_review_routes
 import contribution_service
 from contribution_upload import MAX_CONTRIBUTION_PHOTOS, ContributionUploadError, prepare_contribution_upload
+import hall_of_fame
 import ldap_auth
 import library_search
 from communications_routes import register_routes as register_communications_routes
@@ -71,7 +72,7 @@ from pyq_service import (
 )
 from db_agent import (
     DOWNLOAD_CATEGORIES, ResourceLibraryUnavailable, add_resource, get_resources, get_resource_by_id, record_resource_download,
-    get_resource_stats, get_resource_catalogue, get_contribution_leaderboard, set_note_pin
+    get_resource_stats, get_resource_catalogue, get_contribution_leaderboard, get_contribution_point_changes, set_note_pin
 )
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -1268,10 +1269,18 @@ def admin_delete_pyq(paper_id):
 
 def _leaderboard():
     try:
-        return get_contribution_leaderboard(app.config['ADMIN_EMAILS'])
+        leaders = get_contribution_leaderboard(app.config['ADMIN_EMAILS'])
     except Exception:
         app.logger.exception('Could not load the contribution leaderboard')
         return None
+    now, holding = datetime.min, {}
+    try:
+        now, changes = get_contribution_point_changes(app.config['ADMIN_EMAILS'])
+        holding = hall_of_fame.held_since(changes)
+    except Exception:
+        # The ranking is still useful without the holding times.
+        app.logger.exception('Could not work out the Hall of Fame holding times')
+    return hall_of_fame.build(leaders, holding, now)
 
 
 def _contribution_response(message, status=400, resource_id=None):
@@ -1280,7 +1289,7 @@ def _contribution_response(message, status=400, resource_id=None):
         payload = {'message': message}
         if resource_id is not None:
             payload['resource_id'] = resource_id
-            payload['leaderboard_html'] = render_template('contribution-rankings.html', leaders=_leaderboard())
+            payload['leaderboard_html'] = render_template('contribution-rankings.html', hall=_leaderboard())
         return jsonify(payload), status
     flash(message, 'success' if status < 400 else 'error')
     return redirect(url_for('my_contributions' if resource_id is not None else 'contribute'))
@@ -1316,7 +1325,7 @@ def contribute():
         labels = contribution_categories.CATEGORY_LABELS
         settings = dict.fromkeys(labels, True) if admin else _student_upload_settings()
         return render_template('contribute.html', contribution_max_bytes=MAX_UPLOAD_BYTES,
-                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS, leaders=_leaderboard(),
+                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS, hall=_leaderboard(),
                                category_labels=labels, upload_settings=settings)
 
     expected_token = session.get('_csrf_token', '')

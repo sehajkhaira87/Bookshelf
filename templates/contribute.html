@@ -5,7 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Contribute - BOOKSHELF</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='8') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='contribute.css', v='9') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='hall-of-fame.css', v='1') }}">
     {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}
 </head>
@@ -39,14 +40,10 @@
         <main class="split-layout">
             
             <aside class="leaderboard-panel">
-                <div class="panel-header">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="gold-icon"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>
-                    <div><h2>Hall of Fame</h2><small>1 point per approved contribution</small></div>
-                </div>
-                
-                <ul class="leaderboard-list" aria-label="Student contribution rankings">
+                <div class="hall-header"><h2>Hall of Fame</h2><small>1 point per approved contribution</small></div>
+                <div class="hall">
                     {% include 'contribution-rankings.html' %}
-                </ul>
+                </div>
             </aside>
 
             <section class="upload-panel">
@@ -190,7 +187,8 @@
             </section>
         </main>
     </div>
-<script defer src="{{ url_for('static', filename='contribute.js', v='9') }}"></script>
+<script defer src="{{ url_for('static', filename='hall-of-fame.js', v='1') }}"></script>
+<script defer src="{{ url_for('static', filename='contribute.js', v='10') }}"></script>
 {% include 'student-activity.html' %}
 </body>
 </html>

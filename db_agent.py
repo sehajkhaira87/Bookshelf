@@ -6,6 +6,7 @@ create table, add/get/update/delete resources.
 
 import logging
 from contextlib import closing
+from datetime import datetime
 from functools import wraps
 
 from mysql.connector import Error, errorcode
@@ -23,7 +24,8 @@ CONTRIBUTOR_NAME = """COALESCE(NULLIF(TRIM(u.preferred_name), ''),
 
 DOWNLOAD_CATEGORIES = frozenset({'notes', 'assignment'})
 DOWNLOAD_POINTS_SQL = '(SELECT COUNT(*) FROM resource_download_accounts d WHERE d.resource_id = resources.id)'
-LIBRARY_RESOURCES = "removed_at IS NULL AND (status IS NULL OR status NOT IN ('pending', 'rejected'))"
+ACCEPTED_RESOURCES = "(status IS NULL OR status NOT IN ('pending', 'rejected'))"
+LIBRARY_RESOURCES = f'removed_at IS NULL AND {ACCEPTED_RESOURCES}'
 
 
 def _download_score_sql(points=DOWNLOAD_POINTS_SQL):
@@ -43,13 +45,40 @@ def get_contribution_leaderboard(admin_emails):
                 SELECT LOWER(TRIM(email)) AS email, MIN(id) AS id
                 FROM users GROUP BY LOWER(TRIM(email))
             )
-            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points,
-                   {CONTRIBUTOR_NAME} AS contributor_name, NULLIF(TRIM(u.urn), '') AS urn
+            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.uploaded_by,
+                   {CONTRIBUTOR_NAME} AS contributor_name, NULLIF(TRIM(u.crn), '') AS crn,
+                   NULLIF(TRIM(u.department), '') AS department, u.semester_no
             FROM totals r JOIN profiles p ON p.email = r.uploaded_by
             JOIN users u ON u.id = p.id
             WHERE r.uploaded_by NOT IN ({placeholders})
-            ORDER BY r.points DESC, contributor_name, u.urn, u.id''', excluded)
+            ORDER BY r.points DESC, contributor_name, u.crn, u.id''', excluded)
         return cur.fetchall()
+
+
+def get_contribution_point_changes(admin_emails):
+    """Return the database time and every (time, email, +1 or -1) change behind the leaderboard."""
+    placeholders, excluded = in_clause(('admin', *admin_emails))
+    with closing(connect()) as connection, transaction(connection) as cur:
+        # A point starts when an administrator approves the upload. Uploads that needed no approval,
+        # or were approved before audit history existed, count from the upload time.
+        cur.execute(f'''SELECT LOWER(TRIM(r.uploaded_by)) AS email,
+                   COALESCE(a.approved_at, r.created_at) AS added_at, r.removed_at
+            FROM (SELECT id, uploaded_by, created_at, removed_at FROM resources
+                  WHERE {ACCEPTED_RESOURCES}) r
+            LEFT JOIN (SELECT target_id, MIN(occurred_at) AS approved_at FROM audit_events
+                       WHERE event = 'resource.approval_decided' AND target_type = 'resource'
+                       GROUP BY target_id) a ON a.target_id = r.id
+            WHERE LOWER(TRIM(r.uploaded_by)) NOT IN ({placeholders})
+              AND EXISTS (SELECT 1 FROM users u WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(r.uploaded_by)))''', excluded)
+        rows = cur.fetchall()
+        cur.execute('SELECT UTC_TIMESTAMP(6) AS now')
+        now = cur.fetchone()['now']
+    changes = []
+    for row in rows:
+        changes.append((row['added_at'] or datetime.min, row['email'], 1))
+        if row['removed_at']:
+            changes.append((row['removed_at'], row['email'], -1))
+    return now, changes
 
 
 class ResourceLibraryUnavailable(RuntimeError):
