@@ -1,25 +1,52 @@
-// Phone homepage: tap the cat on the shelf and it leaps down onto the cards; and every tap
-// after that moves its little story along, see touch() below.
-// Until then the ordinary cat picture is untouched; wider screens never use this.
+// The homepage cat. Click or tap it on the shelf and it leaps down onto the cards, and every click after that
+// moves its little story along, see touch() below. Phones and wider screens share everything but the layout and lines.
 (() => {
+    if (window.bookshelfCat) return; // Already here from the other layout.
+    window.bookshelfCat = true;
     const mobile = window.matchMedia('(max-width: 820px)');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const seat = document.querySelector('.cat'), picture = seat?.querySelector('img');
-    const deck = document.getElementById('featuresTrack'), page = document.querySelector('.page1');
-    if (!picture || !deck || !page) return;
+    const page = document.querySelector('.page1'), hero = document.querySelector('.hero');
+    const cards = document.getElementById('featuresTrack'), panel = document.querySelector('.features-container');
+    if (!picture || !cards || !panel || !page || !hero) return;
 
     const FOOT = [142, 162], MIDDLE = [142, 116]; // In the drawing's own 280 x 200 units.
-    // What the cat says, tap by tap. Each list starts with its first line, and every line is used before any returns.
-    const lines = {
-        arrive: ['I only serve my masters.', 'You again.', 'This better be about books.'],
-        shelf: ['Everything is where it belongs. Now you are too.', 'Psst. Desktop is cooler.', 'Your seniors left you everything except excuses.',
-            'Other shelves hold books. This one holds your semester.', 'Four years of college. One shelf.'],
-        joke: ['I have nine lives. You have one semester.', 'I sleep 16 hours and still know more.', 'My syllabus: eat, sleep, judge you.',
-            'Curiosity never killed me. It made me a topper.', 'Open a book. I\u2019ll pretend not to be impressed.', 'Schr\u00f6dinger called. You\u2019ve passed and failed.'],
-        refuse: ['I am not a toy you can play with.', 'Do I look like a button to you?'],
-        agree: ['Fine. One last time.', 'Fine. But I\u2019m not happy about it.', 'Only because I was bored.'],
-        order: ['You are not the one who can order me.', 'I sit because I want to.', 'I left because I decided to.']
+    // What the cat says, click by click. Each list starts with its first line, and every line is used before any returns.
+    const phone = {
+        deck: cards, stage: 'position:fixed;inset:0;z-index:55', words: 56, type: 9, down: { air: .74, rise: 46 }, up: { air: .76, rise: 36 },
+        lines: {
+            arrive: ['I only serve my masters.', 'You again.', 'This better be about books.'],
+            shelf: ['Everything is where it belongs. Now you are too.', 'Psst. Desktop is cooler.', 'Your seniors left you everything except excuses.',
+                'Other shelves hold books. This one holds your semester.', 'Four years of college. One shelf.'],
+            joke: ['I have nine lives. You have one semester.', 'I sleep 16 hours and still know more.', 'My syllabus: eat, sleep, judge you.',
+                'Curiosity never killed me. It made me a topper.', 'Open a book. I\u2019ll pretend not to be impressed.', 'Schr\u00f6dinger called. You\u2019ve passed and failed.'],
+            refuse: ['I am not a toy you can play with.', 'Do I look like a button to you?'],
+            agree: ['Fine. One last time.', 'Fine. But I\u2019m not happy about it.', 'Only because I was bored.'],
+            order: ['You are not the one who can order me.', 'I sit because I want to.', 'I left because I decided to.']
+        }
     };
+    const desktop = {
+        // Under the after-hours veil, so the cat dims with the room; its words stay above it.
+        deck: panel, stage: 'position:absolute;inset:0;z-index:25', words: 35, type: 12.5, down: { air: .88, rise: 64 }, up: { air: .9, rise: 52 },
+        lines: {
+            arrive: ['My masters gave me a bigger stage.', 'Back so soon?', 'You found me again.'],
+            shelf: ['Seniors wrote it. I guard it.', 'One book here is not like the others.', 'One shelf. Every semester.'],
+            joke: ['That\u2019s a mouse in your hand. Careful.', 'I chase mice. You chase deadlines.', 'Twenty tabs open. None of them notes.', 'Save your work. I walk on keyboards.'],
+            refuse: ['Click the notes. Not the cat.', 'Double-clicking won\u2019t help.', 'I don\u2019t take orders from a cursor.'],
+            agree: ['Fine. Watch closely.', 'One jump. No autographs.', 'Only because you clicked nicely.'],
+            order: ['Your cursor has no power here.', 'I\u2019m bored now.', 'I was leaving anyway.'],
+            // Leading the way to the creators' book, once per visit.
+            invite: ['Want to meet my masters? Switch off the light.'],
+            find: ['See the book beside me? Open it.'],
+            urge: ['Go on. It doesn\u2019t bite. I do.'],
+            proud: ['Now you know who I serve.'],
+            missed: ['You were so close.']
+        }
+    };
+    let layout = mobile.matches ? phone : desktop, deck = layout.deck, lines = layout.lines;
+    const dark = () => layout === desktop && hero.classList.contains('lights-off');
+    // Everything is placed inside the first page, which may itself be moved.
+    const origin = () => layout === desktop ? page.getBoundingClientRect() : { left: 0, top: 0 };
     const random = (low, high) => low + Math.random() * (high - low);
     const ramp = (value, from, to) => {
         const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
@@ -85,9 +112,9 @@
     });
 
     const holder = document.createElement('div');
-    holder.innerHTML = `<div class="cat-stage" style="position:fixed;inset:0;z-index:55;pointer-events:none;overflow:hidden">
+    holder.innerHTML = `<div class="cat-stage" style="pointer-events:none;overflow:hidden">
         <i style="position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(closest-side,rgba(74,48,24,.42),rgba(74,48,24,0))"></i>
-        <svg aria-hidden="true" viewBox="0 0 280 200" fill="none" style="position:absolute;left:0;top:0;overflow:visible;transform-origin:${FOOT[0] / 2.8}% ${FOOT[1] / 2}%;will-change:transform"><g>
+        <svg aria-hidden="true" viewBox="0 0 280 200" fill="none" style="position:absolute;left:0;top:0;overflow:visible"><g>
             <path stroke="#2A3042" stroke-width="10.5" stroke-linecap="round"/><path stroke="#2A3042" stroke-width="10.5" stroke-linecap="round"/>
             <path stroke="#333a4e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
             <path fill="#212432" d="M6.19,-12.905C6,-15.952,2.151,-17.025,0.681,-14.349L-7.607,-4.578L5.423,17.025C5.423,17.025,7.607,9.782,6.19,-12.905Z"/>
@@ -95,7 +122,7 @@
             <path fill="#333a4e"/><path fill="#d9deed"/>
             <path fill="#bac1d8" transform="translate(153.803 152.168)" d="M-3.946,9.749C-3.946,9.749,-0.511,7.996,-2.119,4.342C-2.661,3.017,-4.019,2.515,-4.019,2.515L-1.48,-9.227C-1.376,-9.707,-0.707,-9.749,-0.553,-9.282C0.246,-6.868,1.858,-2.42,3.824,0.746C4.019,1.06,3.822,1.46,3.452,1.477C2.316,1.529,0.408,1.89,0,3.685C-0.408,5.478,0.132,9.156,2.032,9.741Z"/>
             <path fill="#020100" d="M1.084,-0.346C-1.078,-1.629,-3.826,-0.507,-2.139,0.561C-0.451,1.629,3.826,1.28,1.084,-0.346Z"/>
-        </g></svg><button type="button" aria-label="Cat" style="position:absolute;left:0;top:0;width:64px;height:58px;padding:0;border:0;background:none;pointer-events:auto;-webkit-tap-highlight-color:transparent" hidden></button></div>`;
+        </g></svg><button type="button" aria-label="Cat" style="position:absolute;left:0;top:0;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent" hidden></button></div>`;
     const stage = holder.firstElementChild, shade = stage.querySelector('i'), drawing = stage.querySelector('svg'), back = stage.querySelector('button');
     const cat = drawing.querySelector('g');
     const [farFront, farHind, tail, rightEar, leftEar, body, bib, gap, nose] = cat.children;
@@ -111,13 +138,19 @@
 
     // Where the cat's feet go, and how wide its drawing is, on the shelf and on the cards.
     function spot(name) {
+        const { left, top } = origin();
         if (name === 'shelf') {
             const box = picture.getBoundingClientRect(), high = box.width / 1.4;
-            return { width: box.width, x: box.left + box.width * FOOT[0] / 280, y: box.top + (box.height - high) / 2 + high * FOOT[1] / 200 };
+            return { width: box.width, x: box.left - left + box.width * FOOT[0] / 280, y: box.top - top + (box.height - high) / 2 + high * FOOT[1] / 200 };
+        }
+        const board = deck.getBoundingClientRect(), y = board.top - top - sunk + 1;
+        if (layout === desktop) {
+            // In the clear space between the heading and the shelf.
+            const shelf = document.querySelector('.hero-image img').getBoundingClientRect(), width = shelf.width * .365;
+            return { width, x: Math.max(board.left + width * .4, shelf.left - shelf.width * .18) - left, y };
         }
         // The card starts 4% in; the cat sits near its left end, in the open space beside the shelf.
-        const board = deck.getBoundingClientRect();
-        return { width: Math.min(board.width * .36, 128), x: board.left + board.width * .235, y: board.top - sunk + 1 };
+        return { width: Math.min(board.width * .36, 128), x: board.left + board.width * .235, y };
     }
 
     function drawTail(elapsed, pose, stiff, root) {
@@ -171,10 +204,11 @@
         sunk = Math.abs(dip) > .02 ? dip : 0;
         deck.style.translate = sunk ? `0 ${sunk.toFixed(2)}px` : '';
 
-        const scale = size / card.width, high = card.width / 1.4;
-        drawing.style.width = `${card.width}px`; drawing.style.height = `${high}px`;
+        // Resized rather than scaled, so its edges are drawn sharp at every size.
+        const high = size / 1.4;
+        drawing.style.width = `${size.toFixed(2)}px`; drawing.style.height = `${high.toFixed(2)}px`;
         const rest = !trip.right && after > 0 ? dip : 0;
-        drawing.style.transform = `translate3d(${(x - card.width * FOOT[0] / 280).toFixed(2)}px, ${(y + rest - high * FOOT[1] / 200).toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+        drawing.style.transform = `translate(${(x - size * FOOT[0] / 280).toFixed(2)}px, ${(y + rest - high * FOOT[1] / 200).toFixed(2)}px)`;
         const tilt = (trip.right ? -(38 - 44 * ramp(u, .1, .98)) : 24 - 42 * ramp(u, .02, .98)) * loose;
         cat.setAttribute('transform', `translate(${(FOOT[0] + shuffle * 2.6).toFixed(2)} ${FOOT[1]}) skewX(${(shuffle * 2.4).toFixed(2)}) translate(${-FOOT[0]} ${-FOOT[1]}) rotate(${tilt.toFixed(2)} ${MIDDLE[0]} ${MIDDLE[1]})`);
 
@@ -214,6 +248,10 @@
         const now = time / 1000, elapsed = Math.min(now - (last || now), .034);
         last = now;
         clock += elapsed;
+        if (layout === desktop && settled) {
+            if (scrollY > innerHeight * 1.2) return; // Covered by the next page.
+            if (!trip.right) place();
+        }
         render(clock, elapsed, now);
         const after = clock - trip.wind - trip.air;
         if (after > .62 && !settled) { settled = true; back.hidden = trip.right; if (!trip.right) { place(); landed(); } }
@@ -227,16 +265,17 @@
     }
 
     function place() {
-        const card = spot('card');
-        back.style.transform = `translate(${(card.x - 28).toFixed(1)}px, ${(card.y - 56).toFixed(1)}px)`;
+        const card = spot('card'), wide = card.width * .5, high = card.width * .45;
+        back.style.width = `${wide}px`; back.style.height = `${high}px`;
+        back.style.transform = `translate(${(card.x - wide * .44).toFixed(1)}px, ${(card.y - high * .97).toFixed(1)}px)`;
     }
 
     // Small capitals inside one hairline, left open on the cat's side.
     const speech = document.createElement('div');
     speech.setAttribute('role', 'status');
-    speech.style.cssText = 'position:fixed;left:0;top:0;z-index:56;pointer-events:none;opacity:0';
+    speech.style.cssText = 'left:0;top:0;pointer-events:none;opacity:0';
     speech.innerHTML = '<svg aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path fill="none" stroke="#9A7850" stroke-width=".7" stroke-linecap="round"/></svg>'
-        + '<p style="box-sizing:border-box;margin:0;padding:8px 13px;font:500 9px/1.7 Inter,system-ui,sans-serif;letter-spacing:.125em;text-transform:uppercase;text-wrap:balance;color:#5A432D"></p>';
+        + '<p style="box-sizing:border-box;margin:0;padding:.9em 1.45em;font:500 1em/1.7 Inter,system-ui,sans-serif;letter-spacing:.125em;text-transform:uppercase;text-wrap:balance;color:#5A432D"></p>';
     const hairline = speech.querySelector('path'), words = speech.querySelector('p');
     const waiting = {};
     let step = 0, hush = 0, pending = 0;
@@ -245,9 +284,9 @@
         const list = lines[kind];
         if (!waiting[kind]?.length) {
             // The jokes and shelf lines come in a new order each time; the short lists keep theirs.
-            // The word about the desktop always comes second.
-            const opening = kind === 'shelf' ? 2 : 1, rest = list.slice(opening);
-            if (list.length > 3) for (let i = rest.length - 1; i > 0; i--) {
+            // On phones the word about the desktop always comes second.
+            const opening = kind === 'shelf' && layout === phone ? 2 : 1, rest = list.slice(opening);
+            if (kind === 'shelf' || kind === 'joke') for (let i = rest.length - 1; i > 0; i--) {
                 const k = Math.floor(Math.random() * (i + 1));
                 [rest[i], rest[k]] = [rest[k], rest[i]];
             }
@@ -265,33 +304,49 @@
     function highlight(word) {
         const [before, after] = words.textContent.split(word), mark = document.createElement('span');
         mark.style.cssText = 'position:relative;z-index:0;display:inline-block';
-        mark.innerHTML = '<svg aria-hidden="true" viewBox="0 0 100 7" preserveAspectRatio="none" style="position:absolute;left:-2px;bottom:2px;z-index:-1;width:calc(100% + 2px);height:7px;overflow:visible"><path d="M-2 3.5H102" pathLength="1" vector-effect="non-scaling-stroke" fill="none" stroke="#FFD966" stroke-width="6.5" stroke-dasharray="1" stroke-dashoffset="1" opacity=".85"/></svg>';
+        mark.innerHTML = `<svg aria-hidden="true" viewBox="0 0 100 7" preserveAspectRatio="none" style="position:absolute;left:-.2em;bottom:.22em;z-index:-1;width:calc(100% + .2em);height:.78em;overflow:visible"><path d="M-2 3.5H102" pathLength="1" vector-effect="non-scaling-stroke" fill="none" stroke="#FFD966" stroke-width="${layout.type * .72}" stroke-dasharray="1" stroke-dashoffset="1" opacity="${dark() ? .32 : .85}"/></svg>`;
         mark.append(word);
         words.replaceChildren(before, mark, after);
         mark.querySelector('path').animate({ strokeDashoffset: [1, 0] }, { duration: 600, delay: 600, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
     }
 
-    // Beside the cat on the cards; in the clear space over the bookshelf when it sits there.
+    function tint() {
+        const [ink, line] = dark() ? ['#EADBC0', '#C9A873'] : layout === desktop ? ['#3D2B1B', '#7F6040'] : ['#5A432D', '#9A7850'];
+        words.style.color = ink;
+        hairline.setAttribute('stroke', line);
+    }
+
+    // Beside the cat on the cards. From the shelf, over the bookshelf on phones and to its left on wider screens.
     function say(kind, where) {
         const text = choose(kind), at = spot(where), unit = at.width / 280, card = where === 'card';
         clearTimeout(hush);
         if (!speech.isConnected) page.append(speech);
         speech.style.transition = 'none';
         speech.style.opacity = 0;
+        speech.style.position = layout === desktop ? 'absolute' : 'fixed';
+        speech.style.zIndex = layout.words; speech.style.fontSize = `${layout.type}px`;
+        tint();
         words.textContent = text;
-        if (text === lines.arrive[0]) highlight('masters.');
+        if (text === lines.arrive[0]) highlight(/masters\.?/.exec(text)[0]);
         // Wrapped text leaves its box too wide, so fit the box to the words.
         words.style.width = 'max-content';
-        words.style.maxWidth = card ? '214px' : '162px';
+        words.style.maxWidth = `${layout.type * (card ? 23.8 : layout === desktop ? 19 : 18)}px`;
         const range = document.createRange();
         range.selectNodeContents(words);
-        const wide = Math.ceil(range.getBoundingClientRect().width) + 27;
+        const wide = Math.ceil(range.getBoundingClientRect().width + layout.type * 2.9) + 1;
         words.style.width = `${wide}px`;
-        const high = words.offsetHeight, r = Math.min(15, high / 2), corner = `A${r} ${r} 0 0 1 `;
+        const high = words.offsetHeight, r = Math.min(layout.type * 1.67, high / 2), corner = `A${r} ${r} 0 0 1 `;
         let x, y;
         if (card) {
             x = Math.min(at.x + 94 * unit, innerWidth - wide - 10); y = Math.min(at.y - 50 * unit - high / 2, at.y - high - 9);
             hairline.setAttribute('d', `M0 ${high * .42}V${r}${corner}${r} 0H${wide - r}${corner}${wide} ${r}V${high - r}${corner}${wide - r} ${high}H${wide * .3}`);
+        } else if (layout === desktop) {
+            const shelf = document.querySelector('.hero-image img').getBoundingClientRect(), { left, top } = origin();
+            x = shelf.left - left - wide - 22; y = Math.max(shelf.top - top + 4, at.y - 50 * unit - high / 2);
+            // Stay clear of the heading on narrower screens.
+            const heading = document.querySelector('.hero-text').getBoundingClientRect();
+            if (x < heading.right - left && y + high > heading.top - top - 10) y = heading.top - top - 10 - high;
+            hairline.setAttribute('d', `M${wide} ${high * .42}V${r}A${r} ${r} 0 0 0 ${wide - r} 0H${r}A${r} ${r} 0 0 0 0 ${r}V${high - r}A${r} ${r} 0 0 0 ${r} ${high}H${wide * .7}`);
         } else {
             y = picture.closest('.hero-visual').getBoundingClientRect().top - high - 6;
             // Keep to the right of whichever heading letters reach down this far.
@@ -325,34 +380,89 @@
     // 1 leaps down; 2 speaks of the shelf; 3 jokes, then goes home; 4 refuses; 5 gives in and leaps; 6 has had enough,
     // sits a while and goes home. Then it starts over with other lines.
     function touch() {
+        if (guide === 'leading') { if (pointed) { say('urge', 'shelf'); lean(); } return; }
         if (pending || (trip && !settled)) return;
         const now = step;
         step = (step + 1) % 6;
         if (now === 0) { quiet(); leap(false); }
-        else if (now === 1) { say('shelf', 'card'); react(); }
+        else if (now === 1) {
+            const invite = layout === desktop && guide === 'idle' && !invited && !dark() && book;
+            if (invite) invited = true;
+            say(invite ? 'invite' : 'shelf', 'card');
+            react();
+        }
         else if (now === 2) { later(say('joke', 'card'), true); react(); }
         else if (now === 3) {
             say('refuse', 'shelf');
-            // A small, firm shake: no.
-            picture.animate({ transform: ['none', 'translateX(-1.6px)', 'translateX(1.6px)', 'translateX(-1.2px)', 'translateX(.8px)', 'none'] }, { duration: 420, easing: 'ease-in-out' });
+            shake();
         } else if (now === 4) { say('agree', 'shelf'); later(1500, false); }
         else { later(say('order', 'card') + 1500, true); react(); }
     }
 
+    // The creators' book only shows itself in the dark, on the same shelf as the cat. Once per visit, when the light
+    // goes off, the cat returns to the shelf, points the book out, and has a last word when it has been read.
+    const book = document.getElementById('creators-shelf-trigger');
+    let guide = 'idle', invited = false, pointed = false, watch = 0, nudger = 0;
+
+    function lean() {
+        picture.style.transformOrigin = '50% 81%';
+        picture.animate([{ transform: 'none' }, { transform: 'skewX(9deg) scaleY(.985)', offset: .22 }, { transform: 'skewX(8deg) scaleY(.99)', offset: .68 }, { transform: 'none' }],
+            { duration: 1900, easing: 'cubic-bezier(.4,0,.2,1)' });
+    }
+
+    function lead() {
+        guide = 'leading'; pointed = false;
+        clearTimeout(pending); pending = 0;
+        quiet();
+        if (!trip) button.hidden = false;
+        clearInterval(watch);
+        const since = performance.now();
+        watch = setInterval(() => {
+            if (performance.now() - since < 600) return; // Let the room go dark first.
+            if (trip) { if (!trip.right && settled) leap(true); return; }
+            if (book.disabled || book.hidden) return;
+            clearInterval(watch);
+            pointed = true;
+            say('find', 'shelf'); lean();
+            nudger = setTimeout(() => { say('urge', 'shelf'); lean(); }, 7600);
+        }, 120);
+    }
+
+    function follow(on) {
+        if (layout !== desktop || reduced.matches || !book || guide === 'done') return;
+        if (!on) { lead(); return; }
+        if (guide === 'idle') return;
+        clearInterval(watch); clearTimeout(nudger);
+        const kind = guide === 'reading' ? 'proud' : 'missed';
+        guide = 'done';
+        // Pick the story up again from the shelf.
+        if (step === 1 || step === 2) step = 3; else if (step === 5) step = 0;
+        setTimeout(() => {
+            if (trip) return;
+            say(kind, 'shelf');
+            if (kind === 'missed') shake();
+        }, kind === 'proud' ? 1100 : 500);
+    }
+
+    function shake() { // A small, firm no.
+        picture.animate({ transform: ['none', 'translateX(-1.6px)', 'translateX(1.6px)', 'translateX(-1.2px)', 'translateX(.8px)', 'none'] }, { duration: 420, easing: 'ease-in-out' });
+    }
+
     function react() { nudge = flick = performance.now() / 1000; }
 
-    function landed() { if (step === 1) say('arrive', 'card'); } // After giving in, it lands in silence.
+    function landed() { if (guide !== 'leading' && step === 1) say('arrive', 'card'); } // After giving in, it lands in silence.
 
     function leap(right) {
         if (trip && !settled) return; // Already in the air.
         shapes ||= prepare();
-        trip = right ? { right, from: 'card', to: 'shelf', wind: .62, air: .76, rise: 36 } : { right, from: 'shelf', to: 'card', wind: .5, air: .74, rise: 46 };
+        trip = right ? { right, from: 'card', to: 'shelf', wind: .62, ...layout.up } : { right, from: 'shelf', to: 'card', wind: .5, ...layout.down };
         settled = false; back.hidden = true; button.hidden = true;
         clock = fade = 0;
         nudge = -9;
         nextFlick = performance.now() / 1000 + 3;
         if (frame) return;
         last = 0;
+        stage.style.cssText = `${layout.stage};pointer-events:none;overflow:hidden`;
         page.append(stage);
         render(0, 0, performance.now() / 1000);
         picture.style.visibility = 'hidden';
@@ -368,28 +478,44 @@
         curve.splice(0, curve.length, ...tails.sit); drift.fill(0);
         picture.style.visibility = '';
         back.hidden = true;
-        button.hidden = !mobile.matches || reduced.matches;
+        button.hidden = reduced.matches;
     }
 
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-label', 'Cat');
-    button.style.cssText = 'position:absolute;left:50%;top:50%;width:52px;height:48px;margin:-24px 0 0 -26px;padding:0;border:0;background:none;-webkit-tap-highlight-color:transparent';
     button.addEventListener('click', touch);
     back.addEventListener('click', touch);
     seat.append(button);
+    // A roomy target over the small cat on phones; just the cat itself on wider screens.
+    function arrange() {
+        layout = mobile.matches ? phone : desktop; deck = layout.deck; lines = layout.lines;
+        for (const kind in waiting) delete waiting[kind];
+        button.style.cssText = 'position:absolute;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;'
+            + (layout === phone ? 'left:50%;top:50%;width:52px;height:48px;margin:-24px 0 0 -26px' : 'left:36%;top:26%;width:44%;height:58%;border-radius:12px');
+    }
 
     // A new card arriving underneath gives the cat a small bob.
-    new MutationObserver(() => { if (trip && !trip.right && settled) nudge = performance.now() / 1000; })
-        .observe(deck, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(() => { if (layout === phone && trip && !trip.right && settled) nudge = performance.now() / 1000; })
+        .observe(cards, { subtree: true, attributes: true, attributeFilter: ['class'] });
     document.addEventListener('visibilitychange', () => {
         cancelAnimationFrame(frame);
         last = 0;
         if (trip && !document.hidden) frame = requestAnimationFrame(tick);
     });
     window.addEventListener('resize', () => { quiet(); if (trip) place(); });
-    const reset = () => { clearTimeout(pending); pending = step = 0; quiet(); home(); };
+    const reset = () => { clearTimeout(pending); pending = step = 0; quiet(); home(); arrange(); };
     mobile.addEventListener('change', reset);
     reduced.addEventListener('change', reset);
+    window.addEventListener('bookshelf:lightchange', event => { tint(); follow(event.detail.on); });
+    window.addEventListener('bookshelf:creatorschange', event => {
+        quiet();
+        if (!event.detail.active || guide !== 'leading') return;
+        guide = 'reading';
+        clearInterval(watch); clearTimeout(nudger);
+    });
+    // The words are not carried along with the page.
+    window.addEventListener('scroll', () => { if (layout === desktop) quiet(); }, { passive: true });
+    arrange();
     home();
 })();
