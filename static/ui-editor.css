@@ -11,11 +11,11 @@
 }
 .editor-setting-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .editor-setting-panel .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.snowfall-preview { margin: 0; }
-#snowfallPreview { position: relative; overflow: hidden; min-height: 200px; border-radius: 10px;
+.season-preview { margin: 0; }
+#seasonPreview { position: relative; overflow: hidden; min-height: 200px; border-radius: 10px;
   background: url("images/bookshelf-mobile-640.webp") right 0 top 26px / min(58%, 230px) no-repeat,
     url("images/hero-background.webp") center / cover; }
-.snowfall-preview figcaption { margin-top: 6px; color: var(--role-muted); font-size: 12px; }
+.season-preview figcaption { margin-top: 6px; color: var(--role-muted); font-size: 12px; }
 
 .editor-field { min-width: 0; margin-bottom: 22px; }
 .editor-field label { display: block; margin-bottom: 9px; font-size: 12px; font-weight: 600; }

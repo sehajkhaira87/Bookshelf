@@ -1,17 +1,17 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const snowfall = document.getElementById('snowfallEnabled');
-    const preview = document.getElementById('snowfallPreview');
-    if (snowfall && preview && window.BookshelfSnowfall) {
+    const season = document.getElementById('siteSeason');
+    const preview = document.getElementById('seasonPreview');
+    if (season && preview && window.BookshelfSnowfall && window.BookshelfAutumn) {
         const figure = preview.closest('figure');
         const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const effect = window.BookshelfSnowfall.create(preview, true);
-        function updateSnowfallPreview() {
-            figure.hidden = motionPreference.matches || snowfall.matches(':disabled');
-            effect.setEnabled(!figure.hidden && snowfall.value === 'on');
+        const effects = { winter: window.BookshelfSnowfall.create(preview, true), autumn: window.BookshelfAutumn.create(preview, true) };
+        function updateSeasonPreview() {
+            figure.hidden = motionPreference.matches || season.matches(':disabled');
+            for (const [name, effect] of Object.entries(effects)) effect.setEnabled(!figure.hidden && season.value === name);
         }
-        snowfall.addEventListener('change', updateSnowfallPreview);
-        motionPreference.addEventListener('change', updateSnowfallPreview);
-        updateSnowfallPreview();
+        season.addEventListener('change', updateSeasonPreview);
+        motionPreference.addEventListener('change', updateSeasonPreview);
+        updateSeasonPreview();
     }
 
     const pyqPreview = document.getElementById('pyqPreviewEnabled');

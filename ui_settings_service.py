@@ -18,9 +18,10 @@ SHAPES = {'rounded': {'card_radius': 24, 'small_radius': 12},
           'square': {'card_radius': 4, 'small_radius': 4}}
 DENSITIES = {'comfortable': {'card_gap': 24, 'card_padding': 24},
              'compact': {'card_gap': 16, 'card_padding': 18}}
+SEASONS = {'off': 'Off', 'winter': 'Winter snowfall', 'autumn': 'Autumn leaves'}
 EFFECT_LABELS = {'snowfall_enabled': 'snowfall', 'pyq_preview_enabled': 'PDF preview',
                  'page_cards_enabled': 'paper page cards'}
-SETTING_FIELDS = ('dashboard_title', 'dashboard_subtitle', 'banner_text', 'palette', 'card_shape', 'density', *EFFECT_LABELS)
+SETTING_FIELDS = ('dashboard_title', 'dashboard_subtitle', 'banner_text', 'palette', 'card_shape', 'density', 'season', *EFFECT_LABELS)
 DEFAULT_VALUES = {
     'dashboard_title': '',
     'dashboard_subtitle': 'Select your department to continue.',
@@ -28,6 +29,7 @@ DEFAULT_VALUES = {
     'palette': 'classic',
     'card_shape': 'rounded',
     'density': 'comfortable',
+    'season': 'off',
     'snowfall_enabled': False,
     'pyq_preview_enabled': False,
     'page_cards_enabled': False,
@@ -76,7 +78,15 @@ def validate_settings(values):
         result[field] = value
     for field in EFFECT_LABELS:
         result[field] = _effect_enabled(field, values.get(field, DEFAULT_VALUES[field]))
+    result['season'] = _season(values.get('season') or ('winter' if result['snowfall_enabled'] else 'off'))
+    result['snowfall_enabled'] = result['season'] == 'winter'
     return result
+
+
+def _season(value):
+    if not isinstance(value, str) or value not in SEASONS:
+        raise ValueError('Choose a valid season.')
+    return value
 
 
 def _effect_enabled(field, value):
@@ -134,12 +144,15 @@ def create_schema(seed=True):
                 updated_at DATETIME(6),
                 snowfall_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (snowfall_enabled IN (0, 1)),
                 pyq_preview_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (pyq_preview_enabled IN (0, 1)),
-                page_cards_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (page_cards_enabled IN (0, 1))
+                page_cards_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (page_cards_enabled IN (0, 1)),
+                season VARCHAR(20) NOT NULL DEFAULT ''
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
         ''')
         ensure_column(cur, 'site_appearance', 'snowfall_enabled', 'BOOLEAN NOT NULL DEFAULT FALSE')
         ensure_column(cur, 'site_appearance', 'pyq_preview_enabled', 'BOOLEAN NOT NULL DEFAULT FALSE')
         ensure_column(cur, 'site_appearance', 'page_cards_enabled', 'BOOLEAN NOT NULL DEFAULT FALSE')
+        # Empty until a season is first saved; until then the older snowfall setting decides.
+        ensure_column(cur, 'site_appearance', 'season', "VARCHAR(20) NOT NULL DEFAULT ''")
         if seed:
             cur.execute('''INSERT INTO site_appearance (id) VALUES (1)
                 ON DUPLICATE KEY UPDATE id=id''')
@@ -148,7 +161,7 @@ def create_schema(seed=True):
 def get_settings():
     with _transaction() as cur:
         cur.execute('''SELECT dashboard_title, dashboard_subtitle, banner_text, palette,
-            card_shape, density, snowfall_enabled, pyq_preview_enabled, page_cards_enabled, revision, updated_at
+            card_shape, density, season, snowfall_enabled, pyq_preview_enabled, page_cards_enabled, revision, updated_at
             FROM site_appearance WHERE id = 1''')
         row = cur.fetchone()
     if not row:
@@ -180,7 +193,7 @@ def save_settings(values, actor, revision):
     actor = _editor_actor(actor)
     with _transaction() as cur:
         cur.execute('''UPDATE site_appearance SET dashboard_title=%s, dashboard_subtitle=%s,
-            banner_text=%s, palette=%s, card_shape=%s, density=%s, snowfall_enabled=%s,
+            banner_text=%s, palette=%s, card_shape=%s, density=%s, season=%s, snowfall_enabled=%s,
             pyq_preview_enabled=%s, page_cards_enabled=%s, updated_by=%s,
             updated_at=CURRENT_TIMESTAMP(6), revision=revision+1
             WHERE id=1 AND revision=%s''',
@@ -195,8 +208,17 @@ def reset_settings(actor, revision):
     save_settings(DEFAULT_VALUES, actor, revision)
 
 
-def save_snowfall(value, actor, revision):
-    _save_effect('snowfall_enabled', value, actor, revision)
+def save_season(value, actor, revision):
+    season, actor, revision = _season(value), _editor_actor(actor), _revision(revision)
+    with _transaction() as cur:
+        # The older snowfall setting follows along, so an earlier release still reads it correctly.
+        cur.execute('''UPDATE site_appearance SET season=%s, snowfall_enabled=%s, updated_by=%s,
+            updated_at=CURRENT_TIMESTAMP(6), revision=revision+1
+            WHERE id=1 AND revision=%s''', (season, season == 'winter', actor, revision))
+        if cur.rowcount != 1:
+            raise AppearanceConflict('Appearance settings changed while you were editing. Reload the editor and try again.')
+        record_audit(cur, 'appearance.effect_saved', actor_email=actor, target_type='appearance', target_id=1,
+                     changed_fields=('season',), revision=revision + 1, to_status=season)
 
 
 def save_pyq_preview(value, actor, revision):

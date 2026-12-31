@@ -954,22 +954,41 @@
     }
 
     window.BookshelfSnowfall = {create};
+
+    function loadAutumn() {
+        return new Promise((resolve, reject) => {
+            const file = document.createElement('script');
+            file.src = new URL('site-autumn.js?v=1', script.src).href;
+            file.onload = () => resolve(window.BookshelfAutumn);
+            file.onerror = reject;
+            document.head.append(file);
+        });
+    }
+
     const endpoint = script?.dataset.settingsUrl;
     if (!endpoint) return;
     fetch(endpoint, {credentials: 'same-origin', cache: 'no-store'})
         .then(response => response.ok ? response.json() : null)
         .then(settings => {
-            if (settings?.snowfall_enabled !== true) return;
-            // Each visitor can switch the snow off for themselves; the choice holds on every page.
+            const season = settings?.season ?? (settings?.snowfall_enabled === true ? 'winter' : 'off');
+            // Leaves only fall on the homepage.
+            if (season !== 'winter' && !(season === 'autumn' && isHomepage())) return;
+            const autumn = season === 'autumn', maker = autumn ? loadAutumn().catch(() => null) : Promise.resolve(window.BookshelfSnowfall);
+            // Each visitor can switch the effect off for themselves; the choice holds on every page and in every season.
             const key = 'bookshelf_snow', button = document.querySelector('.snow-switch');
             let wanted = true, effect = null;
             try { wanted = localStorage.getItem(key) !== 'off'; } catch (_) { /* Storage may be blocked. */ }
             const label = () => {
                 button.setAttribute('aria-checked', String(wanted));
-                button.title = wanted ? 'Turn snow off' : 'Turn snow on';
+                button.title = `Turn ${autumn ? 'leaves' : 'snow'} ${wanted ? 'off' : 'on'}`;
             };
-            const show = () => (effect ||= create(document.body)).setEnabled(true);
+            const show = () => maker.then(made => { if (wanted && made) (effect ||= made.create(document.body)).setEnabled(true); });
             if (button) {
+                if (autumn) {
+                    button.classList.add('is-autumn');
+                    button.setAttribute('aria-label', 'Autumn leaves');
+                    button.querySelector('svg').innerHTML = '<path d="M12 3.2c4.4 3.6 6.2 7.6 5.4 11.4-.6 2.6-2.8 4.4-5.4 5.2-2.6-.8-4.8-2.6-5.4-5.2C5.8 10.8 7.6 6.8 12 3.2Z"/><path d="M12 8v14M12 13.5l3-2.6M12 16.5l-3-2.6"/>';
+                }
                 label();
                 button.hidden = false;
                 button.addEventListener('click', () => {

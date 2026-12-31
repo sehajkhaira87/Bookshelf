@@ -1870,11 +1870,12 @@ def library_search_suggestions():
 @app.get('/api/site-effects')
 def site_effects():
     try:
-        enabled = ui_settings_service.get_settings()['snowfall_enabled']
-        response = jsonify(snowfall_enabled=enabled)
+        settings = ui_settings_service.get_settings()
+        # Pages opened before the seasons existed still ask for snowfall_enabled.
+        response = jsonify(season=settings['season'], snowfall_enabled=settings['snowfall_enabled'])
     except Exception:
         app.logger.exception('Could not load website effects')
-        response = jsonify(snowfall_enabled=False)
+        response = jsonify(season='off', snowfall_enabled=False)
         response.status_code = 503
     response.headers['Cache-Control'] = 'no-store'
     return response

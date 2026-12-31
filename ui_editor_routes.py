@@ -22,11 +22,13 @@ def register_routes(app, admin_required, csrf_protected):
             app.logger.exception('Could not load appearance settings')
             settings = dict(service.DEFAULT_SETTINGS)
             error, status, unavailable = 'Appearance settings are temporarily unavailable. Please try again.', 503, True
-        effect_values = {field: settings[field] for field in service.EFFECT_LABELS}
+        effect_values = {field: settings[field] for field in ('season', *service.EFFECT_LABELS)}
         revisions = dict.fromkeys(effect_values, settings['revision'])
         if draft_field:
             submitted = request.form.get(draft_field)
-            if submitted in ('on', 'off'):
+            if draft_field == 'season':
+                effect_values['season'] = submitted if submitted in service.SEASONS else settings['season']
+            elif submitted in ('on', 'off'):
                 effect_values[draft_field] = submitted == 'on'
             revisions[draft_field] = request.form.get('revision', settings['revision'])
         departments_unavailable = False
@@ -35,7 +37,7 @@ def register_routes(app, admin_required, csrf_protected):
         except department_service.DepartmentUnavailable:
             app.logger.exception('Could not load departments for UI editor')
             departments, departments_unavailable = [], True
-        response = make_response(render_template('ui-editor.html', **effect_values, revisions=revisions,
+        response = make_response(render_template('ui-editor.html', **effect_values, revisions=revisions, seasons=service.SEASONS,
             error=error, unavailable=unavailable,
             departments=departments, department_icons=department_service.ICONS,
             departments_unavailable=departments_unavailable, department_draft=department_draft or {},
@@ -47,7 +49,7 @@ def register_routes(app, admin_required, csrf_protected):
         return editor_page()
 
     def ui_editor_save():
-        return save_effect('snowfall_enabled', service.save_snowfall, 'Website snowfall')
+        return save_effect('season', service.save_season, 'Website season')
 
     def ui_editor_save_pyq_preview():
         return save_effect('pyq_preview_enabled', service.save_pyq_preview, 'PDF preview', 'pyqPreviewHeading')
@@ -64,7 +66,7 @@ def register_routes(app, admin_required, csrf_protected):
             return editor_page(str(exc), 400, draft_field=field)
         except Exception:
             app.logger.exception('Could not save the %s setting', label)
-            return editor_page(f'The {service.EFFECT_LABELS[field]} setting could not be saved. Please try again.',
+            return editor_page(f'The {service.EFFECT_LABELS.get(field, field)} setting could not be saved. Please try again.',
                                503, draft_field=field)
         flash(f'{label} setting saved.', 'success')
         return redirect(editor_url(_anchor=anchor))
