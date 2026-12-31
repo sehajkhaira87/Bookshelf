@@ -122,10 +122,21 @@
             <path fill="#333a4e"/><path fill="#d9deed"/>
             <path fill="#bac1d8" transform="translate(153.803 152.168)" d="M-3.946,9.749C-3.946,9.749,-0.511,7.996,-2.119,4.342C-2.661,3.017,-4.019,2.515,-4.019,2.515L-1.48,-9.227C-1.376,-9.707,-0.707,-9.749,-0.553,-9.282C0.246,-6.868,1.858,-2.42,3.824,0.746C4.019,1.06,3.822,1.46,3.452,1.477C2.316,1.529,0.408,1.89,0,3.685C-0.408,5.478,0.132,9.156,2.032,9.741Z"/>
             <path fill="#020100" d="M1.084,-0.346C-1.078,-1.629,-3.826,-0.507,-2.139,0.561C-0.451,1.629,3.826,1.28,1.084,-0.346Z"/>
+            <g fill="none" stroke="#E0B25A" stroke-width="1.5" stroke-linecap="round" style="display:none"><path/><ellipse fill="#DDE8F0"/><ellipse fill="#DDE8F0"/><path stroke="#fff" stroke-width="1.2" opacity=".85"/></g>
+            <g style="display:none">
+                <path fill="#FFF8E7" d="M99 108.5Q119 103 139 108.5Q159 103 179 108.5V152H99Z"/><path fill="none" stroke="#D8CBAF" stroke-width=".8" d="M101 110.7Q120 105.4 139 110.7Q158 105.4 177 110.7"/>
+                <path fill="#FFFDF6" stroke="#E3D8BF" stroke-width=".6"/>
+                <path fill="#7A2E2A" d="M95 111.5Q95 109.5 97 109.5Q119 106.5 137 112V162Q118 157 97 160Q95 160 95 158Z"/><path fill="#8B3832" d="M183 111.5Q183 109.5 181 109.5Q159 106.5 141 112V162Q160 157 181 160Q183 160 183 158Z"/>
+                <path fill="#5E211F" d="M136.5 111.8Q139 113.2 141.5 111.8V162Q139 163.3 136.5 162Z"/>
+                <path fill="none" stroke="#E0B25A" stroke-width="1" d="M99.5 114.2Q118 111.6 133 116.2V156.6Q117 152.6 99.5 155.3ZM178.5 114.2Q160 111.6 145 116.2V156.6Q161 152.6 178.5 155.3Z"/>
+                <text x="162" y="137.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-weight="700" font-size="10" letter-spacing=".9" fill="#F0CD85">PYQ</text>
+                <path fill="#333a4e" d="M91 127Q97 124.5 101.5 128Q104 132.5 100 135.5Q94 137.5 90 134.5ZM187 127Q181 124.5 176.5 128Q174 132.5 178 135.5Q184 137.5 188 134.5Z"/>
+            </g>
         </g></svg><button type="button" aria-label="Cat" style="position:absolute;left:0;top:0;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent" hidden></button></div>`;
     const stage = holder.firstElementChild, shade = stage.querySelector('i'), drawing = stage.querySelector('svg'), back = stage.querySelector('button');
     const cat = drawing.querySelector('g');
-    const [farFront, farHind, tail, rightEar, leftEar, body, bib, gap, nose] = cat.children;
+    const [farFront, farHind, tail, rightEar, leftEar, body, bib, gap, nose, glasses, volume] = cat.children;
+    const [rims, farLens, nearLens, shine] = glasses.children, leaf = volume.children[2];
 
     // Directions along the tail in degrees, root to tip: 0 points right, 90 points down.
     const tails = { sit: [10, -58, -100, -70, 14, 98], push: [12, 6, 0, -8, -26, -52], fly: [-24, -16, -4, 6, 4, -8], land: [-52, -62, -58, -40, -14, 16] };
@@ -134,7 +145,7 @@
     for (const name of ['push', 'fly', 'land']) tailsRight[name] = tails[name].map(angle => -180 - angle);
     const curve = [...tails.sit], drift = curve.map(() => 0);
 
-    let shapes, trip = null, settled = true, fade = 0, clock = 0, frame = 0, last = 0, beat = 0, flick = null, nextFlick = 0, nudge = -9, sunk = 0;
+    let shapes, trip = null, settled = true, fade = 0, reading = 0, turnAt = 0, clock = 0, frame = 0, last = 0, beat = 0, flick = null, nextFlick = 0, nudge = -9, sunk = 0;
 
     // Where the cat's feet go, and how wide its drawing is, on the shelf and on the cards.
     function spot(name) {
@@ -239,8 +250,132 @@
         rightEar.setAttribute('transform', `translate(${settle(blend(across(trip.right ? [156.59, 69, 72, 72] : [156.59, 91, 94, 94]), weights), blend([69.79, 80, 84, 108], weights), keep).map(value => value.toFixed(2)).join(' ')}) rotate(${(blend(turn([0, 24, 14, 10]), weights) + twitch).toFixed(1)})`);
         nose.setAttribute('transform', `translate(${settle(blend(across([137.44, 57, 60, 60]), weights), blend([69.22, 101, 105, 129], weights), keep).map(value => value.toFixed(2)).join(' ')})`);
 
+        // For exams: glasses that ride on the head, seen from the front when it sits and from the side when it leaps.
+        const extras = window.bookshelfSeason || {};
+        glasses.style.display = extras.glasses ? '' : 'none';
+        if (extras.glasses) {
+            const aside = Math.min(1, loose + crouched), front = trip.right ? [127.6, 147.4, 118.6, 161] : [147.4, 127.6, 161, 118.6];
+            const at = (xs, ys) => settle(blend(across(xs), weights), blend(ys, weights), keep);
+            const [nx, ny] = at([front[0], 74, 77, 77], [69.5, 91, 95, 119]), [fx, fy] = at([front[1], 60.5, 63.5, 63.5], [69.5, 92, 96, 120]);
+            const [ax, ay] = at([front[2], 96, 99, 99], [70.5, 89, 93, 117]), [bx, by] = at([front[3], 58, 61, 61], [70.5, 92, 96, 120]);
+            const nr = 8 - aside * .7, fr = 8 - aside * 4.6, way = Math.sign(nx - fx) || 1;
+            for (const [lens, x, y, rx, ry] of [[farLens, fx, fy, fr, 8 - aside * .9], [nearLens, nx, ny, nr, 8 - aside * .4]]) {
+                lens.setAttribute('cx', x.toFixed(2)); lens.setAttribute('cy', y.toFixed(2)); lens.setAttribute('rx', rx.toFixed(2)); lens.setAttribute('ry', ry.toFixed(2));
+            }
+            const p = value => value.toFixed(2), inner = fx + way * fr, outer = nx - way * nr;
+            rims.setAttribute('d', `M${p(inner)} ${p(fy - 2.5)}Q${p((inner + outer) / 2)} ${p((fy + ny) / 2 - 6.6)} ${p(outer)} ${p(ny - 2.5)}M${p(nx + way * nr)} ${p(ny - 1)}L${p(ax)} ${p(ay)}` + (aside < .5 ? `M${p(fx - way * fr)} ${p(fy - 1)}L${p(bx)} ${p(by)}` : ''));
+            shine.setAttribute('d', `M${p(nx - 3.4)} ${p(ny + 1.8)}L${p(nx + 1)} ${p(ny - 4.4)}` + (aside < .6 ? `M${p(fx - 3.4)} ${p(fy + 1.8)}L${p(fx + 1)} ${p(fy - 4.4)}` : ''));
+        }
+        // And a book, opened once it has settled on the cards and shut again before it leaves.
+        reading += ((extras.book && !trip.right && settled ? 1 : 0) - reading) * (1 - Math.exp(-elapsed * (trip.right ? 16 : 5.5)));
+        volume.style.display = reading > .02 ? '' : 'none';
+        if (reading > .02) {
+            const spread = Math.min(1, reading * 1.08), lift = Math.min(1, reading * 1.5);
+            volume.setAttribute('transform', `translate(139 ${(162 + (1 - lift) * 14).toFixed(2)}) scale(${(.12 + .88 * spread).toFixed(3)} ${(.55 + .45 * lift).toFixed(3)}) translate(-139 -162)`);
+            volume.setAttribute('opacity', Math.min(1, reading * 4).toFixed(2));
+            if (reading < .9) turnAt = now + 2.2;
+            // A page lifts on the right, stands up, and comes down on the left.
+            const t = (now - turnAt) / .95;
+            if (t >= 1) turnAt = now + random(3.2, 6);
+            const ease = ramp(t, 0, 1), over = Math.cos(ease * Math.PI), up = Math.sin(ease * Math.PI), tip = 139 + over * 38;
+            leaf.setAttribute('d', t > 0 && t < 1 ? `M139 109Q${(139 + over * 17).toFixed(1)} ${(103.5 - up * 13).toFixed(1)} ${tip.toFixed(1)} ${(108 - up * 15).toFixed(1)}V${(150 - up * 6).toFixed(1)}L139 152Z` : '');
+        }
+
         const pose = air < -.04 ? 'push' : air < AIR * .53 ? 'fly' : after < .12 ? 'land' : 'sit';
         drawTail(elapsed, t === 0 ? 'sit' : pose, pose === 'sit' ? 46 : 210, press(blend(across([171, 185, 178, 190]), weights), blend([146, 98, 104, 142], weights)));
+    }
+
+    // Loose notes that its paws send off the shelf. They flutter down, lie on the cards a while, and fade.
+    const sheet = document.createElement('canvas'), pen = sheet.getContext('2d');
+    let papers = [], falling = 0, wasAt = 0, dropped = false;
+
+    function scatter() {
+        const from = spot('shelf'), board = deck.getBoundingClientRect(), left = board.left - origin().left, few = layout === phone;
+        const count = few ? 4 : 5, wide = few ? 26 : 150, middle = from.x + (few ? 50 : 0);
+        papers = Array.from({ length: count }, (_, i) => {
+            const side = (i + .5) / count * 2 - 1 + random(-.12, .12), way = i % 2 ? 1 : -1;
+            return {
+                x: from.x + side * from.width * .26, y: from.y - random(.01, .05) * from.width, age: 0,
+                // They leave one after another, not all at once, and none falls quite like the next.
+                wait: i * .17 + random(0, .1), time: random(2.5, 3.3) * (few ? .82 : 1),
+                goal: Math.max(left + 30, Math.min(left + board.width - 34, middle + side * wide + random(-4, 4))),
+                small: from.width * .2, big: spot('card').width * random(.17, .2), reach: random(.75, 1.15) * (few ? .7 : 1) * way, pace: random(2.7, 3.4), phase: random(-.35, .35),
+                lean: random(.25, .6), flat: random(-.05, .05), bend: random(.08, .16), curl: random(.07, .14), turn: random(.35, 1.05) * -way, stay: random(4, 5.5), rules: 5 + i % 2, gold: i % 3 === 0
+            };
+        });
+        const ratio = Math.min(devicePixelRatio || 1, 2);
+        sheet.style.cssText = `${layout.stage};pointer-events:none;width:100%;height:100%`;
+        if (stage.isConnected) stage.before(sheet); else page.append(sheet);
+        sheet.width = sheet.clientWidth * ratio; sheet.height = sheet.clientHeight * ratio;
+        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        cancelAnimationFrame(falling); wasAt = 0;
+        falling = requestAnimationFrame(flutter);
+    }
+
+    function sweep() { cancelAnimationFrame(falling); falling = 0; papers = []; sheet.remove(); }
+
+    function flutter(time) {
+        falling = requestAnimationFrame(flutter);
+        const elapsed = Math.min((time - (wasAt || time)) / 1000, .034), ground = spot('card').y + sunk;
+        wasAt = time;
+        pen.clearRect(0, 0, sheet.width, sheet.height);
+        let left = 0;
+        for (const paper of papers) {
+            paper.age += elapsed;
+            const t = paper.age - paper.wait, p = Math.max(0, Math.min(1, t / paper.time)), over = t - paper.time - paper.stay;
+            if (over > 1.4) continue;
+            left++;
+            if (t < 0) continue;
+            // It slides out lying flat, the air takes it in wide slow swings, and it glides down to rest. Every part of
+            // this eases into the next, so there is never a jerk: the fall gathers speed, holds it, and lets it go.
+            const START = .26, END = .42, whole = 1 - START / 2 - END / 2, rest = 1 - p;
+            const drop = (p < START ? p * p / (2 * START) : rest < END ? whole - rest * rest / (2 * END) : p - START / 2) / whole;
+            const loose = ramp(p, .02, .3), calm = ramp(p, .55, 1), flying = loose * (1 - calm), lying = 1 - flying;
+            const angle = Math.min(t, paper.time) * paper.pace + paper.phase, swing = Math.sin(angle) * flying, glide = Math.cos(angle) * flying;
+            const size = paper.small + (paper.big - paper.small) * ramp(p, 0, .75);
+            const x = paper.x + (paper.goal - paper.x) * Math.sin(p * Math.PI / 2) ** 1.4 + swing * paper.reach * size;
+            // Highest at the end of each swing, lowest as it sweeps through the middle.
+            const y = paper.y + (ground - 1.5 - paper.y) * drop - swing * swing * size * .42 - size * .07 * calm;
+            const pitch = 1.16 * lying + (paper.lean + glide * .42) * flying, roll = paper.flat * calm + swing * Math.sign(paper.reach) * -.5;
+            const alpha = ramp(t, 0, .22) * (1 - ramp(over, 0, 1.4));
+            if (calm > 0) { // Its shadow gathers under it as it comes down.
+                const wideness = size * (.95 - calm * .3), depth = pen.createRadialGradient(0, 0, 0, 0, 0, wideness);
+                depth.addColorStop(0, 'rgba(74,48,24,.26)'); depth.addColorStop(1, 'rgba(74,48,24,0)');
+                pen.save(); pen.globalAlpha = alpha * calm; pen.translate(x, ground + 1); pen.scale(1, .13); pen.fillStyle = depth;
+                pen.beginPath(); pen.arc(0, 0, wideness, 0, 6.2832); pen.fill(); pen.restore();
+            }
+            draw(paper, x, y, size, pitch, roll, paper.turn * (loose * .35 + calm * .65), (paper.bend + glide * .06) * flying - paper.curl * calm, alpha);
+        }
+        if (!left) sweep();
+    }
+
+    function draw(paper, x, y, size, pitch, roll, turn, bend, alpha) {
+        const cos = Math.cos(pitch), sin = Math.sin(pitch), c = Math.cos(roll), s = Math.sin(roll), half = size * .37, tc = Math.cos(turn), ts = Math.sin(turn);
+        // Across and along the sheet, both from -1 to 1, onto the screen.
+        const at = (u, v) => { const m = u * half, n = v * size * .5, a = m * tc - n * ts, b = (m * ts + n * tc) * cos + bend * size * (v * v - .5) * sin; return [x + a * c - b * s, y + a * s + b * c]; };
+        const steps = Array.from({ length: 13 }, (_, i) => i / 6 - 1);
+        pen.globalAlpha = alpha;
+        pen.beginPath();
+        for (const v of steps) pen.lineTo(...at(-1, v));
+        for (const v of [...steps].reverse()) pen.lineTo(...at(1, v));
+        pen.closePath();
+        const light = Math.abs(cos), front = cos > 0;
+        pen.shadowColor = 'rgba(74,48,24,.28)'; pen.shadowBlur = size * .22; pen.shadowOffsetY = size * .09;
+        const tone = shift => `rgb(${238 + light * 16 + shift | 0},${227 + light * 22 + shift | 0},${204 + light * 34 + shift | 0})`;
+        const sheen = pen.createLinearGradient(...at(0, -1), ...at(0, 1)); // Light rolls over it as it bends.
+        sheen.addColorStop(0, tone(1)); sheen.addColorStop(.5, tone(-7 * Math.min(1, Math.abs(bend) * 8))); sheen.addColorStop(1, tone(1));
+        pen.fillStyle = front ? sheen : '#EADFC8';
+        pen.fill();
+        pen.shadowColor = 'transparent';
+        pen.strokeStyle = 'rgba(120,92,56,.26)'; pen.lineWidth = .5; pen.stroke();
+        const ink = ramp(light, .2, .5); // The writing comes and goes softly as the page tips.
+        if (!front || !ink) return;
+        pen.globalAlpha = alpha * ink;
+        for (let i = 0; i < paper.rules; i++) {
+            const v = -.66 + i * 1.3 / (paper.rules - 1), title = i === 0;
+            pen.beginPath(); pen.moveTo(...at(-.7, v)); pen.lineTo(...at(title ? .15 : i === paper.rules - 1 ? .3 : .7, v));
+            pen.strokeStyle = title ? (paper.gold ? '#B98A3A' : '#5A432D') : 'rgba(90,67,45,.42)'; pen.lineWidth = size * (title ? .055 : .032); pen.stroke();
+        }
     }
 
     function tick(time) {
@@ -248,6 +383,7 @@
         const now = time / 1000, elapsed = Math.min(now - (last || now), .034);
         last = now;
         clock += elapsed;
+        if (!dropped && !trip.right && clock > trip.wind - .04) { dropped = true; if (window.bookshelfSeason?.papers) scatter(); }
         if (layout === desktop && settled) {
             if (scrollY > innerHeight * 1.2) return; // Covered by the next page.
             if (!trip.right) place();
@@ -459,7 +595,7 @@
         shapes ||= prepare();
         trip = right ? { right, from: 'card', to: 'shelf', wind: .62, ...layout.up } : { right, from: 'shelf', to: 'card', wind: .5, ...layout.down };
         settled = false; back.hidden = true; button.hidden = true;
-        clock = fade = 0;
+        clock = fade = 0; dropped = false;
         nudge = -9;
         nextFlick = performance.now() / 1000 + 3;
         if (frame) return;
@@ -477,7 +613,7 @@
         stage.remove();
         drawing.style.opacity = '';
         deck.style.translate = ''; sunk = 0;
-        curve.splice(0, curve.length, ...tails.sit); drift.fill(0);
+        curve.splice(0, curve.length, ...tails.sit); drift.fill(0); reading = 0;
         picture.style.visibility = '';
         back.hidden = true;
         button.hidden = reduced.matches;
@@ -506,9 +642,28 @@
         if (trip && !document.hidden) frame = requestAnimationFrame(tick);
     });
     window.addEventListener('resize', () => { quiet(); if (trip) place(); });
-    const reset = () => { clearTimeout(pending); pending = step = 0; quiet(); home(); arrange(); };
+    const reset = () => { clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
     mobile.addEventListener('change', reset);
     reduced.addEventListener('change', reset);
+    // The still picture on the shelf wears whatever the season brings, such as glasses at exam time.
+    const plain = picture.src;
+    let worn = '', dressed = '';
+    async function dress() {
+        const wear = window.bookshelfSeason?.glasses || '';
+        if (wear === worn) return;
+        worn = wear;
+        if (!wear) { picture.src = plain; return; }
+        if (!dressed) {
+            const response = await fetch(plain);
+            if (!response.ok) return;
+            dressed = URL.createObjectURL(new Blob([(await response.text()).replace('</svg>', `${wear}</svg>`)], { type: 'image/svg+xml' }));
+        }
+        if (worn === wear) picture.src = dressed; // Unless it was switched off meanwhile.
+    }
+    const change = () => { dress().catch(() => { /* It simply goes without. */ }); };
+    window.addEventListener('bookshelf:seasonchange', change);
+    change();
+
     window.addEventListener('bookshelf:lightchange', event => { tint(); follow(event.detail.on); });
     window.addEventListener('bookshelf:creatorschange', event => {
         quiet();

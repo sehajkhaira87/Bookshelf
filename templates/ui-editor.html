@@ -37,7 +37,7 @@
                                     {% for key, label in seasons.items() %}<option value="{{ key }}"{% if season == key %} selected{% endif %}>{{ label }}</option>
                                     {% endfor %}
                                 </select>
-                                <p class="field-help" id="siteSeasonHelp">Winter snows on every page and brings the snowman and Christmas lights. Autumn leaves fall on the homepage, with a few on the student dashboard. Lohri lights a bonfire there, and visitors can click it to throw in popcorn. Diwali sets diyas on the shelf, which light up when the bulb is switched off, with quiet fireworks.</p>
+                                <p class="field-help" id="siteSeasonHelp">Winter snows on every page and brings the snowman and Christmas lights. Autumn leaves fall on the homepage, with a few on the student dashboard. Lohri lights a bonfire there, and visitors can click it to throw in popcorn. Diwali sets diyas on the shelf, which light up when the bulb is switched off, with quiet fireworks. Exam time keeps the homepage calm: the cat wears glasses and reads a PYQ book when visitors click it.</p>
                             </div>
                             <button type="submit" class="{{ 'primary' if admin_editor else 'primary-button' }}">Save season</button>
                         </fieldset>
@@ -135,5 +135,6 @@
 <script src="{{ url_for('static', filename='site-autumn.js', v='2') }}" defer></script>
 <script src="{{ url_for('static', filename='site-lohri.js', v='1') }}" defer></script>
 <script src="{{ url_for('static', filename='site-diwali.js', v='1') }}" defer></script>
-<script src="{{ url_for('static', filename='ui-editor.js', v='4') }}" defer></script>
+<script src="{{ url_for('static', filename='site-exam.js', v='1') }}" defer></script>
+<script src="{{ url_for('static', filename='ui-editor.js', v='5') }}" defer></script>
 {% endblock %}

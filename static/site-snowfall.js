@@ -960,6 +960,8 @@
             icon: '<path d="M12 3.2c4.4 3.6 6.2 7.6 5.4 11.4-.6 2.6-2.8 4.4-5.4 5.2-2.6-.8-4.8-2.6-5.4-5.2C5.8 10.8 7.6 6.8 12 3.2Z"/><path d="M12 8v14M12 13.5l3-2.6M12 16.5l-3-2.6"/>' },
         diwali: { file: 'site-diwali.js?v=1', made: 'BookshelfDiwali', thing: 'the diyas', label: 'Diwali diyas',
             icon: '<path d="M4 14.5h16c-.6 3.6-3.6 5.7-8 5.7s-7.4-2.1-8-5.7Z"/><path d="M12 3.3c1.8 2.2 2.9 3.8 2.9 5.4a2.9 2.9 0 0 1-5.8 0c0-1.6 1.1-3.2 2.9-5.4Z"/>' },
+        exam: { file: 'site-exam.js?v=1', made: 'BookshelfExam', thing: 'exam mode', label: 'Exam time',
+            icon: '<path d="M12 6.8C10 5.3 7.3 4.7 4 4.9v12.9c3.3-.2 6 .4 8 1.9 2-1.5 4.7-2.1 8-1.9V4.9c-3.3-.2-6 .4-8 1.9Z"/><path d="M12 6.8v12.9"/>' },
         lohri: { file: 'site-lohri.js?v=1', made: 'BookshelfLohri', thing: 'the bonfire', label: 'Lohri bonfire',
             icon: '<path d="M12.4 2.8c.6 3.4 5.6 6 5.6 11a6 6 0 0 1-12 0c0-2.3 1.2-3.9 2.5-5.3.2 1.5.8 2.3 1.7 2.8-.3-3.400.5-6.300 2.200-8.500Z"/><path d="M12 20c-1.700 0-2.800-1.200-2.800-2.800 0-1.700 1.500-2.700 2.800-4.200 1.300 1.500 2.800 2.500 2.800 4.200 0 1.600-1.100 2.800-2.800 2.800Z"/>' }
     };
