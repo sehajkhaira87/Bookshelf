@@ -7,6 +7,9 @@ main { max-width:680px; margin-inline:auto; padding:24px 20px max(32px,env(safe-
 .dashboard-link svg { width:17px; height:17px; }
 header { margin:17px 0 22px; }
 header p { color:var(--book-muted); margin:0; font-size:13px; }
+header .understood { margin-top:4px; }
+header .understood strong { color:var(--book-ink); font-weight:600; }
+.missing-kind { margin:0 0 14px; color:var(--book-muted); font-size:13px; }
 h1,h2 { font-family:"Newsreader",Georgia,serif; font-weight:400; margin:0; overflow-wrap:anywhere; }
 h1 { font-size:clamp(40px,12vw,52px); line-height:1.08; margin:6px 0 9px; }
 h2 { font-size:27px; line-height:1.2; margin-bottom:12px; }

@@ -6,6 +6,7 @@ from datetime import date
 from mysql.connector import IntegrityError
 from audit_service import record_audit
 from database import get_connection
+from library_search import PYQ_COLUMNS, search_condition
 from mysql_db import ensure_column, ensure_index, transaction
 
 
@@ -143,10 +144,9 @@ def import_pdf(stream, filename, subject_code, subject_name, year, actor):
 def list_pyqs(search='', year=None, page=1):
     conditions, params = [], []
     if search:
-        pattern = '%' + search.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
-        conditions.append("(LOWER(subject_code) LIKE LOWER(%s) ESCAPE '!' "
-                          "OR LOWER(subject_name) LIKE LOWER(%s) ESCAPE '!')")
-        params.extend([pattern, pattern])
+        condition, values = search_condition(search, 'pyqs', PYQ_COLUMNS, year_column='year')
+        conditions.append(condition)
+        params.extend(values)
     if year:
         conditions.append('year = %s')
         params.append(year)

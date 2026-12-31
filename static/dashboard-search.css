@@ -83,13 +83,16 @@
 .dashboard-search-dismiss { position:fixed; z-index:891; right:19px; opacity:0; pointer-events:none;
   border:1px solid #8c715065; border-radius:10px; padding:8px 12px; background:#faf7ef; color:#4b3a2c; font:inherit; }
 .dashboard-search-dismiss:focus-visible { opacity:1; pointer-events:auto; }
+@font-face { font-family:"Search Inter"; src:url("font/inter-latin-variable.woff2") format("woff2");
+  font-weight:100 900; font-display:swap; }
 .dashboard-search-field { position:absolute; inset:0; z-index:5; display:grid; place-items:stretch;
   border-radius:inherit; color:#33271f; opacity:0; visibility:hidden; }
 [data-search-mode=search] .dashboard-search-field { opacity:1; visibility:visible; }
 [data-search-mode=search] > .dashboard-search-trigger,
 .sidebar[data-search-mode=search] :is(.nav-item,.mobile-dock-indicator) { visibility:hidden; }
 .dashboard-search-field input { width:100%; min-width:0; padding:0 22px; border:0; border-radius:inherit;
-  background:transparent; color:inherit; text-align:start; font:inherit; font-size:16px;
+  background:transparent; color:inherit; text-align:start;
+  font:450 16px "Search Inter",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.005em;
   user-select:text; -webkit-user-select:text; -webkit-touch-callout:default;
   text-shadow:0 0 2px #fff1db91; }
 .dashboard-search-field:has(.dashboard-search-submit:not([hidden])) input { padding-inline-end:64px; }
@@ -101,9 +104,7 @@
 .dashboard-search-submit:focus-visible { outline:2px solid #77553d; outline-offset:2px; }
 .dashboard-search-field input:focus { outline:0; }
 .dashboard-search-field input:focus-visible { box-shadow:inset 0 0 0 1px #70625380; }
-.dashboard-search-field input::placeholder { color:#4b3a2c; opacity:1;
-  font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-  font-size:13px; font-weight:450; letter-spacing:.015em; }
+.dashboard-search-field input::placeholder { color:#4b3a2c; opacity:.86; }
 body.dark-mode .dashboard-search-field { color:#f7ead4; }
 body.dark-mode .dashboard-search-field input { text-shadow:none; }
 body.dark-mode .dashboard-search-field input::placeholder { color:#f1e0c5; }
@@ -122,6 +123,7 @@ body.dark-mode .dashboard-search-field input::placeholder { color:#f1e0c5; }
 .dashboard-search-matches a:focus-visible { outline:2px solid #77553d; outline-offset:-3px; border-radius:10px; }
 @media (hover:hover) { .dashboard-search-matches a:hover { background:#5947371a; } }
 .dashboard-search-matches li + li { border-top:1px solid #59473724; }
+.dashboard-search-more a { color:#77553d; font-weight:600; }
 .dashboard-search-matches small { display:block; margin-top:4px; color:#66594e; font-size:12px; }
 
 .dashboard-search-tutorial {

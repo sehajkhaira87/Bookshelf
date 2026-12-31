@@ -12,6 +12,7 @@ from mysql.connector import Error, errorcode
 
 from audit_service import record_audit
 import contribution_categories
+from library_search import RESOURCE_COLUMNS, place_order, search_condition
 from mysql_db import connect, ensure_column, ensure_index, get_connection, in_clause, transaction
 
 
@@ -95,9 +96,10 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
         if not branch:
             where.append("branch <> 'as'")
     if search:
-        term = '%' + search.replace('=', '==').replace('%', '=%').replace('_', '=_') + '%'
-        where.append("(LOWER(title) LIKE LOWER(%s) ESCAPE '=' OR LOWER(subject_name) LIKE LOWER(%s) ESCAPE '=')")
-        params.extend([term, term])
+        condition, values = search_condition(search, 'resources', RESOURCE_COLUMNS,
+                                             branch_column='branch', semester_column='semester')
+        where.append(condition)
+        params.extend(values)
     clause = ' WHERE ' + ' AND '.join(where)
     ranking_fields = ''
     sort_columns = ['created_at', 'id']
@@ -109,6 +111,12 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
         sort_columns.insert(0, 'pinned_at')
     page_order = ', '.join(f'{column} DESC' for column in sort_columns)
     result_order = ', '.join(f'r.{column} DESC' for column in sort_columns)
+    requested_place, place_values = place_order(search) if search else ('', [])
+    if requested_place:
+        # A semester or department typed in the search comes before pins and downloads.
+        ranking_fields += f', {requested_place} AS requested_place'
+        page_order = 'requested_place DESC, ' + page_order
+        result_order = 'r.requested_place DESC, ' + result_order
     conn = get_connection()
     if conn is None:
         raise ResourceLibraryUnavailable('The resource library is unavailable.')
@@ -129,7 +137,7 @@ def get_resource_catalogue(category, branch=None, semester=None, search='', page
                     WHERE LOWER(TRIM(profile.email)) = LOWER(TRIM(r.uploaded_by))
                 )
                 ORDER BY {result_order}''',
-                [*params, (page - 1) * 50])
+                [*place_values, *params, (page - 1) * 50])
             return [dict(row) for row in cur.fetchall()], total
     finally:
         conn.close()
