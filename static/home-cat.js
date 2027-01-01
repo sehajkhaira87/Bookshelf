@@ -43,14 +43,21 @@
             giveup: ['Fine. Stay in the light.'],
             find: ['See the book beside me? Open it.'],
             urge: ['Go on. It doesn\u2019t bite. I do.'],
-            proud: ['Now you know who I serve.'],
+            // On top of the open book: first both pages, then whichever introduction is being read.
+            meet: ['Six months. Two humans. One cat in charge.', 'Sehaj Khaira drew the painting and named the canvas \u201cBOOKSHELF\u201d\u2026',
+                'And look at you\u2026 still staring?', 'But who holds it up\u2026 Santa Singh.'],
+            again: ['A painting this beautiful needs more than one glance. Master Sehaj did his job.'],
+            frontend: ['Read slowly. It took him six months.'],
+            backend: ['Santa Singh built the frame for the canvas. Without it, the painting falls.', 'Everything works because of him.'],
+            proud: ['Fools will say AI made this. AI never fed me.'],
             missed: ['You were so close.']
         }
     };
     let layout = mobile.matches ? phone : desktop, deck = layout.deck, lines = layout.lines;
     const dark = () => layout === desktop && hero.classList.contains('lights-off');
     // Everything is placed inside the first page, which may itself be moved.
-    const origin = () => layout === desktop ? page.getBoundingClientRect() : { left: 0, top: 0 };
+    let scene = null; // The open creators' book while the cat is on it, see enter() below.
+    const origin = () => scene ? { left: 0, top: 0 } : layout === desktop ? page.getBoundingClientRect() : { left: 0, top: 0 };
     const random = (low, high) => low + Math.random() * (high - low);
     const ramp = (value, from, to) => {
         const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
@@ -149,7 +156,7 @@
     for (const name of ['push', 'fly', 'land']) tailsRight[name] = tails[name].map(angle => -180 - angle);
     const curve = [...tails.sit], drift = curve.map(() => 0);
 
-    let shapes, trip = null, settled = true, fade = 0, reading = 0, turnAt = 0, clock = 0, frame = 0, last = 0, beat = 0, flick = null, nextFlick = 0, nudge = -9, sunk = 0;
+    let shapes, trip = null, settled = true, fade = 0, reading = 0, turnAt = 0, clock = 0, frame = 0, last = 0, beat = 0, flick = null, nextFlick = 0, nudge = -9, sunk = 0, tip = 0, tipTo = 0;
 
     // Where the cat's feet go, and how wide its drawing is, on the shelf and on the cards.
     function spot(name) {
@@ -157,6 +164,15 @@
         if (name === 'shelf') {
             const box = picture.getBoundingClientRect(), high = box.width / 1.4;
             return { width: box.width, x: box.left - left + box.width * FOOT[0] / 280, y: box.top - top + (box.height - high) / 2 + high * FOOT[1] / 200 };
+        }
+        if (scene && name !== 'card') {
+            // The same size in every view, whatever the book is zoomed to: small enough for the room above the open spread
+            // and for the space beside the headings.
+            const zoom = Math.min(innerWidth / 1376, Math.max(1, innerHeight - 144) / 704), width = Math.min(196, 184 * zoom, 1.42 * (innerHeight / 2 - 293 * zoom));
+            const box = scene[name].getBoundingClientRect();
+            // On the book's top edge, a little left of the middle; or on a photo, between its clip and the heading above.
+            if (name === 'book') return { width, x: box.left - box.width * .14, y: box.top - sunk + 3 };
+            return { width, x: box.left + box.width * (name === 'frontend' ? .295 : .335), y: box.top + box.width * (name === 'frontend' ? .024 : .013) - sunk + 1 };
         }
         const board = deck.getBoundingClientRect(), y = board.top - top - sunk + 1;
         if (layout === desktop) {
@@ -188,7 +204,7 @@
     }
 
     function render(t, elapsed, now) {
-        const from = spot(trip.from), to = spot(trip.to), card = trip.right ? from : to, AIR = trip.air;
+        const from = trip.start || spot(trip.from), to = spot(trip.to), card = trip.home ? from : to, AIR = trip.air;
         const poses = trip.right ? shapes.right : shapes.left;
         const wind = trip.wind, air = t - wind, u = Math.max(0, Math.min(1, air / AIR)), after = air - AIR;
         // How far the outline has moved from sitting towards each flying pose.
@@ -214,22 +230,25 @@
         const breath = Math.sin(now * 2) * .011 * Math.max(0, 1 - loose - crouched);
         const tall = 1 - gather * .1 - sink * .2 - sway * .05 + breath;
         // The cards give a little when the cat lands on them or pushes off.
-        const kick = trip.right && air > -.05 ? Math.exp(-7 * (air + .05)) * Math.sin((air + .05) * 13) * 4 : 0;
-        const dip = trip.right ? kick : sink * 5 + sway * 1.5;
+        const kick = trip.home && air > -.05 ? Math.exp(-7 * (air + .05)) * Math.sin((air + .05) * 13) * 4 : 0;
+        const dip = trip.home ? kick : sink * 5 + sway * 1.5;
         sunk = Math.abs(dip) > .02 ? dip : 0;
-        deck.style.translate = sunk ? `0 ${sunk.toFixed(2)}px` : '';
+        (scene ? scene.carrier : deck).style.translate = sunk ? `0 ${sunk.toFixed(2)}px` : '';
 
         // Resized rather than scaled, so its edges are drawn sharp at every size.
         const high = size / 1.4;
         drawing.style.width = `${size.toFixed(2)}px`; drawing.style.height = `${high.toFixed(2)}px`;
-        const rest = !trip.right && after > 0 ? dip : 0;
+        const rest = !trip.home && after > 0 ? dip : 0;
         drawing.style.transform = `translate(${(x - size * FOOT[0] / 280).toFixed(2)}px, ${(y + rest - high * FOOT[1] / 200).toFixed(2)}px)`;
-        const tilt = (trip.right ? -(38 - 44 * ramp(u, .1, .98)) : 24 - 42 * ramp(u, .02, .98)) * loose;
-        cat.setAttribute('transform', `translate(${(FOOT[0] + shuffle * 2.6).toFixed(2)} ${FOOT[1]}) skewX(${(shuffle * 2.4).toFixed(2)}) translate(${-FOOT[0]} ${-FOOT[1]}) rotate(${tilt.toFixed(2)} ${MIDDLE[0]} ${MIDDLE[1]})`);
+        const climb = to.y < from.y, tilt = (climb ? 38 - 44 * ramp(u, .1, .98) : 24 - 42 * ramp(u, .02, .98)) * (trip.right ? -1 : 1) * loose;
+        tip += (tipTo - tip) * (1 - Math.exp(-elapsed * 5));
+        cat.setAttribute('transform', `translate(${(FOOT[0] + shuffle * 2.6).toFixed(2)} ${FOOT[1]}) skewX(${(shuffle * 2.4 + tip * (1 - loose)).toFixed(2)}) translate(${-FOOT[0]} ${-FOOT[1]}) rotate(${tilt.toFixed(2)} ${MIDDLE[0]} ${MIDDLE[1]})`);
 
-        const near = trip.right ? 1 - ramp(u, 0, .4) : ramp(u, .45, 1), wide = card.width * .36;
+        const near = trip.home ? 1 - ramp(u, 0, .4) : ramp(u, .45, 1), wide = card.width * .36;
         shade.style.width = `${wide}px`; shade.style.height = `${wide * .13}px`;
-        shade.style.opacity = near.toFixed(3);
+        shade.style.opacity = scene ? 0 : near.toFixed(3);
+        // It comes out of the dark around the book, and goes back into it.
+        if (scene) drawing.style.opacity = (trip.home ? 1 - .9 * ramp(u, .25, 1) : trip.entering ? ramp(t, 0, .4) : 1).toFixed(3);
         shade.style.transform = `translate(${(card.x - wide / 2).toFixed(1)}px, ${(card.y + rest - wide * .065).toFixed(1)}px) scale(${(1.5 - near * .4).toFixed(3)})`;
 
         // The body gives under its own weight; the head rides on it without ever changing shape.
@@ -271,7 +290,7 @@
             shine.setAttribute('d', `M${p(nx - 3.4)} ${p(ny + 1.8)}L${p(nx + 1)} ${p(ny - 4.4)}` + (aside < .6 ? `M${p(fx - 3.4)} ${p(fy + 1.8)}L${p(fx + 1)} ${p(fy - 4.4)}` : ''));
         }
         // And a book, opened once it has settled on the cards and shut again before it leaves.
-        reading += ((extras.book && !trip.right && settled ? 1 : 0) - reading) * (1 - Math.exp(-elapsed * (trip.right ? 16 : 5.5)));
+        reading += ((extras.book && !scene && !trip.home && settled ? 1 : 0) - reading) * (1 - Math.exp(-elapsed * (trip.home ? 16 : 5.5)));
         volume.style.display = reading > .02 ? '' : 'none';
         if (reading > .02) {
             const spread = Math.min(1, reading * 1.08), lift = Math.min(1, reading * 1.5);
@@ -387,25 +406,25 @@
         const now = time / 1000, elapsed = Math.min(now - (last || now), .034);
         last = now;
         clock += elapsed;
-        if (!dropped && !trip.right && clock > trip.wind - .04) { dropped = true; if (window.bookshelfSeason?.papers) scatter(); }
+        if (!dropped && !trip.home && clock > trip.wind - .04) { dropped = true; if (window.bookshelfSeason?.papers && !scene) scatter(); }
         if (layout === desktop && settled) {
-            if (scrollY > innerHeight * 1.2) return; // Covered by the next page.
-            if (!trip.right) place();
+            if (scrollY > innerHeight * 1.2 && !scene) return; // Covered by the next page.
+            if (!trip.home) place();
         }
         render(clock, elapsed, now);
         const after = clock - trip.wind - trip.air;
-        if (after > .62 && !settled) { settled = true; back.hidden = trip.right; if (!trip.right) { place(); landed(); } }
-        if (trip.right && after > 1.35) {
+        if (after > .62 && !settled) { settled = true; back.hidden = trip.home; if (!trip.home) { place(); landed(); } }
+        if (trip.home && after > 1.35) {
             // Home again: bring the ordinary picture back underneath, then fade this drawing away.
             picture.style.visibility = '';
             fade += elapsed / .35;
-            drawing.style.opacity = Math.max(0, 1 - fade).toFixed(3);
+            drawing.style.opacity = ((scene ? .1 : 1) * Math.max(0, 1 - fade)).toFixed(3);
             if (fade >= 1) home();
         }
     }
 
     function place() {
-        const card = spot('card'), wide = card.width * .5, high = card.width * .45;
+        const card = spot(scene ? trip.to : 'card'), wide = card.width * .5, high = card.width * .45;
         back.style.width = `${wide}px`; back.style.height = `${high}px`;
         back.style.transform = `translate(${(card.x - wide * .44).toFixed(1)}px, ${(card.y - high * .97).toFixed(1)}px)`;
     }
@@ -449,14 +468,20 @@
         speech.style.opacity = 0;
     }
 
-    // A highlighter stroke drawn behind one word, just after the words appear.
-    function highlight(word) {
-        const [before, after] = words.textContent.split(word), mark = document.createElement('span');
-        mark.style.cssText = 'position:relative;z-index:0;display:inline-block';
-        mark.innerHTML = `<svg aria-hidden="true" viewBox="0 0 100 7" preserveAspectRatio="none" style="position:absolute;left:-.2em;bottom:.22em;z-index:-1;width:calc(100% + .2em);height:.78em;overflow:visible"><path d="M-2 3.5H102" pathLength="1" vector-effect="non-scaling-stroke" fill="none" stroke="#FFD966" stroke-width="${layout.type * .72}" stroke-dasharray="1" stroke-dashoffset="1" opacity="${dark() ? .32 : .85}"/></svg>`;
-        mark.append(word);
-        words.replaceChildren(before, mark, after);
-        mark.querySelector('path').animate({ strokeDashoffset: [1, 0] }, { duration: 600, delay: 600, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+    // Highlighter strokes drawn behind these words, one after another, just after the text appears.
+    function highlight(...marked) {
+        const parts = words.textContent.split(new RegExp(`(${marked.join('|')})`)); // Every second part is a marked one.
+        words.replaceChildren(...parts.map((part, i) => {
+            if (i % 2 === 0) return part;
+            const mark = document.createElement('span');
+            mark.style.cssText = 'position:relative;z-index:0;display:inline-block';
+            const stroke = document.createElement('i');
+            // In the dark it covers the whole height of the capitals; on the light page it runs along their lower half.
+            stroke.style.cssText = `position:absolute;z-index:-1;left:-.2em;right:-.06em;border-radius:.14em;background:#FFD966;transform:scaleX(0);transform-origin:0 50%;${dark() ? 'bottom:.34em;height:1.06em;opacity:.36' : 'bottom:.25em;height:.72em;opacity:.85'}`;
+            mark.append(stroke, part);
+            stroke.animate({ transform: ['scaleX(0)', 'none'] }, { duration: 600, delay: 600 + (i - 1) * 350, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+            return mark;
+        }));
     }
 
     function tint() {
@@ -467,15 +492,15 @@
 
     // The purr comes from right beside the cat, in the gap on its shelf, so newcomers know who it was.
     // Beside the cat on the cards. From the shelf, over the bookshelf on phones and to its left on wider screens.
-    function say(kind, where) {
-        const text = choose(kind), at = spot(where), unit = at.width / 280, card = where === 'card';
+    function say(kind, where, given) {
+        const book = where === 'book', text = given || choose(kind), at = spot(book ? trip.to : where), unit = at.width / 280, card = book || where === 'card';
         calm();
         const near = kind === 'hello' && layout === desktop, type = near ? Math.max(9, Math.min(layout.type, (at.width * .78 - 8) / 6.4)) : layout.type, side = near ? .95 : 1.45;
         clearTimeout(hush);
-        if (!speech.isConnected) page.append(speech);
+        if (book) scene.reader.insertBefore(speech, scene.exit); else if (speech.parentNode !== page) page.append(speech);
         speech.style.transition = 'none';
         speech.style.opacity = 0;
-        speech.style.position = layout === desktop ? 'absolute' : 'fixed';
+        speech.style.position = layout === desktop && !book ? 'absolute' : 'fixed';
         speech.style.zIndex = layout.words; speech.style.fontSize = `${type}px`;
         tint();
         if (near) hairline.setAttribute('stroke', '#4A3523'); // Dark enough to show against the wood.
@@ -484,19 +509,28 @@
             words.textContent = text.replace(/\.+$/, '');
             for (let i = 0; i < 3; i++) words.append(Object.assign(document.createElement('span'), { textContent: '.', style: 'display:inline-block' }));
         }
-        if (text === lines.arrive[0]) highlight(/masters\.?/.exec(text)[0]);
+        if (text === lines.arrive[0]) highlight('masters\\.?');
+        if (book) highlight('Sehaj Khaira', 'Santa Singh', 'Sehaj', 'BOOKSHELF');
         // Wrapped text leaves its box too wide, so fit the box to the words.
         words.style.padding = near ? `.5em ${side}em` : `.9em ${side}em`;
         words.style.width = 'max-content';
-        words.style.maxWidth = `${layout.type * (card ? 23.8 : layout === desktop ? 19 : 18)}px`;
+        const widest = layout.type * (book ? 31 : card ? 23.8 : layout === desktop ? 19 : 18);
+        // Beside the cat on the book, only as wide as the room before the button that closes it.
+        words.style.maxWidth = `${book && trip.to === 'book' ? Math.min(widest, innerWidth - 198 - at.x - 94 * unit) : widest}px`;
         const range = document.createRange();
         range.selectNodeContents(words);
         const wide = Math.ceil(range.getBoundingClientRect().width + type * side * 2) + 1;
         words.style.width = `${wide}px`;
         const high = words.offsetHeight, r = Math.min(type * 1.67, high / 2), corner = `A${r} ${r} 0 0 1 `;
         let x, y;
-        if (card) {
-            x = Math.min(at.x + 94 * unit, innerWidth - wide - 10); y = Math.min(at.y - 50 * unit - high / 2, at.y - high - 9);
+        if (book && trip.to !== 'book') {
+            // In the dark above the book, open towards the cat below it.
+            x = Math.max(132, Math.min(at.x - wide * .3, innerWidth - wide - 196)); y = Math.max(5, scene.book.getBoundingClientRect().top - high - 7);
+            const open = Math.max(r + 18, Math.min(wide - r - 18, at.x - x));
+            hairline.setAttribute('d', `M${open + 16} ${high}H${wide - r}A${r} ${r} 0 0 0 ${wide} ${high - r}V${r}A${r} ${r} 0 0 0 ${wide - r} 0H${r}A${r} ${r} 0 0 0 0 ${r}V${high - r}A${r} ${r} 0 0 0 ${r} ${high}H${open - 16}`);
+        } else if (card) {
+            x = Math.min(at.x + 94 * unit, innerWidth - wide - (book ? 196 : 10)); // Clear of the button that closes the book.
+            y = Math.min(at.y - 50 * unit - high / 2, at.y - high - 9);
             hairline.setAttribute('d', `M0 ${high * .42}V${r}${corner}${r} 0H${wide - r}${corner}${wide} ${r}V${high - r}${corner}${wide - r} ${high}H${wide * .3}`);
         } else if (layout === desktop) {
             const shelf = document.querySelector('.hero-image img').getBoundingClientRect(), { left, top } = origin();
@@ -526,7 +560,7 @@
         speech.style.transition = 'opacity .45s ease';
         speech.style.opacity = 1;
         talking = true;
-        const reading = 1300 + text.length * 48;
+        const reading = book ? 1700 + text.length * 50 : 1300 + text.length * 48;
         // The purr goes on until it is answered, and so does the word about the light.
         if (kind !== 'hello' && !(asking && kind === 'invite')) hush = setTimeout(quiet, reading + 600);
         return reading;
@@ -542,6 +576,7 @@
     // sits a while and goes home. Then it starts over with other lines.
     function touch() {
         met();
+        if (scene) { react(); return; }
         if (guide === 'leading') { if (pointed) { say('urge', 'shelf'); lean(); } return; }
         if (pending || (trip && !settled)) return;
         if (asking) {
@@ -587,7 +622,7 @@
         clearInterval(asking);
         asking = setInterval(() => {
             const now = performance.now(), y = spot('card').y + origin().top;
-            if (document.hidden || !trip || trip.right || !settled || y < 60 || y > innerHeight) return;
+            if (document.hidden || !trip || trip.home || !settled || y < 60 || y > innerHeight) return;
             if (talking) rest = Math.max(rest, now + 500);
             else if (now > rest) say('invite', 'card');
             if (now > swing) {
@@ -617,7 +652,7 @@
         const since = performance.now();
         watch = setInterval(() => {
             if (performance.now() - since < 600) return; // Let the room go dark first.
-            if (trip) { if (!trip.right && settled) leap(true); return; }
+            if (trip) { if (!trip.home && settled) leap(true); return; }
             if (book.disabled || book.hidden) return;
             clearInterval(watch);
             pointed = true;
@@ -643,32 +678,134 @@
         }, kind === 'proud' ? 1100 : 500);
     }
 
+    // While the pages of the creators' book turn, the cat leaps onto its top edge and introduces its masters. Every line
+    // is said once per visit; an introduction that is opened early is heard first, and then it goes on where it was.
+    const told = { meet: 0, again: 0, frontend: 0, backend: 0 }, leans = { meet: [0, 8, 0, -8], again: [8], frontend: [0], backend: [0, 0] };
+    let coming = 0, telling = 0, leaving = false, visits = 0;
+    const bookView = () => scene?.reader.querySelector('.authors-screen').dataset.view;
+
+    // Whoever takes the book off the shelf a second time hears one line for it, and nothing else. Closing its cover and
+    // opening it again in between is still the same visit.
+    const speaks = view => visits > 1 ? 'again' : view === 'frontend' || view === 'backend' ? view : 'meet';
+
+    function enter() {
+        const reader = document.getElementById('bookshelf-creators');
+        if (!reader || layout !== desktop || reduced.matches || scene || (trip && !settled)) return;
+        clearTimeout(pending); pending = 0;
+        quiet(); sweep();
+        // Its story goes on from the shelf afterwards.
+        if (step === 1 || step === 2) step = 3; else if (step === 5) step = 0;
+        leaving = false;
+        deck.style.translate = ''; sunk = 0;
+        scene = { reader, book: reader.querySelector('.authors-board'), frontend: reader.querySelector('[data-author="frontend"] .authors-portrait'),
+            backend: reader.querySelector('[data-author="backend"] .authors-portrait'), perch: 'book', carrier: reader.querySelector('.creators-flight-carrier'), exit: reader.querySelector('.creators-return') };
+        leap(false);
+    }
+
+    function arrived() {
+        if (leaving) leap(true);
+        else if (trip.to !== scene.perch) leap(false, scene.perch);
+        else if (!scene.reader.querySelector('.authors-screen').hasAttribute('aria-busy')) tell(speaks(bookView()), 250);
+    }
+
+    // From the edge of the book onto a photo, and back, while the pages move to their places.
+    let moving = 0;
+    function move(perch, delay) {
+        hold();
+        if (!scene) return;
+        scene.perch = perch;
+        clearTimeout(moving);
+        moving = setTimeout(() => { if (scene && !leaving && settled && trip.to !== scene.perch) leap(false, scene.perch); }, delay);
+    }
+
+    function tell(kind, delay) {
+        clearTimeout(telling);
+        telling = setTimeout(() => {
+            const at = told[kind], text = lines[kind][at];
+            if (!scene || leaving) return;
+            tipTo = text ? leans[kind][at] : 0;
+            if (!text) return;
+            react();
+            if (kind === 'again') told.again++; // Not repeated, even when it is cut short.
+            telling = setTimeout(() => { if (kind !== 'again') told[kind]++; quiet(); tell(kind, 420); }, say(kind, 'book', text));
+        }, delay);
+    }
+
+    function hold() { clearTimeout(telling); quiet(); tipTo = 0; }
+
+    function leave() {
+        clearTimeout(coming); clearTimeout(moving);
+        if (!scene || leaving) return;
+        leaving = true;
+        hold();
+        if (settled) leap(true);
+    }
+
+    const come = () => { clearTimeout(coming); coming = setTimeout(enter, 1600); }; // So that it lands as the pages come to rest.
+    window.addEventListener('bookshelf:open', come, true);
+    window.addEventListener('bookshelf:close', leave, true);
+    window.addEventListener('bookshelf:view', event => {
+        const { view } = event.detail;
+        if (!scene || !settled || leaving || view === 'cover' || trip.to !== scene.perch) return; // Landing will do it.
+        tell(speaks(view), 350);
+    }, true);
+    document.addEventListener('click', event => {
+        const screen = event.target.closest?.('#bookshelf-creators .authors-screen');
+        if (!screen || screen.hasAttribute('aria-busy')) return;
+        if (event.target.closest('.authors-cover-front')) come();
+        else if (event.target.closest('.authors-read')) move(event.target.closest('[data-author]').dataset.author, 1000);
+        else if (event.target.closest('.authors-back')) { if (screen.dataset.view === 'spread') leave(); else move('book', 700); }
+    }, true);
+
     function shake() { // A small, firm no.
         picture.animate({ transform: ['none', 'translateX(-1.6px)', 'translateX(1.6px)', 'translateX(-1.2px)', 'translateX(.8px)', 'none'] }, { duration: 420, easing: 'ease-in-out' });
     }
 
     function react() { nudge = flick = performance.now() / 1000; }
 
-    function landed() { if (guide !== 'leading' && step === 1) say('arrive', 'card'); } // After giving in, it lands in silence.
+    function landed() {
+        if (scene) { arrived(); return; }
+        if (guide !== 'leading' && step === 1) say('arrive', 'card'); // After giving in, it lands in silence.
+    }
 
-    function leap(right) {
+    function leap(home, perch = 'book') {
         if (trip && !settled) return; // Already in the air.
         shapes ||= prepare();
-        trip = right ? { right, from: 'card', to: 'shelf', wind: .62, ...layout.up } : { right, from: 'shelf', to: 'card', wind: .5, ...layout.down };
+        const from = trip && !trip.home ? trip.to : 'shelf';
+        trip = home ? { home, right: true, from, to: 'shelf', wind: .62, ...layout.up } : { home, right: false, from, to: scene ? perch : 'card', wind: .5, ...layout.down };
+        if (scene) {
+            if (home) trip.start = spot(from); // The pages are already closing under it.
+            else {
+                trip.entering = from === 'shelf' || from === 'card';
+                trip.right = spot(perch).x > spot(from).x;
+                trip.rise = 34;
+                if (!trip.entering) trip.air = .74;
+            }
+        }
         settled = false; back.hidden = true; button.hidden = true;
         clock = fade = 0; dropped = false;
         nudge = -9;
         nextFlick = performance.now() / 1000 + 3;
+        settle();
         if (frame) return;
         last = 0;
-        stage.style.cssText = `${layout.stage};pointer-events:none;overflow:hidden`;
-        page.append(stage);
         render(0, 0, performance.now() / 1000);
         picture.style.visibility = 'hidden';
         frame = requestAnimationFrame(tick);
     }
 
+    // Its stage lies over the cards, or inside the book's own layer, where a warm edge lifts it from the dark.
+    function settle() {
+        const place = scene ? 'position:fixed;inset:0;z-index:3' : layout.stage;
+        stage.style.cssText = `${place};pointer-events:none;overflow:hidden`;
+        drawing.style.filter = scene ? 'drop-shadow(0 0 .7px rgba(255,220,168,.95)) drop-shadow(0 0 15px rgba(255,188,112,.3))' : '';
+        if (scene) scene.reader.insertBefore(stage, scene.exit); else page.append(stage);
+    }
+
     function home() {
+        if (scene) scene.carrier.style.translate = '';
+        scene = null; tip = tipTo = 0;
+        drawing.style.filter = '';
         cancelAnimationFrame(frame);
         frame = 0; trip = null; settled = true;
         stage.remove();
@@ -732,7 +869,7 @@
     }
 
     // A new card arriving underneath gives the cat a small bob.
-    new MutationObserver(() => { if (layout === phone && trip && !trip.right && settled) nudge = performance.now() / 1000; })
+    new MutationObserver(() => { if (layout === phone && trip && !trip.home && settled) nudge = performance.now() / 1000; })
         .observe(cards, { subtree: true, attributes: true, attributeFilter: ['class'] });
     document.addEventListener('visibilitychange', () => {
         cancelAnimationFrame(frame);
@@ -740,7 +877,7 @@
         if (trip && !document.hidden) frame = requestAnimationFrame(tick);
     });
     window.addEventListener('resize', () => { quiet(); if (trip) place(); });
-    const reset = () => { stopAsking(); clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
+    const reset = () => { clearTimeout(coming); clearTimeout(telling); clearTimeout(moving); stopAsking(); clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
     mobile.addEventListener('change', reset);
     reduced.addEventListener('change', reset);
     // The still picture on the shelf wears whatever the season brings, such as glasses at exam time.
@@ -766,6 +903,7 @@
     window.addEventListener('bookshelf:creatorschange', event => {
         quiet();
         if (event.detail.active) try { localStorage.setItem(MASTERS, '1'); } catch { /* Then it asks again next time. */ }
+        if (event.detail.active) { visits++; clearTimeout(pending); pending = 0; stopAsking(); }
         if (!event.detail.active || guide !== 'leading') return;
         guide = 'reading';
         clearInterval(watch); clearTimeout(nudger);
