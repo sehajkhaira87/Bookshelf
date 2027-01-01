@@ -1,6 +1,6 @@
 """Work out who holds each Hall of Fame place, and since when."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from heapq import nlargest
 from itertools import groupby
@@ -83,6 +83,14 @@ def _name(student):
     return ' '.join((student['contributor_name'] or 'Student').split())
 
 
+def _branch(student):
+    return (student['department'] or '').upper()
+
+
+def _may_match(mine, theirs):
+    return not mine or not theirs or mine == theirs
+
+
 def year(semester):
     return {1: '1st', 2: '2nd', 3: '3rd', 4: '4th'}.get((semester + 1) // 2) if semester else None
 
@@ -92,13 +100,38 @@ def ordinal(number):
     return f'{number}{suffix}'
 
 
+def crn_endings(leaders):
+    """Return {email: last CRN digits} for students nothing else on a profile can tell apart.
+
+    That means the same name with the same branch and year, where a missing detail counts as the same.
+    """
+    namesakes, endings = defaultdict(list), {}
+    for student in leaders:
+        namesakes[_name(student).casefold()].append(student)
+    for group in namesakes.values():
+        for student in group:
+            crn = (student['crn'] or '').strip()
+            alike = [(other['crn'] or '').strip() for other in group if other is not student
+                     and _may_match(_branch(student), _branch(other))
+                     and _may_match(year(student['semester_no']), year(other['semester_no']))]
+            if not crn or not alike:
+                continue
+            # Three digits, or a few more when those are shared too, but never the whole CRN.
+            length = 3
+            while length < len(crn) - 1 and any(other.endswith(crn[-length:]) for other in alike):
+                length += 1
+            if length < len(crn):
+                endings[student['uploaded_by']] = crn[-length:]
+    return endings
+
+
 def build(leaders, holding, now, standings=None, viewer=None):
     """Shape ranked students for the page: three places, the first tie to break, and everyone else.
 
     Only the viewer's own entry carries progress towards badges that are not earned yet.
     """
     podium, winners, tied_place = [], set(), None
-    students = []
+    students, endings = [], crn_endings(leaders)
     for student in leaders:
         email = student['uploaded_by']
         badge = standings[email] if standings is not None else None
@@ -108,7 +141,7 @@ def build(leaders, holding, now, standings=None, viewer=None):
         me = email == viewer
         students.append({'place': student['place'], 'points': student['points'], 'email': email, 'name': _name(student),
                          'year': year(student['semester_no']),
-                         'branch': (student['department'] or '').upper(), 'held': None, 'me': me,
+                         'branch': _branch(student), 'crn_ending': endings.get(email), 'held': None, 'me': me,
                          'badges': sorted(earned), 'progress': badge['progress'] if badge and me else None})
     above = None
     for place in PLACES:

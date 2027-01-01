@@ -1,5 +1,5 @@
 {% macro points(count) %}{{ count }} {{ 'point' if count == 1 else 'points' }}{% endmacro %}
-{% macro details(student, status) %}type="button" aria-haspopup="dialog" aria-expanded="false" data-name="{{ student.name }}" data-status="{{ status }}" data-branch="{{ student.branch }}" data-year="{{ student.year or '' }}" data-badges="{{ student.badges|join(' ') }}"{% if student.progress is not none %} data-me data-progress="{{ student.progress|tojson|forceescape }}"{% endif %}{% endmacro %}
+{% macro details(student, status) %}type="button" aria-haspopup="dialog" aria-expanded="false" data-name="{{ student.name }}" data-status="{{ status }}" data-branch="{{ student.branch }}" data-year="{{ student.year or '' }}"{% if student.crn_ending %} data-crn-ending="{{ student.crn_ending }}"{% endif %} data-badges="{{ student.badges|join(' ') }}"{% if student.progress is not none %} data-me data-progress="{{ student.progress|tojson|forceescape }}"{% endif %}{% endmacro %}
 {% if hall is none %}
 <p class="hall-empty">Rankings are temporarily unavailable.</p>
 {% else %}

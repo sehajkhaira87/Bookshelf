@@ -93,8 +93,8 @@
             element.textContent = text;
             return element;
         };
-        const { name, status, branch, year } = student.dataset, details = make('dl', '');
-        [['Branch', branch], ['Year', year]].forEach(([label, value]) => {
+        const { name, status, branch, year, crnEnding } = student.dataset, details = make('dl', '');
+        [['Branch', branch], ['Year', year], ['CRN ending', crnEnding]].forEach(([label, value]) => {
             if (!value) return;
             const item = make('div', '');
             item.append(make('dt', label), make('dd', value));
