@@ -15,13 +15,13 @@ STUDENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9/-]{2,49}$")
 USER_SELECT_COLUMNS = """
     id, email, name, google_name, preferred_name, department, urn, crn,
     semester_no, profile_completed, is_banned, banned_at, created_at, updated_at, contributor_badge, role, roles,
-    username, is_hidden_from_admin
+    username, is_hidden_from_admin, banner
 """
 USER_RESULT_COLUMNS = (
     "id", "email", "name", "google_name", "preferred_name", "department",
     "urn", "crn", "semester_no", "profile_completed", "is_banned",
     "banned_at", "created_at", "updated_at", "contributor_badge", "role", "roles",
-    "username", "is_hidden_from_admin",
+    "username", "is_hidden_from_admin", "banner",
 )
 
 
@@ -79,6 +79,7 @@ def create_tables(*, seed=True):
                 contributor_badge VARCHAR(20) NOT NULL DEFAULT ''
                     CHECK (contributor_badge IN ('', 'trusted', 'best_contributor')),
                 points_adjustment INTEGER NOT NULL DEFAULT 0,
+                banner VARCHAR(20) NOT NULL DEFAULT '',
                 last_seen_at DATETIME(6),
                 CONSTRAINT users_roles_valid CHECK (
                     JSON_TYPE(roles) = 'ARRAY'
@@ -102,6 +103,7 @@ def create_tables(*, seed=True):
             ('updated_at', 'DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6)'),
             ('contributor_badge', "VARCHAR(20) NOT NULL DEFAULT '' CHECK (contributor_badge IN ('', 'trusted', 'best_contributor'))"),
             ('points_adjustment', 'INTEGER NOT NULL DEFAULT 0'),
+            ('banner', "VARCHAR(20) NOT NULL DEFAULT ''"),
             ('last_seen_at', 'DATETIME(6)'),
         ):
             ensure_column(cur, 'users', name, definition)
@@ -415,6 +417,27 @@ def update_student_course(email, department, semester_no):
     except Exception:
         conn.rollback()
         logger.exception('Could not save a student branch and semester')
+        return False
+    finally:
+        if cur:
+            cur.close()
+        conn.close()
+
+
+def save_banner(user_id, banner):
+    """Save the profile banner a student chose; an empty name means the plain profile."""
+    conn = get_connection()
+    if not conn:
+        return False
+    cur = None
+    try:
+        cur = conn.cursor()
+        cur.execute('UPDATE users SET banner = %s WHERE id = %s AND is_banned = FALSE', (banner, user_id))
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        logger.exception('Could not save a profile banner')
         return False
     finally:
         if cur:

@@ -28,7 +28,9 @@
             try {
                 const response = await fetch(panel.dataset.url, { cache: 'no-store' });
                 if (!response.ok) throw new Error(response.status);
+                clearTimeout(settling);
                 panel.innerHTML = await response.text();
+                panel.classList.remove('is-choosing');
                 draw(celebrate);
             } catch (error) {
                 message(error.message === '401' ? 'Please sign in again to see your profile.' : 'Your profile could not be loaded.', error.message !== '401');
@@ -50,6 +52,7 @@
         rest();
         if (isOpen()) glow();
         drawBadges(celebrate);
+        drawBanners();
         prepareForms(celebrate);
     }
 
@@ -88,6 +91,112 @@
         if (celebrate) showOne(celebrate, box.querySelector('.badge-button'));
     }
 
+    // The profile wears this banner, or none for the plain look. The ribbon rolls in, and the photo
+    // and everything below glide to their new places.
+    let settling = 0;
+    function wear(key, glide) {
+        const who = panel.querySelector('.profile-who'), stand = who.querySelector('.profile-stand');
+        const face = stand.querySelector('.profile-face'), old = stand.querySelector('.banner-strip:not(.is-leaving)');
+        clearTimeout(settling);
+        if (!key && old && glide && !BookshelfBanners.calm.matches) {
+            // Going back to plain: the ribbon rolls away first, then the photo returns to the middle.
+            old.classList.add('is-leaving');
+            BookshelfBanners.rollOut(old);
+            settling = setTimeout(() => wear('', true), 400);
+            return;
+        }
+        const moving = glide && !BookshelfBanners.calm.matches ? [face, ...who.querySelectorAll('h2, p'), ...[...panel.children].filter(part => part !== who && !part.hidden)] : [];
+        const before = moving.map(part => part.getBoundingClientRect());
+        who.classList.toggle('has-banner', Boolean(key));
+        if (old && key) {
+            old.classList.add('is-leaving');
+            BookshelfBanners.rollOut(old);
+        } else old?.remove();
+        if (!key) stand.querySelectorAll('.banner-strip').forEach(strip => strip.remove());
+        if (key) {
+            const strip = BookshelfBanners.strip(key);
+            strip.addEventListener('click', () => {
+                if (panel.querySelector('.profile-banners').hidden) show('banner');
+            });
+            stand.insertBefore(strip, face);
+            BookshelfBanners.rollIn(strip, key, old ? 260 : 120);
+        }
+        moving.forEach(part => part.getAnimations().forEach(move => move.id === 'glide' && move.cancel()));
+        moving.forEach((part, index) => {
+            const was = before[index], now = part.getBoundingClientRect();
+            const x = was.x + was.width / 2 - now.x - now.width / 2, y = was.y + was.height / 2 - now.y - now.height / 2;
+            if (part !== face && Math.abs(was.y - now.y) < 1) return;
+            const from = part === face ? `translate(${x}px, ${y}px) scale(${was.width / now.width})` : `translateY(${was.y - now.y}px)`;
+            part.animate({ transform: [from, 'none'] }, { id: 'glide', duration: 750, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)' });
+        });
+    }
+
+    const ICONS = {
+        tick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+        lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2" fill="currentColor" stroke="none"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    };
+
+    function drawBanners() {
+        const form = panel.querySelector('.profile-banners'), worn = panel.querySelector('.profile-who').dataset.banner;
+        if (!form) return;
+        const earned = panel.querySelector('.profile-badges').dataset.earned.split(' '), save = form.querySelector('.profile-save');
+        const name = panel.querySelector('.banner-name'), initial = panel.querySelector('.profile-initial').firstChild.textContent;
+        const make = (tag, className, text = '') => {
+            const element = document.createElement(tag);
+            element.className = className;
+            element.textContent = text;
+            return element;
+        };
+        form.querySelector('.banner-grid').append(...BookshelfBanners.all.map(banner => {
+            const locked = Boolean(banner.key) && !earned.includes(banner.key), choice = make('label', `banner-choice${locked ? ' is-locked' : ''}`);
+            const input = make('input', '');
+            input.type = 'radio';
+            input.name = 'banner';
+            input.value = banner.key;
+            input.disabled = locked;
+            input.defaultChecked = banner.key === worn;
+            input.setAttribute('aria-label', banner.name + (locked ? `, locked, needs ${banner.needs}` : ''));
+            let art;
+            if (banner.key) {
+                art = make('img', '');
+                art.dataset.src = BookshelfBanners.small(banner.key);
+                art.alt = '';
+            } else {
+                art = make('span', 'banner-plain');
+                art.append(make('i', '', initial));
+            }
+            const tick = make('span', 'banner-tick');
+            tick.innerHTML = ICONS.tick;
+            choice.append(input, art, make('b', '', banner.name));
+            if (locked) {
+                const lock = make('span', 'banner-lock');
+                lock.innerHTML = ICONS.lock;
+                choice.append(make('small', '', banner.needs), lock);
+                choice.addEventListener('click', () => lock.animate?.({ rotate: ['0deg', '-11deg', '9deg', '0deg'] }, { duration: 400 }));
+            }
+            choice.append(tick);
+            return choice;
+        }));
+        const chosen = () => form.querySelector('input:checked');
+        let shown = worn;
+        wear(worn);
+        name.textContent = BookshelfBanners.find(worn).name;
+        // A choice shows on the profile at once; leaving without saving puts the old one back.
+        form.addEventListener('change', () => {
+            save.disabled = chosen().defaultChecked;
+            if (chosen().value !== shown) wear(shown = chosen().value, true);
+        });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const choice = chosen(), message = await send(form);
+            if (!message) return;
+            form.querySelectorAll('input[name="banner"]').forEach(input => { input.defaultChecked = input === choice; });
+            name.textContent = BookshelfBanners.find(choice.value).name;
+            show('summary');
+            say(message);
+        });
+    }
+
     // One part shows at a time: the saved details, the branch and semester choices, or the password form.
     function show(name, focus = true) {
         const views = [...panel.querySelectorAll('[data-view]')], from = views.find(view => !view.hidden)?.dataset.view;
@@ -99,6 +208,12 @@
             }
         });
         panel.querySelector('.profile-status').hidden = true;
+        // The badges make room while a banner is being chosen; its small pictures load only then.
+        panel.classList.toggle('is-choosing', name === 'banner');
+        if (name === 'banner') {
+            panel.querySelectorAll('.banner-choice img:not([src])').forEach(image => { image.src = image.dataset.src; });
+            panel.scrollTop = 0;
+        }
         if (!focus) return;
         const current = views.find(view => !view.hidden);
         (name === 'summary' ? current.querySelector(`[data-show="${from}"]`) : current.querySelector('input:checked') || current.querySelector('input:not([type="hidden"]):not([hidden])'))

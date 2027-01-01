@@ -1,10 +1,12 @@
 {% set name = user.ldap_display_name or account.display_name or account.preferred_name or account.name or 'Student' %}
 {# The top three wear their Hall of Fame leaves; a shared place belongs to nobody. #}
 {% set laurel = hall.podium|selectattr('winner')|selectattr('winner.me')|map(attribute='place')|first if hall else none %}
-<div class="profile-who">
+<div class="profile-who" data-banner="{{ banner }}">
+    <div class="profile-stand">
     <div class="profile-face{% if laurel %} has-laurel hall-place place-{{ laurel }}{% endif %}">
         {% if laurel %}<span class="hall-wreath" data-place="{{ laurel }}" aria-hidden="true"></span>{% endif %}
         <span class="profile-initial" aria-hidden="true">{{ name[0]|upper }}{% if user.picture %}<img src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% endif %}</span>
+    </div>
     </div>
     <h2>{{ name }}</h2>
     {% if rank %}<p class="profile-rank">{{ rank }}</p>{% endif %}
@@ -22,12 +24,21 @@
 <section class="profile-details" data-view="summary">
     <div class="profile-heading"><h3>Your details</h3><button type="button" class="profile-link" data-show="course">{{ 'Edit' if complete else 'Add' }}</button></div>
     <dl>
+        {% if earned is not none %}<div><dt>Banner</dt><dd><span class="banner-name"></span> <button type="button" class="profile-link banner-change" data-show="banner" aria-label="Change banner">Change</button></dd></div>{% endif %}
         <div><dt>Branch</dt><dd{% if not branch %} class="is-empty"{% endif %}>{{ branch_name or 'Not added' }}</dd></div>
         <div><dt>Semester</dt><dd{% if not account.semester_no %} class="is-empty"{% endif %}>{{ semesters[account.semester_no - 1] if account.semester_no else 'Not added' }}</dd></div>
         {% if account.crn %}<div><dt>CRN</dt><dd>{{ account.crn }}</dd></div>{% endif %}
         <div><dt>Password</dt><dd>{% if can_change_password %}<button type="button" class="profile-link" data-show="password">Change</button>{% else %}<span class="is-quiet">Managed by the college</span>{% endif %}</dd></div>
     </dl>
 </section>
+{% if earned is not none %}
+<form class="profile-form profile-banners" data-view="banner" method="post" action="{{ url_for('save_student_banner') }}" hidden>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="profile-heading"><h3>Choose banner</h3><button type="button" class="profile-link" data-show="summary">Cancel</button></div>
+    <div class="banner-grid" role="radiogroup" aria-label="Choose banner"></div>
+    <button class="profile-save" type="submit" disabled>Save</button>
+</form>
+{% endif %}
 <form class="profile-form" data-view="course" method="post" action="{{ url_for('save_student_course') }}" data-first="{{ 'false' if complete else 'true' }}" hidden>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <div class="profile-heading"><h3>Edit details</h3><button type="button" class="profile-link" data-show="summary">Cancel</button></div>

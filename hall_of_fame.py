@@ -6,7 +6,7 @@ from heapq import nlargest
 from itertools import groupby
 from operator import itemgetter
 
-from badges import has_details
+from badges import has_details, worn_banner
 
 
 PLACES = (1, 2, 3)
@@ -142,7 +142,7 @@ def build(leaders, holding, now, standings=None, viewer=None):
         students.append({'place': student['place'], 'points': student['points'], 'email': email, 'name': _name(student),
                          'year': year(student['semester_no']),
                          'branch': _branch(student), 'crn_ending': endings.get(email), 'held': None, 'me': me,
-                         'badges': sorted(earned), 'progress': badge['progress'] if badge and me else None})
+                         'badges': sorted(earned), 'banner': worn_banner(student['banner'], earned), 'progress': badge['progress'] if badge and me else None})
     above = None
     for place in PLACES:
         level = [student for student in students if student['place'] == place]

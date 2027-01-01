@@ -7,6 +7,8 @@ from datetime import datetime
 CONTRIBUTIONS = (25, 50, 100)
 APPROVED_IN_A_ROW = 10
 STUDENTS_HELPED = 50
+# Each of these badges unlocks the profile banner of the same name.
+BANNERS = ('cat', '25', '50', '100', 'throne')
 
 
 def is_accepted(upload):
@@ -54,6 +56,11 @@ def _streaks(uploads):
             current = current + 1 if is_accepted(upload) else 0
             longest = max(longest, current)
     return longest, current
+
+
+def worn_banner(chosen, earned):
+    """Return the chosen banner while its badge is still earned, or '' for the plain profile."""
+    return chosen if chosen in BANNERS and chosen in earned else ''
 
 
 def has_details(student):

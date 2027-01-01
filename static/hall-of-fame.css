@@ -63,6 +63,10 @@ button.hall-spot { cursor: pointer; }
 .hall-profile { position: absolute; right: 0; left: 0; padding: 6px 24px; text-align: center; transition: opacity 0.25s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s; }
 .hall-profile:focus { outline: none; }
 .hall-profile.is-closed { opacity: 0; visibility: hidden; transform: translateY(8px); }
+/* A chosen banner runs in from the card's edge, with room left for the close button. */
+.hall-profile.has-banner { padding-top: 0; }
+.hall-profile .banner-stand { width: min(330px, calc(100% - 20px)); margin-left: -24px; }
+.hall-initial { position: absolute; top: 50%; left: 24%; display: grid; place-items: center; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: #1A130D; color: #F2C14E; box-shadow: 0 0 0 3px #D9DDE4, 0 0 0 4px #5D6470, 0 5px 14px rgb(4 8 18 / 0.6); font-size: 26px; font-weight: 600; }
 .hall-about { display: grid; align-content: center; min-height: 85px; }
 .hall-badges { display: flex; justify-content: center; gap: 5px; margin: 11px -12px 0; }
 .hall-badges .badge-button { width: 24px; height: 24px; }
@@ -78,6 +82,35 @@ button.hall-spot { cursor: pointer; }
 .hall-close { position: absolute; top: -4px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
 .hall-close svg { width: 15px; height: 15px; }
 .hall-close:hover { color: var(--ink); }
+
+/* Banners in the ranking: the top three have theirs hung under the leaves, and in the list
+   the scene fades in from the right edge of the row. */
+.hall-podium:has(.hall-ribbon) .hall-wreath { margin-bottom: 25px; }
+.hall-podium:has(.hall-ribbon) .hall-spot { position: relative; }
+.hall-wreath { z-index: 1; }
+.hall-ribbon { position: absolute; top: 69px; right: 2px; left: 2px; display: block; max-width: 112px; aspect-ratio: 1240 / 515; margin: 0 auto; overflow: hidden; }
+.place-1 .hall-ribbon { top: 66px; max-width: 120px; }
+.hall-ribbon i { display: block; height: 100%; background: 0 0 / 100% auto no-repeat; filter: drop-shadow(0 2px 2px rgb(30 22 10 / 0.28)); }
+.hall-row.has-plate { position: relative; isolation: isolate; }
+.hall-plate { position: absolute; z-index: -1; inset: 1.5px 0 1.5px 46%; border-radius: 0 9px 9px 0; background: 55% 50% / cover no-repeat; -webkit-mask: linear-gradient(90deg, transparent, #000 60%); mask: linear-gradient(90deg, transparent, #000 60%); }
+.has-plate .hall-student { max-width: 57%; text-shadow: 0 0 3px #F0E8DC, 0 0 6px #F0E8DC, 0 0 9px #F0E8DC; }
+.has-plate .hall-score { padding-right: 9px; color: #FFF8E8; font-weight: 600; text-shadow: 0 0 3px rgb(10 8 4 / 0.9), 0 1px 7px rgb(10 8 4 / 0.9); }
+.hall-ribbon .ribbon-cat { background-image: url("images/banners/cat-small.webp"); }
+.plate-cat { background-image: url("images/banners/cat-row.webp"); }
+.hall-ribbon .ribbon-25 { background-image: url("images/banners/25-small.webp"); }
+.plate-25 { background-image: url("images/banners/25-row.webp"); }
+.hall-ribbon .ribbon-50 { background-image: url("images/banners/50-small.webp"); }
+.plate-50 { background-image: url("images/banners/50-row.webp"); }
+.hall-ribbon .ribbon-100 { background-image: url("images/banners/100-small.webp"); }
+.plate-100 { background-image: url("images/banners/100-row.webp"); }
+.hall-ribbon .ribbon-throne { background-image: url("images/banners/throne-small.webp"); }
+.plate-throne { background-image: url("images/banners/throne-row.webp"); }
+@media (prefers-reduced-motion: no-preference) {
+    .is-drawn .hall-ribbon i { animation: ribbon-in 1.1s cubic-bezier(0.22, 0.9, 0.24, 1) both; animation-delay: calc(var(--wait) + 1s); }
+    .is-drawn .hall-plate { animation: plate-in 1s cubic-bezier(0.22, 0.9, 0.24, 1) 0.9s both; }
+}
+@keyframes ribbon-in { from { transform: translateX(-104%); } }
+@keyframes plate-in { from { opacity: 0; transform: translateX(28px); } }
 
 .is-open .hall-name { color: var(--muted); font-size: 15.5px; }
 @media (prefers-reduced-motion: no-preference) {

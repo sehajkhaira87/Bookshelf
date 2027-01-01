@@ -1,6 +1,6 @@
 (() => {
     'use strict';
-    const { BookshelfBadges } = window;
+    const { BookshelfBadges, BookshelfBanners } = window;
     const hall = document.querySelector('.hall');
     if (!hall) return;
 
@@ -93,7 +93,7 @@
             element.textContent = text;
             return element;
         };
-        const { name, status, branch, year, crnEnding } = student.dataset, details = make('dl', '');
+        const { name, status, branch, year, crnEnding, banner } = student.dataset, details = make('dl', '');
         [['Branch', branch], ['Year', year], ['CRN ending', crnEnding]].forEach(([label, value]) => {
             if (!value) return;
             const item = make('div', '');
@@ -109,7 +109,19 @@
         about.className = 'hall-about';
         about.append(make('h3', name), make('p', status), details);
         const row = badgeRow(student, about);
-        profile.replaceChildren(about, ...(row.childElementCount ? [row] : []), close);
+        const stand = [];
+        if (banner) {
+            const ribbon = make('div', ''), initial = make('span', name[0].toUpperCase());
+            ribbon.className = 'banner-stand';
+            initial.className = 'hall-initial';
+            initial.setAttribute('aria-hidden', 'true');
+            const strip = BookshelfBanners.strip(banner);
+            ribbon.append(strip, initial);
+            BookshelfBanners.rollIn(strip, banner, 140);
+            stand.push(ribbon);
+        }
+        profile.classList.toggle('has-banner', Boolean(banner));
+        profile.replaceChildren(...stand, about, ...(row.childElementCount ? [row] : []), close);
         profile.setAttribute('aria-label', name);
 
         // Sit in the middle of the part of the list that is on screen, below the wreaths.

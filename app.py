@@ -37,6 +37,7 @@ from flask import (
 from authlib.integrations.flask_client import OAuth
 from database import (
     change_password,
+    save_banner,
     LoginUnavailableError,
     add_or_update_user,
     check_connection,
@@ -598,7 +599,7 @@ def student_profile():
     response = app.make_response(render_template(
         'student-profile.html', account=account, user=session['user'], hall=hall,
         rank=hall_of_fame.rank_text(hall, hall['me']) if hall else None, year=hall_of_fame.year(account.get('semester_no')),
-        earned=earned, progress=mine['progress'] if mine else {},
+        earned=earned, progress=mine['progress'] if mine else {}, banner=badges.worn_banner(account['banner'], earned or ()),
         can_change_password=not uses_ldap_student_profile(session['user'])))
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -645,6 +646,25 @@ def save_student_course():
         saved = False
     if not saved:
         return jsonify(message='Your details could not be saved. Please try again.'), 503
+    return jsonify(message='Saved')
+
+
+@app.route('/profile/banner', methods=['POST'])
+@csrf_protected
+def save_student_banner():
+    """Save a banner the student has unlocked, or none for the plain profile."""
+    account = _signed_in_student()
+    if account is None:
+        return jsonify(message='Please sign in again.'), 401
+    chosen = request.form.get('banner', '')
+    if chosen:
+        hall = _leaderboard(normalize_email(account['email']))
+        if not hall or not hall['my_badges']:
+            return jsonify(message='Your badges could not be checked. Please try again.'), 503
+        if not badges.worn_banner(chosen, hall['my_badges']['earned']):
+            return jsonify(message='You have not unlocked this banner yet.'), 403
+    if not save_banner(account['id'], chosen):
+        return jsonify(message='Your banner could not be saved. Please try again.'), 503
     return jsonify(message='Saved')
 
 

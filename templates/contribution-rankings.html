@@ -1,5 +1,5 @@
 {% macro points(count) %}{{ count }} {{ 'point' if count == 1 else 'points' }}{% endmacro %}
-{% macro details(student, status) %}type="button" aria-haspopup="dialog" aria-expanded="false" data-name="{{ student.name }}" data-status="{{ status }}" data-branch="{{ student.branch }}" data-year="{{ student.year or '' }}"{% if student.crn_ending %} data-crn-ending="{{ student.crn_ending }}"{% endif %} data-badges="{{ student.badges|join(' ') }}"{% if student.progress is not none %} data-me data-progress="{{ student.progress|tojson|forceescape }}"{% endif %}{% endmacro %}
+{% macro details(student, status) %}type="button" aria-haspopup="dialog" aria-expanded="false" data-name="{{ student.name }}" data-status="{{ status }}" data-branch="{{ student.branch }}" data-year="{{ student.year or '' }}"{% if student.crn_ending %} data-crn-ending="{{ student.crn_ending }}"{% endif %} data-badges="{{ student.badges|join(' ') }}"{% if student.banner %} data-banner="{{ student.banner }}"{% endif %}{% if student.progress is not none %} data-me data-progress="{{ student.progress|tojson|forceescape }}"{% endif %}{% endmacro %}
 {% if hall is none %}
 <p class="hall-empty">Rankings are temporarily unavailable.</p>
 {% else %}
@@ -14,6 +14,7 @@
     {% endif %}
         <span class="hall-label">{{ spot.ordinal }} place</span>
         <span class="hall-wreath" data-place="{{ spot.place }}" aria-hidden="true">{{ spot.place }}</span>
+        {% if winner and winner.banner %}<span class="hall-ribbon" aria-hidden="true"><i class="ribbon-{{ winner.banner }}"></i></span>{% endif %}
         {% if winner %}
         {% set first, _, last = winner.name.partition(' ') %}
         <strong class="hall-name">{{ first }}</strong>
@@ -34,7 +35,7 @@
 {% if hall.others %}
 <ul class="hall-others" style="--rows: {{ 10 - (hall.podium | selectattr('winner') | list | length) }}" aria-label="Other student rankings">
 {% for student in hall.others %}
-    <li><button class="hall-row" {{ details(student, 'Rank ' ~ student.place ~ ', ' ~ points(student.points)) }}><span class="hall-rank" aria-label="Rank {{ student.place }}">{{ student.place }}</span><span class="hall-student">{{ student.name }}{% if student.me %} <small class="hall-you">You</small>{% endif %}</span><span class="hall-score" aria-label="{{ points(student.points) }}">{{ student.points }}</span></button></li>
+    <li><button class="hall-row{{ ' has-plate' if student.banner }}" {{ details(student, 'Rank ' ~ student.place ~ ', ' ~ points(student.points)) }}>{% if student.banner %}<span class="hall-plate plate-{{ student.banner }}" aria-hidden="true"></span>{% endif %}<span class="hall-rank" aria-label="Rank {{ student.place }}">{{ student.place }}</span><span class="hall-student">{{ student.name }}{% if student.me %} <small class="hall-you">You</small>{% endif %}</span><span class="hall-score" aria-label="{{ points(student.points) }}">{{ student.points }}</span></button></li>
 {% endfor %}
 </ul>
 {% endif %}
