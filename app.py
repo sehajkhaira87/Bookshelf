@@ -20,6 +20,7 @@ from communications_routes import register_routes as register_communications_rou
 from role_access import current_actor_email, is_administrator, profile_roles, ROLE_LABELS
 from role_routes import register_routes as register_role_routes
 import role_service
+import streaks
 import ui_settings_service
 import department_service
 from user_manager_routes import register_routes as register_user_manager_routes
@@ -511,8 +512,13 @@ def dashboard():
             get_contribution_leaderboard(app.config['ADMIN_EMAILS']), normalize_email(profile['email']))
     except Exception:
         app.logger.exception('Could not load the Hall of Fame place for the dashboard')
+    streak = None
+    try:
+        streak = streaks.visit(profile['id'])
+    except Exception:
+        app.logger.exception('Could not count a streak day')
     return render_template(
-        'dashboard.html', user=user, profile=profile, hall_place=hall_place, user_warnings=warnings,
+        'dashboard.html', user=user, profile=profile, hall_place=hall_place, streak=streak, user_warnings=warnings,
         announcement=announcement, dashboard_roles=profile_roles(profile),
         role_labels=ROLE_LABELS, site_appearance=site_appearance,
         ldap_profile=uses_ldap_student_profile(user),
@@ -596,10 +602,16 @@ def student_profile():
     hall = _leaderboard(normalize_email(account['email']))
     mine = hall and hall['my_badges']
     earned = set(mine['earned']) | ({'card'} if badges.has_details(account) else set()) if mine else None
+    try:
+        streak = streaks.banners(account['id'])
+    except Exception:
+        app.logger.exception('Could not load streak banners')
+        streak = {'best': 0, 'shown': 0}
     response = app.make_response(render_template(
         'student-profile.html', account=account, user=session['user'], hall=hall,
         rank=hall_of_fame.rank_text(hall, hall['me']) if hall else None, year=hall_of_fame.year(account.get('semester_no')),
-        earned=earned, progress=mine['progress'] if mine else {}, banner=badges.worn_banner(account['banner'], earned or ()),
+        earned=earned, progress=mine['progress'] if mine else {}, streak=streak,
+        banner=badges.worn_banner(account['banner'], earned or (), streak['best']),
         can_change_password=not uses_ldap_student_profile(session['user'])))
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -657,7 +669,10 @@ def save_student_banner():
     if account is None:
         return jsonify(message='Please sign in again.'), 401
     chosen = request.form.get('banner', '')
-    if chosen and chosen not in badges.FREE_BANNERS:
+    if streaks.banner_level(chosen):
+        if not badges.worn_banner(chosen, (), streaks.banners(account['id'])['best']):
+            return jsonify(message='You have not unlocked this banner yet.'), 403
+    elif chosen and chosen not in badges.FREE_BANNERS:
         hall = _leaderboard(normalize_email(account['email']))
         if not hall or not hall['my_badges']:
             return jsonify(message='Your badges could not be checked. Please try again.'), 503
@@ -666,6 +681,16 @@ def save_student_banner():
     if not save_banner(account['id'], chosen):
         return jsonify(message='Your banner could not be saved. Please try again.'), 503
     return jsonify(message='Saved')
+
+
+@app.route('/profile/streak-shown', methods=['POST'])
+@csrf_protected
+def streak_shown():
+    account = _signed_in_student()
+    if account is None:
+        abort(401)
+    streaks.mark_shown(account['id'])
+    return '', 204
 
 
 @app.route('/profile/password', methods=['POST'])

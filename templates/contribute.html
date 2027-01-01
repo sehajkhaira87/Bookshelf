@@ -9,7 +9,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='laurel.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='badges.css', v='2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='banners.css', v='1') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='hall-of-fame.css', v='4') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='streak.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='hall-of-fame.css', v='5') }}">
     {% include 'mobile-select-assets.html' %}
     {% include 'site-effects.html' %}
 </head>
@@ -192,7 +193,9 @@
     </div>
 <script defer src="{{ url_for('static', filename='laurel.js', v='1') }}"></script>
 <script defer src="{{ url_for('static', filename='badges.js', v='3') }}"></script>
-<script defer src="{{ url_for('static', filename='banners.js', v='2') }}"></script>
+<script defer src="{{ url_for('static', filename='streak-flame.js', v='1') }}"></script>
+<script defer src="{{ url_for('static', filename='streak-banners.js', v='1') }}"></script>
+<script defer src="{{ url_for('static', filename='banners.js', v='3') }}"></script>
 <script defer src="{{ url_for('static', filename='hall-of-fame.js', v='4') }}"></script>
 <script defer src="{{ url_for('static', filename='contribute.js', v='10') }}"></script>
 {% include 'student-activity.html' %}

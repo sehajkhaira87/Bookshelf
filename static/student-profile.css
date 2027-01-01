@@ -93,9 +93,8 @@ button.avatar:focus-visible { outline: 2px solid #795b40; outline-offset: 3px; }
 .profile-who.has-banner h2 { margin-top: 6px; }
 .is-choosing .profile-badges { display: none; }
 .profile-banners { margin-top: 18px; padding-top: 16px; border-top: 1px solid #ece4d5; }
-/* On a short screen the choices scroll and Save stays in reach. */
-.profile-banners .profile-save { position: sticky; z-index: 2; bottom: 4px; box-shadow: 0 0 0 5px #fffdf8; }
-.profile-banners .profile-save:disabled { background: #b9afa7; opacity: 1; }
+/* If a banner could not be saved, the message stays in view while the choices scroll. */
+.is-choosing .profile-status { position: sticky; z-index: 2; bottom: 4px; padding: 9px 12px; border-radius: 12px; background: #fffdf8; box-shadow: 0 3px 12px rgb(30 22 10 / 0.2); }
 .banner-change { margin-left: 8px; }
 .banner-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px -6px 16px; }
 .banner-choice { position: relative; display: block; padding: 9px 0 10px; border: 1px solid #e6dcc9; border-radius: 14px; background: #faf6ec; text-align: center; cursor: pointer; transition: border-color 0.2s, box-shadow 0.2s, background 0.2s; }

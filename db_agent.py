@@ -54,8 +54,10 @@ def get_contribution_leaderboard(admin_emails):
             )
             SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.email AS uploaded_by,
                    {CONTRIBUTOR_NAME} AS contributor_name,
-                   NULLIF(TRIM(u.department), '') AS department, u.semester_no, u.crn, u.banner
+                   NULLIF(TRIM(u.department), '') AS department, u.semester_no, u.crn, u.banner,
+                   COALESCE(s.best_days, 0) AS best_streak
             FROM scores r JOIN users u ON u.id = r.id
+            LEFT JOIN student_streaks s ON s.user_id = u.id
             WHERE r.points > 0 AND r.email NOT IN ({placeholders})
             ORDER BY r.points DESC, contributor_name, u.id''', excluded)
         return cur.fetchall()

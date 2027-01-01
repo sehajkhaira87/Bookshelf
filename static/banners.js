@@ -15,12 +15,22 @@
         { key: '100', name: 'Golden hall', needs: '100 contributions', rare: true, glow: ['58.5% 46%', '255 196 110'] },
         { key: 'throne', name: 'Broken throne', needs: 'Throne Breaker badge', rare: true, lightning: true },
     ];
-    const find = key => BANNERS.find(banner => banner.key === key);
+    // 'streak-50' is the banner unlocked by a 50-day streak; its lights are drawn by streak-banners.js.
+    const streakDays = key => Number(/^streak-(\d+)$/.exec(key)?.[1]) || 0;
+    const find = key => {
+        const days = streakDays(key);
+        return days ? { key, name: days === 1 ? '1 day streak' : `${days} day streak`, days } : BANNERS.find(banner => banner.key === key);
+    };
     const address = name => new URL(`${name}.${find(name)?.drawn ? 'svg' : 'webp'}?v=1`, folder).href;
     const file = name => `url("${address(name)}")`;
 
     function strip(key) {
-        const { rare, glow, lightning } = find(key), ribbon = document.createElement('div');
+        const { rare, glow, lightning, days } = find(key), ribbon = document.createElement('div');
+        if (days) {
+            ribbon.className = 'banner-strip is-streak';
+            ribbon.append(StreakBanners.make(days, { ribbon: true }));
+            return ribbon;
+        }
         const layer = name => {
             const element = document.createElement('span');
             element.className = name;
@@ -45,6 +55,7 @@
     function rollIn(ribbon, key, delay = 0) {
         if (calm.matches) return;
         const roll = ribbon.animate({ transform: [AWAY, 'none'] }, { duration: 1150, delay, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)', fill: 'backwards' });
+        if (streakDays(key)) return;
         // Wait for the picture, so slow internet never rolls in an empty ribbon.
         roll.pause();
         const picture = new Image();

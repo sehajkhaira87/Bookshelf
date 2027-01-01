@@ -21,18 +21,40 @@
     }
 
     // The profile is fetched when it is opened, so the dashboard itself stays as quick as before.
+    // A banner being saved; the profile is not read again until it is done.
+    let bannerSaving = null;
+    // The last profile that was read. It opens from here at once, always from the top, and is only drawn
+    // again if something changed and the student has not moved on to something else in the meantime.
+    let page = '';
+    const isBusy = () => Boolean(panel.querySelector('[data-view]:not([data-view="summary"]):not([hidden]), .badge-back'));
+    const remember = (name, value) => { page = page.replace(new RegExp(`data-${name}="[^"]*"`), `data-${name}="${value}"`); };
+
+    function paint(celebrate) {
+        clearTimeout(settling);
+        panel.innerHTML = page;
+        panel.classList.remove('is-choosing');
+        panel.scrollTop = 0;
+        draw(celebrate);
+    }
+
     async function load(celebrate) {
-        if (loading) return loading;
+        // After saving details the profile must be read again, even if an earlier reading is still on its way.
+        const mustDraw = celebrate !== undefined;
+        if (loading && !mustDraw) return loading;
+        await loading;
         if (!panel.childElementCount) message('Loading your profile…');
         loading = (async () => {
             try {
-                const response = await fetch(panel.dataset.url, { cache: 'no-store' });
+                await bannerSaving;
+                const before = page, response = await fetch(panel.dataset.url, { cache: 'no-store' });
                 if (!response.ok) throw new Error(response.status);
-                clearTimeout(settling);
-                panel.innerHTML = await response.text();
-                panel.classList.remove('is-choosing');
-                draw(celebrate);
+                const latest = await response.text();
+                if (!mustDraw && before && (latest === page || page !== before || bannerSaving || isBusy())) return;
+                page = latest;
+                paint(celebrate);
             } catch (error) {
+                if (!mustDraw && isBusy()) return;
+                page = '';
                 message(error.message === '401' ? 'Please sign in again to see your profile.' : 'Your profile could not be loaded.', error.message !== '401');
             } finally {
                 loading = null;
@@ -139,7 +161,7 @@
     function drawBanners() {
         const form = panel.querySelector('.profile-banners'), worn = panel.querySelector('.profile-who').dataset.banner;
         if (!form) return;
-        const earned = panel.querySelector('.profile-badges').dataset.earned.split(' '), save = form.querySelector('.profile-save');
+        const earned = panel.querySelector('.profile-badges').dataset.earned.split(' ');
         const name = panel.querySelector('.banner-name'), initial = panel.querySelector('.profile-initial').firstChild.textContent;
         const make = (tag, className, text = '') => {
             const element = document.createElement(tag);
@@ -177,28 +199,82 @@
             choice.append(tick);
             return choice;
         }));
-        const chosen = () => form.querySelector('input:checked');
-        let shown = worn;
-        wear(worn);
-        name.textContent = BookshelfBanners.find(worn).name;
-        // A choice shows on the profile at once; leaving without saving puts the old one back.
-        form.addEventListener('change', () => {
-            save.disabled = chosen().defaultChecked;
-            if (chosen().value !== shown) {
-                wear(shown = chosen().value, true);
-                // Bring the ribbon into view when it was picked further down the list.
-                panel.scrollTo({ top: 0, behavior: BookshelfBanners.calm.matches ? 'auto' : 'smooth' });
+        const streaks = form.querySelector('.streak-list'), best = Number(streaks.dataset.best), shown = Number(streaks.dataset.shown);
+        streaks.append(...StreakBanners.levels.slice().reverse().map(days => {
+            const key = `streak-${days}`, locked = days > best, choice = make('label', 'streak-choice'), input = make('input', ''), tick = make('span', 'banner-tick');
+            input.type = 'radio';
+            input.name = 'banner';
+            input.value = key;
+            input.disabled = locked;
+            input.defaultChecked = key === worn;
+            input.setAttribute('aria-label', `${days} day streak banner${locked ? ', locked' : ''}`);
+            tick.innerHTML = ICONS.tick;
+            choice.append(input, tick);
+            // The lights are only built when the chooser opens. A banner unlocked since the last look starts locked.
+            choice.light = () => {
+                const fresh = !locked && days > shown, card = StreakBanners.make(days, { locked: locked || fresh });
+                input.after(card);
+                if (locked) choice.addEventListener('click', () => card.querySelector('em').animate({ rotate: ['0deg', '-14deg', '12deg', '0deg'] }, { duration: 380 }));
+                return fresh ? card : null;
+            };
+            return choice;
+        }));
+        const inputs = [...form.querySelectorAll('input[name="banner"]')], chosen = () => inputs.find(input => input.checked);
+        let current = worn, saved = worn;
+        const put = (key, moving) => {
+            current = key;
+            inputs.forEach(input => { input.checked = input.defaultChecked = input.value === key; });
+            name.textContent = BookshelfBanners.find(key).name;
+            wear(key, moving);
+        };
+        put(worn);
+        // A tap shows the banner at once and saves it. Quick taps wait their turn, and only the last one is sent.
+        async function keep() {
+            while (current !== saved) {
+                const key = current, body = new URLSearchParams({ _csrf_token: form.elements._csrf_token.value, banner: key });
+                try {
+                    const response = await fetch(form.action, { method: 'POST', body, headers: { Accept: 'application/json' }, keepalive: true });
+                    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'That could not be saved. Please try again.');
+                    saved = key;
+                    remember('banner', key);
+                } catch (error) {
+                    if (current !== key) continue;
+                    put(saved);
+                    say(error instanceof TypeError ? 'You seem to be offline. Please try again.' : error.message, true);
+                }
             }
+            bannerSaving = null;
+        }
+        form.addEventListener('change', () => {
+            if (chosen().value === current) return;
+            panel.querySelector('.profile-status').hidden = true;
+            put(chosen().value, true);
+            bannerSaving ||= keep();
+            // Bring the ribbon into view when it was picked further down the list.
+            panel.scrollTo({ top: 0, behavior: BookshelfBanners.calm.matches ? 'auto' : 'smooth' });
         });
-        form.addEventListener('submit', async event => {
-            event.preventDefault();
-            const choice = chosen(), message = await send(form);
-            if (!message) return;
-            form.querySelectorAll('input[name="banner"]').forEach(input => { input.defaultChecked = input === choice; });
-            name.textContent = BookshelfBanners.find(choice.value).name;
-            show('summary');
-            say(message);
-        });
+        form.addEventListener('submit', event => event.preventDefault());
+    }
+
+    // First look at the streak banners: build them, then let each new one break free, smallest first.
+    async function lightStreaks() {
+        const list = panel.querySelector('.streak-list');
+        if (!list || list.dataset.lit) return;
+        list.dataset.lit = 'true';
+        const fresh = [...list.children].map(choice => choice.light()).filter(Boolean).reverse();
+        if (!fresh.length) return;
+        const seen = new IntersectionObserver(async ([entry]) => {
+            if (!entry.isIntersecting) return;
+            seen.disconnect();
+            remember('shown', list.dataset.best);
+            const token = panel.querySelector('input[name="_csrf_token"]').value;
+            fetch(list.dataset.shownUrl, { method: 'POST', body: new URLSearchParams({ _csrf_token: token }), keepalive: true }).catch(() => {});
+            for (const card of fresh) {
+                card.unlock();
+                await new Promise(resolve => setTimeout(resolve, 700));
+            }
+        }, { threshold: 0.3 });
+        seen.observe(list);
     }
 
     // One part shows at a time: the saved details, the branch and semester choices, or the password form.
@@ -217,12 +293,14 @@
         if (name === 'banner') {
             panel.querySelectorAll('.banner-choice img:not([src])').forEach(image => { image.src = image.dataset.src; });
             panel.scrollTop = 0;
+            lightStreaks();
         }
         if (!focus) return;
         const current = views.find(view => !view.hidden);
         (name === 'summary' ? current.querySelector(`[data-show="${from}"]`) : current.querySelector('input:checked') || current.querySelector('input:not([type="hidden"]):not([hidden])'))
             ?.focus({ preventScroll: true });
-        current.scrollIntoView({ block: 'nearest' });
+        // The banner list starts from the top, with the banner being worn in view.
+        if (name !== 'banner') current.scrollIntoView({ block: 'nearest' });
     }
 
     function say(text, failed) {
@@ -289,6 +367,7 @@
         panel.classList.remove('is-closed');
         avatar.setAttribute('aria-expanded', 'true');
         panel.classList.add('is-live');
+        if (page) paint();
         load();
         panel.focus({ preventScroll: true });
     }
@@ -319,6 +398,18 @@
     }
 
     avatar.addEventListener('click', () => (isOpen() ? close(true) : open(avatar)));
+    // Tapping the flame opens the banners it can unlock, and tapping it again closes them.
+    const flame = document.querySelector('.streak-chip');
+    flame?.addEventListener('click', async () => {
+        if (isOpen() && returnTo === flame) return close(true);
+        open(flame);
+        if (!page) await load();
+        // The profile may have been closed, or opened from the photo, while it was loading.
+        const title = panel.querySelector('.streak-title');
+        if (!isOpen() || returnTo !== flame || !title) return;
+        show('banner', false);
+        panel.scrollTop += title.getBoundingClientRect().top - panel.getBoundingClientRect().top - 14;
+    });
     settingsLink?.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
@@ -329,7 +420,7 @@
     });
     document.addEventListener('click', event => {
         const path = event.composedPath();
-        if (!path.includes(panel) && !path.includes(avatar)) close();
+        if (!path.includes(panel) && !path.includes(avatar) && !path.includes(flame)) close();
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') close(true);

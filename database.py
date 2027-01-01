@@ -5,6 +5,7 @@ from hashlib import sha256
 from mysql.connector import Error, errorcode
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import streaks
 from db_agent import create_resources_table
 from mysql_db import get_connection, ensure_column, ensure_index, decode_roles
 
@@ -134,6 +135,7 @@ def create_tables(*, seed=True):
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs
         """)
+        streaks.create_schema(cur)
         conn.commit()
         logger.info("User table created or migrated successfully")
     except Exception:

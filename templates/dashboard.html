@@ -14,8 +14,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='laurel.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='badges.css', v='2') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='student-profile.css', v='7') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='student-profile.css', v='8') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='banners.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='streak.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='badge-film.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='password-eye.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='roles.css', v='2') }}">
@@ -165,6 +166,7 @@
                     <p class="subtitle" id="instruction-text" aria-live="polite">{{ site_appearance.dashboard_subtitle }}</p>
                 </div>
                 <div class="user-profile">
+                    {% if streak %}<button type="button" class="streak-chip" data-days="{{ streak.days }}"{% if streak.grew_from %} data-from="{{ streak.grew_from }}"{% endif %} aria-label="{{ streak.days }} day streak. See streak banners"><i></i><span>{{ streak.grew_from or streak.days }}</span></button>{% endif %}
                     <div class="notification-center" data-endpoint="{{ url_for('student_notifications') }}" data-csrf="{{ csrf_token() }}">
                         <button type="button" id="notificationBell" class="notification-bell" aria-label="Notifications" aria-expanded="false" aria-controls="notificationPanel">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
@@ -330,10 +332,13 @@
     <script src="{{ url_for('static', filename='notifications.js') }}"></script>
     <script defer src="{{ url_for('static', filename='laurel.js', v='1') }}"></script>
     <script defer src="{{ url_for('static', filename='badges.js', v='3') }}"></script>
-    <script defer src="{{ url_for('static', filename='banners.js', v='2') }}"></script>
+    <script defer src="{{ url_for('static', filename='streak-flame.js', v='1') }}"></script>
+    <script defer src="{{ url_for('static', filename='streak-banners.js', v='1') }}"></script>
+    <script defer src="{{ url_for('static', filename='banners.js', v='3') }}"></script>
     <script defer src="{{ url_for('static', filename='password-eye.js', v='1') }}"></script>
-    <script defer src="{{ url_for('static', filename='student-profile.js', v='9') }}"></script>
+    <script defer src="{{ url_for('static', filename='student-profile.js', v='10') }}"></script>
     <script defer src="{{ url_for('static', filename='badge-film.js', v='1') }}"></script>
+    <script defer src="{{ url_for('static', filename='streak.js', v='1') }}"></script>
 
     <script>
         console.log("1. Script section reached!");

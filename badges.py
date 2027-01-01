@@ -3,6 +3,8 @@
 from collections import defaultdict
 from datetime import datetime
 
+import streaks
+
 
 CONTRIBUTIONS = (25, 50, 100)
 APPROVED_IN_A_ROW = 10
@@ -60,8 +62,11 @@ def _streaks(uploads):
     return longest, current
 
 
-def worn_banner(chosen, earned):
-    """Return the chosen banner if it is free or its badge is still earned, or '' for the plain profile."""
+def worn_banner(chosen, earned, best_streak=0):
+    """Return the chosen banner if it is free or unlocked, or '' for the plain profile."""
+    level = streaks.banner_level(chosen)
+    if level:
+        return chosen if best_streak >= level else ''
     return chosen if chosen in FREE_BANNERS or chosen in BANNERS and chosen in earned else ''
 
 

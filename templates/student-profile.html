@@ -34,9 +34,10 @@
 {% if earned is not none %}
 <form class="profile-form profile-banners" data-view="banner" method="post" action="{{ url_for('save_student_banner') }}" hidden>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-    <div class="profile-heading"><h3>Choose banner</h3><button type="button" class="profile-link" data-show="summary">Cancel</button></div>
+    <div class="profile-heading"><h3>Choose banner</h3><button type="button" class="profile-link" data-show="summary">Done</button></div>
     <div class="banner-grid" role="radiogroup" aria-label="Choose banner"></div>
-    <button class="profile-save" type="submit" disabled>Save</button>
+    <h3 class="streak-title">Streak banners</h3>
+    <div class="streak-list" role="radiogroup" aria-label="Streak banners" data-best="{{ streak.best }}" data-shown="{{ streak.shown }}" data-shown-url="{{ url_for('streak_shown') }}"></div>
 </form>
 {% endif %}
 <form class="profile-form" data-view="course" method="post" action="{{ url_for('save_student_course') }}" data-first="{{ 'false' if complete else 'true' }}" hidden>

@@ -1,0 +1,66 @@
+/* The streak: the flame on the dashboard, and the banners it unlocks. */
+.user-profile:has(.streak-chip) { grid-template-columns: auto auto auto; }
+.streak-chip { display: flex; align-items: center; height: 42px; padding: 0 13px 0 6px; border: 1px solid #e3d9c5; border-radius: 99px; background: #fffdf8; color: #2b241a; font: 700 15.5px/1 ui-rounded, "SF Pro Rounded", Inter, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color 0.2s, transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.streak-chip:hover { border-color: #C9A55A; }
+.streak-chip:active { transform: scale(0.95); }
+.streak-chip:focus-visible { outline: 2px solid #795b40; outline-offset: 3px; }
+.streak-chip i { display: block; width: 32px; height: 38px; margin: -3px 2px 0 0; }
+.streak-chip span { min-width: 9px; text-align: center; }
+@media (max-width: 820px) {
+    .user-profile:has(.streak-chip) { gap: 8px; }
+    .streak-chip { padding: 0 11px 0 4px; }
+    .streak-chip i { width: 30px; height: 36px; }
+}
+/* From day 25 the whole area glows softly in the colour of its flame, a little more at each level. */
+.streak-chip[data-heat] { --heat: #FF4B2B; --rim: #F7A48F; --near: 7px; --far: 20px; position: relative; isolation: isolate; border-color: var(--rim); background: linear-gradient(color-mix(in srgb, var(--heat) 3%, #fffdf8), color-mix(in srgb, var(--heat) 13%, #fffdf8)); }
+.streak-chip[data-heat="50"] { --heat: #2E86FF; --rim: #96C0FA; }
+.streak-chip[data-heat="100"] { --heat: #A743FF; --rim: #C79AF5; --near: 8px; --far: 23px; }
+.streak-chip[data-heat="200"] { --heat: #FF9A12; --rim: #E5A63A; --near: 10px; --far: 27px; }
+.streak-chip[data-heat]::after { content: ""; position: absolute; z-index: -1; inset: -1px; border-radius: 99px; box-shadow: 0 0 var(--near) 1px color-mix(in srgb, var(--heat) 48%, transparent), 0 0 var(--far) 3px color-mix(in srgb, var(--heat) 36%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+    .streak-chip[data-heat]::after { animation: streak-glow 2.8s ease-in-out infinite alternate; }
+}
+@keyframes streak-glow { from { opacity: 0.55; } }
+.streak-chip svg, .streak-card .fl svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.streak-card { position: relative; display: block; height: 78px; border: 3px solid var(--dark); border-radius: 14px; background: var(--dark); box-shadow: 0 4px 11px rgb(27 18 8 / 0.2); transition: border-color 0.6s, background-color 0.6s, box-shadow 0.25s; }
+.streak-card .cloth, .streak-card canvas { display: block; width: 100%; height: 100%; }
+.streak-card canvas { border-radius: 10px; }
+.streak-card .fl { position: absolute; top: 50%; left: 50%; width: 68px; height: 81px; margin: -44px 0 0 -34px; }
+.streak-card :is(.core, .shine, .lick, .shade) { display: none; }
+.streak-card :is(b, span) { color: #fff; font-family: ui-rounded, "SF Pro Rounded", Inter, sans-serif; font-weight: 900; line-height: 1; -webkit-text-stroke: 5px var(--dark); paint-order: stroke fill; }
+.streak-card b { position: absolute; right: 0; bottom: 10px; left: 0; font-size: 25px; letter-spacing: -0.02em; text-align: center; }
+.streak-card span { position: absolute; z-index: 1; bottom: 8px; left: 10px; font-size: 11.5px; letter-spacing: 0.02em; }
+.streak-card em { position: absolute; z-index: 1; top: -8px; left: -8px; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: #fffdf8; color: #3b2f20; box-shadow: 0 2px 7px rgb(27 18 8 / 0.33); }
+.streak-card em svg { width: 14px; height: 14px; }
+
+/* Locked: no colour at all, except in one narrow band of light that travels across. */
+.streak-card .goal { position: absolute; inset: 0; clip-path: inset(0 round 11px); }
+.streak-card.is-opening .goal { clip-path: none; }
+.streak-card.is-locked:not(.is-opening) { --dark: #1d1d1f !important; }
+.streak-card .veil { position: absolute; inset: 0; border-radius: 11px; -webkit-backdrop-filter: grayscale(1) brightness(0.8) contrast(0.92); backdrop-filter: grayscale(1) brightness(0.8) contrast(0.92); -webkit-mask: linear-gradient(108deg, #000 44.5%, rgb(0 0 0 / 0.12) 49%, rgb(0 0 0 / 0.12) 51%, #000 55.5%) 130% 0 / 340% 100%; mask: linear-gradient(108deg, #000 44.5%, rgb(0 0 0 / 0.12) 49%, rgb(0 0 0 / 0.12) 51%, #000 55.5%) 130% 0 / 340% 100%; pointer-events: none; }
+.streak-card .veil::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(108deg, transparent 46%, rgb(255 255 255 / 0.3) 50%, transparent 54%) 130% 0 / 340% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+    .streak-card .veil, .streak-card .veil::after { animation: streak-peek 9.5s var(--late) cubic-bezier(0.35, 0.25, 0.65, 0.75) infinite; }
+}
+@keyframes streak-peek {
+    0% { -webkit-mask-position: 82% 0; mask-position: 82% 0; background-position: 82% 0; }
+    82%, 100% { -webkit-mask-position: 18% 0; mask-position: 18% 0; background-position: 18% 0; }
+}
+
+/* Worn on a profile: the same lights inside a ribbon with a rim and a cut tail. */
+.banner-strip.is-streak { top: 13%; aspect-ratio: 1240 / 360; background: none; }
+.is-streak .streak-card { position: absolute; inset: 0; height: auto; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.is-streak .cloth { box-sizing: border-box; padding: 5px 9px 5px 0; background: linear-gradient(color-mix(in srgb, var(--edge) 78%, #fff), var(--edge) 45%, color-mix(in srgb, var(--edge) 55%, #1b0d04)); clip-path: polygon(0 0, 100% 0, 90.5% 50%, 100% 100%, 0 100%); }
+.is-streak .streak-card canvas { border-radius: 0; clip-path: polygon(0 0, 98.5% 0, 89.8% 50%, 98.5% 100%, 0 100%); }
+
+/* In the chooser, below the other banners. */
+.streak-title { margin: 20px 0 14px; color: inherit; font: 400 17px/1.3 "Newsreader", Georgia, serif; letter-spacing: -0.01em; }
+.streak-list { display: grid; gap: 11px; margin: 0 -6px 16px; }
+.streak-choice { position: relative; display: block; cursor: pointer; }
+.streak-choice input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.streak-choice:has(:disabled) { cursor: default; }
+.streak-choice:has(:checked) .streak-card { box-shadow: 0 0 0 2px #fffdf8, 0 0 0 4px #C9A55A; }
+.streak-choice:has(:focus-visible) .streak-card { outline: 2px solid #795b40; outline-offset: 5px; }
+.streak-choice .banner-tick { z-index: 1; top: -8px; right: -7px; }
+.streak-choice :checked ~ .banner-tick { transform: none; }

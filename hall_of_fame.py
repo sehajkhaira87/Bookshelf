@@ -142,7 +142,7 @@ def build(leaders, holding, now, standings=None, viewer=None):
         students.append({'place': student['place'], 'points': student['points'], 'email': email, 'name': _name(student),
                          'year': year(student['semester_no']),
                          'branch': _branch(student), 'crn_ending': endings.get(email), 'held': None, 'me': me,
-                         'badges': sorted(earned), 'banner': worn_banner(student['banner'], earned), 'progress': badge['progress'] if badge and me else None})
+                         'badges': sorted(earned), 'banner': worn_banner(student['banner'], earned, student['best_streak']), 'progress': badge['progress'] if badge and me else None})
     above = None
     for place in PLACES:
         level = [student for student in students if student['place'] == place]
