@@ -1,0 +1,86 @@
+.leaderboard-panel { padding: 25px 26px 15px; }
+.hall-header { text-align: center; }
+.hall-header h2 { margin: 0; font-family: "Newsreader", Georgia, serif; font-size: 25px; font-weight: 350; letter-spacing: -0.02em; }
+.hall-header small { display: block; margin-top: 3px; color: var(--muted); font-size: 12.5px; }
+.hall-empty { padding: 38px 0; text-align: center; }
+
+.hall-podium { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 6px; align-items: start; margin: 0 -14px; padding: 13px 0 14px; list-style: none; }
+.hall-place { --metal: #80591A; --wait: 0.51s; min-width: 0; text-align: center; }
+.place-1 { order: 2; }
+.place-2 { --metal: #5F6268; --wait: 0.33s; order: 1; }
+.place-3 { --metal: #83492A; --wait: 0.15s; order: 3; }
+.hall-spot { display: block; width: 100%; padding: 0; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: center; }
+button.hall-spot { cursor: pointer; }
+.hall-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hall-wreath { position: relative; display: block; width: 67px; height: 67px; margin: 22px auto 5px; font: 350 30px/67px "Newsreader", Georgia, serif; }
+.place-1 .hall-wreath { width: 89px; height: 89px; margin-top: 0; font-size: 41px; line-height: 89px; }
+.hall-name { display: block; font-family: "Newsreader", Georgia, serif; font-size: 17px; font-weight: 400; letter-spacing: -0.01em; line-height: 20px; overflow-wrap: anywhere; }
+.place-1 .hall-name { color: #7A5517; font-size: 20px; }
+.hall-last { display: block; font-size: 12.5px; line-height: 15px; overflow-wrap: anywhere; }
+.hall-points { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hall-hint { margin: -3px 0 13px; color: #7A5517; font-size: 12.5px; text-align: center; }
+
+/* Ten students show at once, winners included; the rest scroll here, fading out at the edge while more remain. */
+.hall-others {
+    /* The list reaches into the card's edge so its scroll bar stays clear of the points. */
+    --edge: 16px;
+    max-height: calc(var(--rows) * 35px + 7px);
+    margin: 0 calc(var(--edge) * -1) 0 0;
+    padding: 7px calc(var(--edge) - 4px) 0 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    background: linear-gradient(var(--line), var(--line)) 0 0 / calc(100% - var(--edge)) 1px no-repeat;
+    list-style: none;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.hall-row { display: flex; align-items: center; width: 100%; min-height: 35px; padding: 5px 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hall-row:hover .hall-student, .hall-row:focus-visible .hall-student { color: var(--accent); }
+.hall-row:focus-visible { outline-offset: -2px; }
+.hall-others::-webkit-scrollbar { width: 4px; }
+.hall-others::-webkit-scrollbar-track { margin: 10px 0 4px; background: none; }
+.hall-others::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(103, 83, 60, 0.28); }
+.hall-others:hover::-webkit-scrollbar-thumb { background: rgba(103, 83, 60, 0.45); }
+@supports not selector(::-webkit-scrollbar) {
+    .hall-others { scrollbar-width: thin; scrollbar-color: rgba(103, 83, 60, 0.35) transparent; }
+}
+/* iPhones float their own bar over the list instead of making room for it. */
+@supports (-webkit-touch-callout: none) { .hall-others { padding-right: var(--edge); } }
+.hall-others.has-more {
+    -webkit-mask: linear-gradient(#000 calc(100% - 52px), transparent) 0 0 / calc(100% - 8px) 100% no-repeat, linear-gradient(#000, #000) 100% 0 / 8px 100% no-repeat;
+    mask: linear-gradient(#000 calc(100% - 52px), transparent) 0 0 / calc(100% - 8px) 100% no-repeat, linear-gradient(#000, #000) 100% 0 / 8px 100% no-repeat;
+}
+.hall-others:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hall-rank { flex: 0 0 26px; color: var(--muted); }
+.hall-student { min-width: 0; overflow-wrap: anywhere; }
+.hall-you { margin-left: 4px; color: var(--accent); font-size: 11.5px; }
+.hall-score { margin-left: auto; padding: 0 2px 0 12px; color: var(--muted); }
+
+/* Choosing a student blurs the list and shows their profile over it; the wreaths stay clear. */
+.hall { flex: 1; }
+.hall-others { transition: filter 0.35s ease, opacity 0.35s ease; }
+.is-viewing .hall-others { filter: blur(6px); opacity: 0.32; user-select: none; }
+.hall-profile { position: absolute; right: 0; left: 0; padding: 6px 24px; text-align: center; transition: opacity 0.25s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s; }
+.hall-profile:focus { outline: none; }
+.hall-profile.is-closed { opacity: 0; visibility: hidden; transform: translateY(8px); }
+.hall-about { display: grid; align-content: center; min-height: 85px; }
+.hall-badges { display: flex; justify-content: center; gap: 5px; margin: 11px -12px 0; }
+.hall-badges .badge-button { width: 24px; height: 24px; }
+.hall-badges .badge-button::before { inset: -9px -2.5px; }
+.hall-profile h3 { margin: 0; padding: 0 22px; font-family: "Newsreader", Georgia, serif; font-size: 21px; font-weight: 400; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: anywhere; }
+.hall-profile p { margin: 3px 0 0; color: #7A5517; font-size: 12.5px; }
+.hall-profile dl { display: flex; justify-content: center; margin: 12px 0 0; }
+.hall-profile dl:empty { display: none; }
+.hall-profile dl div { display: flex; flex-direction: column-reverse; gap: 1px; padding: 0 15px; }
+.hall-profile dl div + div { border-left: 1px solid var(--line); }
+.hall-profile dt { color: var(--muted); font-size: 11.5px; }
+.hall-profile dd { margin: 0; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.hall-close { position: absolute; top: -4px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
+.hall-close svg { width: 15px; height: 15px; }
+.hall-close:hover { color: var(--ink); }
+
+.is-open .hall-name { color: var(--muted); font-size: 15.5px; }
+@media (prefers-reduced-motion: no-preference) {
+    .is-drawn .hall-name, .is-drawn .hall-last, .is-drawn .hall-points { animation: hall-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--wait) + 0.85s); }
+}
+@keyframes hall-rise { from { opacity: 0; transform: translateY(8px); } }

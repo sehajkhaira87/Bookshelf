@@ -262,7 +262,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 showState(stateStart);
                 showFeedback(response.message || 'Contribution submitted. Check My Contributions for its status.', 'success');
                 if (typeof response.leaderboard_html === 'string') {
-                    document.querySelector('.leaderboard-list').innerHTML = response.leaderboard_html;
+                    document.querySelector('.hall').innerHTML = response.leaderboard_html;
+                    document.dispatchEvent(new Event('bookshelf:rankings'));
                 }
                 startBtn.focus();
                 return;

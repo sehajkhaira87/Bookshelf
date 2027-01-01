@@ -2,7 +2,7 @@
 {% from 'pyq-preview-button.html' import preview_button %}
 {% set workspace_role = 'ui_editor' %}
 {% set workspace_title = 'UI editor' %}
-{% set workspace_subtitle = 'Manage website snowfall, homepage cards, PDF previews, and departments.' %}
+{% set workspace_subtitle = 'Manage the website season, homepage cards, PDF previews, and departments.' %}
 {% set active_page = 'appearance' %}
 {% set page_title = workspace_title %}
 {% set page_description = workspace_subtitle %}
@@ -11,7 +11,7 @@
 
 {% block page_styles %}{{ self.role_styles() }}{% endblock %}
 {% block role_styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='ui-editor.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='ui-editor.css', v='3') }}">
 {% include 'pyq-preview-assets.html' %}
 {% endblock %}
 
@@ -23,27 +23,28 @@
                 {% for category, message in messages %}<div class="editor-message {{ category }}" role="status">{{ message }}</div>{% endfor %}
             {% endwith %}
             {% endif %}
-            <section class="role-panel surface editor-setting-panel" aria-labelledby="snowfallHeading">
-                <div class="panel-heading"><h2 id="snowfallHeading">Website snowfall</h2><p>Show a light snowfall across Bookshelf. The effect respects reduced-motion preferences.</p></div>
+            <section class="role-panel surface editor-setting-panel" aria-labelledby="seasonHeading">
+                <div class="panel-heading"><h2 id="seasonHeading">Website season</h2><p>Choose what drifts through Bookshelf. Only one season shows at a time, and visitors who prefer reduced motion see none.</p></div>
                 <div class="editor-setting-panel-body">
                     <form action="{{ url_for(route_prefix ~ 'save') }}" method="post">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="revision" value="{{ revisions.snowfall_enabled }}">
+                        <input type="hidden" name="revision" value="{{ revisions.season }}">
                         <fieldset{% if unavailable %} disabled{% endif %}>
-                            <legend class="sr-only">Snowfall settings</legend>
+                            <legend class="sr-only">Season settings</legend>
                             <div class="editor-field picker-field picker-control">
-                                <label id="snowfall-enabled-label" for="snowfallEnabled">Snowfall effect</label>
-                                <select id="snowfallEnabled" name="snowfall_enabled">
-                                    <option value="off"{% if not snowfall_enabled %} selected{% endif %}>Off</option>
-                                    <option value="on"{% if snowfall_enabled %} selected{% endif %}>On</option>
+                                <label id="site-season-label" for="siteSeason">Season</label>
+                                <select id="siteSeason" name="season" aria-describedby="siteSeasonHelp">
+                                    {% for key, label in seasons.items() %}<option value="{{ key }}"{% if season == key %} selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
                                 </select>
+                                <p class="field-help" id="siteSeasonHelp">Winter snows on every page and brings the snowman and Christmas lights. Autumn leaves fall on the homepage, with a few on the student dashboard. Lohri lights a bonfire there, and visitors can click it to throw in popcorn. Diwali sets diyas on the shelf, which light up when the bulb is switched off, with quiet fireworks. Exam time keeps the homepage calm: the cat wears glasses and reads a PYQ book when visitors click it.</p>
                             </div>
-                            <button type="submit" class="{{ 'primary' if admin_editor else 'primary-button' }}">Save snowfall setting</button>
+                            <button type="submit" class="{{ 'primary' if admin_editor else 'primary-button' }}">Save season</button>
                         </fieldset>
                     </form>
-                    <figure class="snowfall-preview" hidden>
-                        <div id="snowfallPreview" aria-hidden="true"></div>
-                        <figcaption>Snowfall preview</figcaption>
+                    <figure class="season-preview" hidden>
+                        <div id="seasonPreview" aria-hidden="true"></div>
+                        <figcaption>Preview on the homepage picture</figcaption>
                     </figure>
                 </div>
             </section>
@@ -131,5 +132,9 @@
 
 {% block page_scripts %}{{ self.role_scripts() }}{% endblock %}
 {% block role_scripts %}
-<script src="{{ url_for('static', filename='ui-editor.js') }}" defer></script>
+<script src="{{ url_for('static', filename='site-autumn.js', v='2') }}" defer></script>
+<script src="{{ url_for('static', filename='site-lohri.js', v='1') }}" defer></script>
+<script src="{{ url_for('static', filename='site-diwali.js', v='1') }}" defer></script>
+<script src="{{ url_for('static', filename='site-exam.js', v='1') }}" defer></script>
+<script src="{{ url_for('static', filename='ui-editor.js', v='5') }}" defer></script>
 {% endblock %}

@@ -9,14 +9,14 @@
     <link rel="preload" href="{{ url_for('static', filename='font/inter-latin-variable.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ url_for('static', filename='images/hero-background.webp') }}" as="image" media="(min-width: 821px)">
     <link rel="preload" href="{{ url_for('static', filename='models/book.glb') }}" as="fetch" crossorigin media="(min-width: 821px)">
-    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v='12') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='static.css', v='13') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='feature-pages.css' if page_cards else 'feature-stack.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='home-after-hours.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-book.css', v='2') }}" media="(min-width: 821px)">
     <link rel="stylesheet" href="{{ url_for('static', filename='creators-shelf.css', v='2') }}" media="(min-width: 821px)">
     <meta name="view-transition" content="same-origin">
     {% include 'site-effects.html' %}
-    <script src="{{ url_for('static', filename='home-bootstrap.js', v='6') }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
+    <script src="{{ url_for('static', filename='home-bootstrap.js', v='19') }}" data-static-base="{{ url_for('static', filename='') }}" defer></script>
 </head>
 
 <body>
@@ -47,6 +47,17 @@
                     <a href="#">Home</a>
                     <a href="#">About</a>
                     <a href="mailto:support.bookshelf@gmail.com?subject=Bookshelf%20Inquiry%20-%20GNDEC">Contact</a>
+                    <button class="snow-switch" type="button" role="switch" aria-checked="false" aria-label="Snow effect" hidden>
+                        <span class="snow-switch-sky" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                        <span class="snow-switch-ball" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                <g id="snow-switch-arm"><path d="M12 12V3.6M9.7 5.2 12 7.4l2.3-2.2"/></g>
+                                <use href="#snow-switch-arm" transform="rotate(60 12 12)"/><use href="#snow-switch-arm" transform="rotate(120 12 12)"/>
+                                <use href="#snow-switch-arm" transform="rotate(180 12 12)"/><use href="#snow-switch-arm" transform="rotate(240 12 12)"/>
+                                <use href="#snow-switch-arm" transform="rotate(300 12 12)"/>
+                            </svg>
+                        </span>
+                    </button>
                     <a href="{{ account_href }}" class="login-btn">
                         <span>{{ account_label }}</span>
                         <span class="arrow">→</span>

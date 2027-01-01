@@ -1381,7 +1381,21 @@ body.mobile-exit {
     }    
     
     .hero-image { position: static; width: 100%; }
-    .hero-image img { filter: drop-shadow(0 14px 26px rgba(30,26,23,.18)); }
+    .hero-image img { filter: drop-shadow(0 1px 1px rgba(74,48,24,.28)); }
+
+    /* Evening light: the shelf's own outline, dark close by, then long and soft down to the left. */
+    .hero-image::before, .hero-image::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: auto;
+        height: auto;
+        background: url("images/bookshelf-shadow.webp") 0 0 / 100% 100% no-repeat;
+        z-index: -1;
+        pointer-events: none;
+    }
+    .hero-image::before { opacity: .3; filter: blur(5px); transform: translate(-7px, 10px); }
+    .hero-image::after { opacity: .27; filter: blur(17px); transform: translate(-30px, 44px) scale(1.03); }
     
     .cat { 
         position: absolute; 

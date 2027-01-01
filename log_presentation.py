@@ -37,6 +37,8 @@ OPERATIONAL_EVENTS = {
     'auth.login_failed': 'Sign-in failed',
     'auth.login_unavailable': 'Sign-in unavailable',
     'auth.signed_out': 'Signed out',
+    'auth.password_changed': 'Password changed',
+    'auth.password_change_failed': 'Password change failed',
     'security.access_denied': 'Access denied',
     'security.csrf_rejected': 'Expired or invalid form rejected',
     'audit.exported': 'Audit log downloaded',

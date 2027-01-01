@@ -1,3 +1,87 @@
 .site-snowfall { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none !important; z-index: 30; }
 .site-snowfall-preview { position: absolute; z-index: 2; border-radius: inherit; }
 @media (prefers-reduced-motion: reduce) { .site-snowfall { display: none !important; } }
+
+/* The snow switch in the homepage navbar: a snowball that rolls across a small winter sky. */
+.snow-switch {
+    --travel: 32px;
+    position: relative; flex: none; width: 68px; height: 36px; padding: 0; overflow: hidden;
+    border: 0; border-radius: 999px; cursor: pointer;
+    background: linear-gradient(180deg, #E3D8C6, #F1E9DC);
+    box-shadow: inset 0 1px 3px rgba(74, 52, 28, .26), inset 0 0 0 1px rgba(74, 52, 28, .09), 0 1px 0 rgba(255, 255, 255, .7);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .3s cubic-bezier(.2, .8, .2, 1);
+    animation: snow-switch-in .6s ease both;
+}
+.snow-switch[hidden] { display: none; }
+.snow-switch:active { transform: scale(.95); }
+.snow-switch:focus-visible { outline: 2px solid #6B4F3A; outline-offset: 3px; }
+.snow-switch-sky {
+    position: absolute; inset: 0; border-radius: inherit; overflow: hidden; opacity: 0;
+    background: linear-gradient(180deg, #24384F 0%, #4B6883 68%, #7F9AB1 100%);
+    box-shadow: inset 0 2px 5px rgba(10, 20, 34, .45), inset 0 0 0 1px rgba(16, 30, 48, .3);
+    transition: opacity .6s ease;
+}
+.snow-switch-sky::after {
+    content: ""; position: absolute; left: -6px; right: -6px; bottom: -9px; height: 15px; border-radius: 50%;
+    background: linear-gradient(180deg, #FFFFFF, #D5E2EE); transform: translateY(9px);
+    transition: transform .7s cubic-bezier(.2, .8, .2, 1) .12s;
+}
+.snow-switch-sky i {
+    position: absolute; top: -4px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%;
+    background: #FFF; animation: snow-switch-fall var(--t) linear var(--d) infinite; animation-play-state: paused;
+}
+.snow-switch-sky i:nth-child(1) { --x: 9px; --s: 2.5px; --t: 2.9s; --d: -.4s; }
+.snow-switch-sky i:nth-child(2) { --x: 19px; --s: 2px; --t: 3.7s; --d: -2.1s; }
+.snow-switch-sky i:nth-child(3) { --x: 28px; --s: 3px; --t: 3.2s; --d: -1.4s; }
+.snow-switch-sky i:nth-child(4) { --x: 47px; --s: 2px; --t: 4.1s; --d: -3s; }
+.snow-switch-ball {
+    position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center; color: #A08E78;
+    background: radial-gradient(circle at 34% 28%, #FFFFFF 0 30%, #F7F2EA 62%, #E4DACB 100%);
+    box-shadow: 0 2px 5px rgba(52, 36, 20, .28), inset 0 -1px 2px rgba(120, 96, 66, .16);
+    transition: transform .75s cubic-bezier(.34, 1.32, .5, 1), color .5s ease, background .5s ease;
+}
+.snow-switch-ball svg { width: 18px; height: 18px; transition: transform .75s cubic-bezier(.34, 1.2, .5, 1); }
+.snow-switch:hover .snow-switch-ball svg { transform: rotate(30deg); }
+.snow-switch[aria-checked="true"] .snow-switch-sky { opacity: 1; }
+.snow-switch[aria-checked="true"] .snow-switch-sky::after { transform: none; }
+.snow-switch[aria-checked="true"] .snow-switch-sky i { animation-play-state: running; }
+.snow-switch[aria-checked="true"] .snow-switch-ball {
+    transform: translateX(var(--travel)); color: #5E83A6;
+    background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #F0F6FB 64%, #CBDCEA 100%);
+    box-shadow: 0 2px 6px rgba(8, 18, 32, .42), inset 0 -1px 2px rgba(86, 122, 156, .25);
+}
+.snow-switch[aria-checked="true"] .snow-switch-ball svg { transform: rotate(360deg); }
+.snow-switch[aria-checked="true"]:hover .snow-switch-ball svg { transform: rotate(390deg); }
+/* In autumn the same switch shows a leaf in a warm evening sky. */
+.snow-switch.is-autumn .snow-switch-sky { background: linear-gradient(180deg, #7A3E1E 0%, #B96A30 62%, #E3A85C 100%); box-shadow: inset 0 2px 5px rgba(52, 22, 6, .42), inset 0 0 0 1px rgba(70, 32, 10, .28); }
+.snow-switch.is-autumn .snow-switch-sky::after { background: linear-gradient(180deg, #F0C988, #C98544); }
+.snow-switch.is-autumn .snow-switch-sky i { background: #FFD48A; border-radius: 60% 0; }
+.snow-switch.is-autumn[aria-checked="true"] .snow-switch-ball { color: #B5562A; background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #FFF6E8 64%, #F0D9B6 100%); }
+/* For Lohri, a flame against the night. */
+.snow-switch.is-lohri .snow-switch-sky { background: linear-gradient(180deg, #2B1A1E 0%, #6B2E1C 62%, #D9682B 100%); box-shadow: inset 0 2px 5px rgba(20, 6, 2, .5), inset 0 0 0 1px rgba(50, 16, 6, .32); }
+.snow-switch.is-lohri .snow-switch-sky::after { background: linear-gradient(180deg, #FFB347, #D9562A); }
+.snow-switch.is-lohri .snow-switch-sky i { background: #FFC15C; animation-direction: reverse; }
+.snow-switch.is-lohri[aria-checked="true"] .snow-switch-ball { color: #D9562A; background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #FFF3E0 64%, #F5D0A4 100%); }
+/* For Diwali, a diya under a deep evening sky. */
+.snow-switch.is-diwali .snow-switch-sky { background: linear-gradient(180deg, #2A1B3A 0%, #5A2F49 60%, #C98336 100%); box-shadow: inset 0 2px 5px rgba(14, 6, 22, .5), inset 0 0 0 1px rgba(36, 16, 40, .32); }
+.snow-switch.is-diwali .snow-switch-sky::after { background: linear-gradient(180deg, #FFD27A, #E39A35); }
+.snow-switch.is-diwali .snow-switch-sky i { background: #FFD98A; }
+.snow-switch.is-diwali[aria-checked="true"] .snow-switch-ball { color: #B8621F; background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #FFF5DF 64%, #F3D59C 100%); }
+/* At exam time, a quiet desk at night. Nothing drifts across it. */
+.snow-switch.is-exam .snow-switch-sky { background: linear-gradient(180deg, #2B211B 0%, #57402C 62%, #A67C42 100%); box-shadow: inset 0 2px 5px rgba(14, 8, 4, .5), inset 0 0 0 1px rgba(40, 24, 12, .32); }
+.snow-switch.is-exam .snow-switch-sky::after { background: linear-gradient(180deg, #FFF6E2, #E3CFA6); }
+.snow-switch.is-exam .snow-switch-sky i { display: none; }
+.snow-switch.is-exam[aria-checked="true"] .snow-switch-ball { color: #7A2E2A; background: radial-gradient(circle at 34% 28%, #FFFFFF 0 34%, #FFF8EA 64%, #EBDCBD 100%); }
+@keyframes snow-switch-in { from { opacity: 0; } }
+@keyframes snow-switch-fall { to { transform: translate(5px, 44px); } }
+/* Closer links make room for the switch, so Home stays clear of the hanging bulb. */
+@media (min-width: 821px) and (max-width: 1600px) { .nav-links:has(.snow-switch:not([hidden])) { gap: 22px; } }
+@media (min-width: 821px) and (max-width: 1300px) { .nav-links:has(.snow-switch:not([hidden])) { gap: 13px; } }
+@media (max-width: 820px) {
+    .snow-switch { --travel: 26px; width: 58px; height: 32px; }
+    .snow-switch-ball { width: 24px; height: 24px; }
+    .snow-switch-ball svg { width: 16px; height: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .snow-switch { display: none; } }

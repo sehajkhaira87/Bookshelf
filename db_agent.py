@@ -52,12 +52,41 @@ def get_contribution_leaderboard(admin_emails):
                 FROM profiles p JOIN users a ON a.id = p.id
                 LEFT JOIN totals t ON t.uploaded_by = p.email
             )
-            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points,
-                   {CONTRIBUTOR_NAME} AS contributor_name, NULLIF(TRIM(u.urn), '') AS urn
+            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.email AS uploaded_by,
+                   {CONTRIBUTOR_NAME} AS contributor_name,
+                   NULLIF(TRIM(u.department), '') AS department, u.semester_no
             FROM scores r JOIN users u ON u.id = r.id
             WHERE r.points > 0 AND r.email NOT IN ({placeholders})
-            ORDER BY r.points DESC, contributor_name, u.urn, u.id''', excluded)
+            ORDER BY r.points DESC, contributor_name, u.id''', excluded)
         return cur.fetchall()
+
+
+def get_contribution_history(admin_emails):
+    """Return the database time and every upload with the facts that badges and holding times need."""
+    fields = ('id', 'email', 'branch', 'semester', 'subject_name', 'status', 'created_at', 'removed_at')
+    excluded = {'admin', *admin_emails}
+    with closing(connect()) as connection, transaction(connection, dictionary=False) as cur:
+        cur.execute('''SELECT id, LOWER(TRIM(uploaded_by)), branch, semester, subject_name,
+                   COALESCE(status, 'verified'), created_at, removed_at FROM resources''')
+        uploads = [dict(zip(fields, row)) for row in cur.fetchall()]
+        cur.execute("""SELECT target_id, MIN(occurred_at) FROM audit_events
+            WHERE event = 'resource.approval_decided' AND target_type = 'resource' GROUP BY target_id""")
+        decided = dict(cur.fetchall())
+        cur.execute('SELECT resource_id, COUNT(*) FROM resource_download_accounts GROUP BY resource_id')
+        downloads = dict(cur.fetchall())
+        # Opening your own upload does not count as helping someone.
+        cur.execute("""SELECT r.id FROM resources r JOIN users u ON u.email = LOWER(TRIM(r.uploaded_by))
+            JOIN resource_download_accounts d ON d.resource_id = r.id AND d.user_id = u.id""")
+        own = {resource_id for resource_id, in cur.fetchall()}
+        cur.execute('SELECT LOWER(TRIM(email)) FROM users')
+        students = {email for email, in cur.fetchall()} - excluded
+        cur.execute('SELECT UTC_TIMESTAMP(6)')
+        now, = cur.fetchone()
+    for upload in uploads:
+        upload['decided_at'] = decided.get(upload['id'])
+        upload['downloads'] = downloads.get(upload['id'], 0) - (upload['id'] in own)
+        upload['is_student'] = upload['email'] in students
+    return now, uploads
 
 
 class ResourceLibraryUnavailable(RuntimeError):

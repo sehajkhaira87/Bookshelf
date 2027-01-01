@@ -1,0 +1,61 @@
+{% set name = user.ldap_display_name or account.display_name or account.preferred_name or account.name or 'Student' %}
+{% set champion = hall and hall.me and hall.podium[0].winner and hall.podium[0].winner.me %}
+<div class="profile-who">
+    <div class="profile-face{{ ' is-first hall-place place-1' if champion }}">
+        {% if champion %}<span class="hall-wreath" aria-hidden="true"></span>{% endif %}
+        <span class="profile-initial" aria-hidden="true">{{ name[0]|upper }}{% if user.picture %}<img src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% endif %}</span>
+    </div>
+    <h2>{{ name }}</h2>
+    {% if rank %}<p class="profile-rank">{{ rank }}</p>{% endif %}
+</div>
+{% if earned is not none %}
+<div class="profile-badges" data-earned="{{ earned|join(' ') }}" data-progress="{{ progress|tojson|forceescape }}" aria-label="Your badges" role="group"></div>
+{% else %}
+<p class="profile-badges-missing">Badges are temporarily unavailable.</p>
+{% endif %}
+{% set departments = site_departments() %}
+{% set branch = account.department|default('', true)|upper %}
+{% set branch_name = departments|selectattr('code', 'equalto', branch)|map(attribute='name')|first|default(branch) %}
+{% set semesters = ('1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th') %}
+{% set complete = branch and account.semester_no %}
+<section class="profile-details" data-view="summary">
+    <div class="profile-heading"><h3>Your details</h3><button type="button" class="profile-link" data-show="course">{{ 'Edit' if complete else 'Add' }}</button></div>
+    <dl>
+        <div><dt>Branch</dt><dd{% if not branch %} class="is-empty"{% endif %}>{{ branch_name or 'Not added' }}</dd></div>
+        <div><dt>Semester</dt><dd{% if not account.semester_no %} class="is-empty"{% endif %}>{{ semesters[account.semester_no - 1] if account.semester_no else 'Not added' }}</dd></div>
+        {% if account.crn %}<div><dt>CRN</dt><dd>{{ account.crn }}</dd></div>{% endif %}
+        <div><dt>Password</dt><dd>{% if can_change_password %}<button type="button" class="profile-link" data-show="password">Change</button>{% else %}<span class="is-quiet">Managed by the college</span>{% endif %}</dd></div>
+    </dl>
+</section>
+<form class="profile-form" data-view="course" method="post" action="{{ url_for('save_student_course') }}" data-first="{{ 'false' if complete else 'true' }}" hidden>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="profile-heading"><h3>Edit details</h3><button type="button" class="profile-link" data-show="summary">Cancel</button></div>
+    <fieldset class="profile-choice">
+        <legend>Branch</legend>
+        <output class="profile-chosen">{{ branch_name }}</output>
+        <div class="profile-options">
+            {% for department in departments %}<label title="{{ department.name }}"><input type="radio" name="department" value="{{ department.code }}" data-name="{{ department.name }}" aria-label="{{ department.name }}" required{% if department.code == branch %} checked{% endif %}><span>{{ department.code }}</span></label>{% endfor %}
+        </div>
+    </fieldset>
+    <fieldset class="profile-choice">
+        <legend>Semester</legend>
+        <output class="profile-chosen">{% if year %}{{ year }} year{% endif %}</output>
+        <div class="profile-options is-numbers">
+            {% for number in range(1, 9) %}<label><input type="radio" name="semester_no" value="{{ number }}" data-name="{{ semesters[(number - 1) // 2] }} year" aria-label="Semester {{ number }}" required{% if account.semester_no == number %} checked{% endif %}><span>{{ number }}</span></label>{% endfor %}
+        </div>
+    </fieldset>
+    <button class="profile-save" type="submit" disabled>Save</button>
+</form>
+{% if can_change_password %}
+<form class="profile-form" data-view="password" method="post" action="{{ url_for('change_student_password') }}" hidden>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="username" value="{{ account.crn or '' }}" autocomplete="username" hidden>
+    <div class="profile-heading"><h3>Change password</h3><button type="button" class="profile-link" data-show="summary">Cancel</button></div>
+    <div class="profile-input"><label for="profile_current_password">Current password</label><span class="profile-secret"><input type="password" id="profile_current_password" name="current_password" autocomplete="current-password" maxlength="256" required>{% include 'password-eye.html' %}</span></div>
+    <div class="profile-input"><label for="profile_new_password">New password</label><span class="profile-secret"><input type="password" id="profile_new_password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="profilePasswordHint">{% include 'password-eye.html' %}</span></div>
+    <div class="profile-input"><label for="profile_confirm_password">New password again</label><span class="profile-secret"><input type="password" id="profile_confirm_password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="256" required>{% include 'password-eye.html' %}</span></div>
+    <p class="profile-hint" id="profilePasswordHint">Use at least 12 characters.</p>
+    <button class="profile-save" type="submit">Change password</button>
+</form>
+{% endif %}
+<p class="profile-status" role="status" hidden></p>

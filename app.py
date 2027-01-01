@@ -4,6 +4,7 @@ import os
 import secrets
 import zipfile
 import audit_service
+import badges
 from admin_log_routes import register_routes as register_admin_log_routes
 from bookshelf_logs import configure_logging, log_event
 import communications_service
@@ -11,6 +12,7 @@ import contribution_categories
 from contribution_review_routes import register_routes as register_contribution_review_routes
 import contribution_service
 from contribution_upload import MAX_CONTRIBUTION_PHOTOS, ContributionUploadError, prepare_contribution_upload
+import hall_of_fame
 import ldap_auth
 import library_search
 from communications_routes import register_routes as register_communications_routes
@@ -33,6 +35,7 @@ from flask import (
 )
 from authlib.integrations.flask_client import OAuth
 from database import (
+    change_password,
     LoginUnavailableError,
     add_or_update_user,
     check_connection,
@@ -40,7 +43,7 @@ from database import (
     get_user_by_email,
     get_user_by_ldap_identity,
     provision_ldap_student,
-    update_user_profile,
+    update_student_course,
     verify_student_login,
 )
 from admin_user_service import (
@@ -72,7 +75,7 @@ from pyq_service import (
 )
 from db_agent import (
     DOWNLOAD_CATEGORIES, ResourceLibraryUnavailable, add_resource, get_resources, get_resource_by_id, record_resource_download,
-    get_resource_stats, get_resource_catalogue, get_contribution_leaderboard, set_note_pin
+    get_resource_stats, get_resource_catalogue, get_contribution_leaderboard, get_contribution_history, set_note_pin
 )
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -563,51 +566,73 @@ def csrf_protected(view):
     return wrapped
 
 
-@app.route('/profile', methods=['POST'])
+def _signed_in_student():
+    """Return the active student's saved account, or None for guests, administrators and banned accounts."""
+    user = session.get('user')
+    if not user or is_administrator():
+        return None
+    account = get_user_by_email(user.get('email'))
+    return account if account and not account.get('is_banned') else None
+
+
+@app.route('/profile')
+def student_profile():
+    """Return the profile panel that opens from the dashboard."""
+    account = _signed_in_student()
+    if account is None:
+        abort(401)
+    hall = _leaderboard(normalize_email(account['email']))
+    mine = hall and hall['my_badges']
+    earned = set(mine['earned']) | ({'card'} if badges.has_details(account) else set()) if mine else None
+    response = app.make_response(render_template(
+        'student-profile.html', account=account, user=session['user'], hall=hall,
+        rank=hall_of_fame.rank_text(hall, hall['me']) if hall else None, year=hall_of_fame.year(account.get('semester_no')),
+        earned=earned, progress=mine['progress'] if mine else {},
+        can_change_password=not uses_ldap_student_profile(session['user'])))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.route('/profile/course', methods=['POST'])
 @csrf_protected
-def complete_profile():
-    """Persist the signed-in student's required onboarding details."""
-    session_user = session.get('user')
-    if not session_user:
-        return redirect(url_for('login'))
-    if uses_ldap_student_profile(session_user):
-        return redirect(url_for('dashboard'))
-
-    current_profile = get_user_by_email(session_user.get('email'))
-    if not current_profile:
-        session.pop('user', None)
-        flash("Your account could not be loaded. Please sign in again.", "error")
-        return redirect(url_for('login'))
-    if current_profile.get('is_banned'):
-        session.clear()
-        flash(STUDENT_BAN_MESSAGE, "error")
-        return redirect(url_for('login'))
-
+def save_student_course():
+    account = _signed_in_student()
+    if account is None:
+        return jsonify(message='Please sign in again.'), 401
     try:
-        updated_profile = update_user_profile(
-            email=session_user.get('email'),
-            preferred_name=request.form.get('preferred_name'),
-            department=request.form.get('department'),
-            urn=request.form.get('urn'),
-            crn=request.form.get('crn'),
-            semester_no=request.form.get('semester_no'),
-        )
+        saved = update_student_course(account['email'], request.form.get('department'), request.form.get('semester_no'))
     except ValueError as error:
-        flash(str(error), "error")
-        return redirect(url_for('dashboard'))
-
+        return jsonify(message=str(error)), 400
     except department_service.DepartmentUnavailable:
-        app.logger.exception('Could not validate profile department')
-        flash('Departments are temporarily unavailable. Please try again.', 'error')
-        return redirect(url_for('dashboard'))
+        app.logger.exception('Could not validate a student branch')
+        saved = False
+    if not saved:
+        return jsonify(message='Your details could not be saved. Please try again.'), 503
+    return jsonify(message='Saved')
 
-    if not updated_profile:
-        flash("Your details could not be saved. Please try again.", "error")
-        return redirect(url_for('dashboard'))
 
-    session['user']['name'] = updated_profile['display_name']
-    flash("Your details were saved successfully.", "success")
-    return redirect(url_for('dashboard'))
+@app.route('/profile/password', methods=['POST'])
+@csrf_protected
+def change_student_password():
+    """Change a Bookshelf password. College passwords belong to the college directory."""
+    account = _signed_in_student()
+    if account is None:
+        return jsonify(message='Please sign in again.'), 401
+    if uses_ldap_student_profile(session['user']):
+        return jsonify(message='Your password is managed by the college.'), 403
+    new_password = request.form.get('new_password', '')
+    if new_password != request.form.get('confirm_password', ''):
+        return jsonify(message='The new passwords do not match.'), 400
+    try:
+        changed = change_password(account['id'], request.form.get('current_password', ''), new_password)
+    except ValueError as error:
+        log_event('auth.password_change_failed', level=logging.WARNING, actor_id=account['id'])
+        return jsonify(message=str(error)), 400
+    if not changed:
+        return jsonify(message='Your password could not be changed. Please try again.'), 503
+    log_event('auth.password_changed', actor_id=account['id'])
+    return jsonify(message='Password changed')
+
 
 @app.route('/admin-dashboard')
 @admin_required
@@ -1291,12 +1316,25 @@ def admin_delete_pyq(paper_id):
     return redirect(url_for('admin_pyqs'))
 
 
-def _leaderboard():
+def _leaderboard(viewer=None):
     try:
-        return get_contribution_leaderboard(app.config['ADMIN_EMAILS'])
+        leaders = get_contribution_leaderboard(app.config['ADMIN_EMAILS'])
     except Exception:
         app.logger.exception('Could not load the contribution leaderboard')
         return None
+    now, holding, standings = datetime.min, {}, None
+    try:
+        now, uploads = get_contribution_history(app.config['ADMIN_EMAILS'])
+        holding, breakers = hall_of_fame.replay(badges.point_changes(uploads))
+        standings = badges.standings(uploads, breakers)
+    except Exception:
+        # The ranking is still useful without the holding times and badges.
+        app.logger.exception('Could not work out the Hall of Fame holding times and badges')
+    hall = hall_of_fame.build(leaders, holding, now, standings, viewer)
+    students = [spot['winner'] for spot in hall['podium'] if spot['winner']] + hall['others']
+    hall['me'] = next((student for student in students if student['me']), None)
+    hall['my_badges'] = standings[viewer] if standings is not None and viewer else None
+    return hall
 
 
 def _contribution_response(message, status=400, resource_id=None):
@@ -1305,7 +1343,8 @@ def _contribution_response(message, status=400, resource_id=None):
         payload = {'message': message}
         if resource_id is not None:
             payload['resource_id'] = resource_id
-            payload['leaderboard_html'] = render_template('contribution-rankings.html', leaders=_leaderboard())
+            payload['leaderboard_html'] = render_template('contribution-rankings.html',
+                                                          hall=_leaderboard(normalize_email(current_actor_email())))
         return jsonify(payload), status
     flash(message, 'success' if status < 400 else 'error')
     return redirect(url_for('my_contributions' if resource_id is not None else 'contribute'))
@@ -1341,7 +1380,7 @@ def contribute():
         labels = contribution_categories.CATEGORY_LABELS
         settings = dict.fromkeys(labels, True) if admin else _student_upload_settings()
         return render_template('contribute.html', contribution_max_bytes=MAX_UPLOAD_BYTES,
-                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS, leaders=_leaderboard(),
+                               contribution_max_photos=MAX_CONTRIBUTION_PHOTOS, hall=_leaderboard(email),
                                category_labels=labels, upload_settings=settings)
 
     expected_token = session.get('_csrf_token', '')
@@ -1921,11 +1960,12 @@ def library_search_suggestions():
 @app.get('/api/site-effects')
 def site_effects():
     try:
-        enabled = ui_settings_service.get_settings()['snowfall_enabled']
-        response = jsonify(snowfall_enabled=enabled)
+        settings = ui_settings_service.get_settings()
+        # Pages opened before the seasons existed still ask for snowfall_enabled.
+        response = jsonify(season=settings['season'], snowfall_enabled=settings['snowfall_enabled'])
     except Exception:
         app.logger.exception('Could not load website effects')
-        response = jsonify(snowfall_enabled=False)
+        response = jsonify(season='off', snowfall_enabled=False)
         response.status_code = 503
     response.headers['Cache-Control'] = 'no-store'
     return response
