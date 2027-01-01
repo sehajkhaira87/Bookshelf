@@ -95,6 +95,9 @@ def register_routes(app, csrf_protected, admin_emails):
     @role_required('user_manager', allow_admin=False)
     @csrf_protected
     def user_manager_ban(user_id):
+        if request.form.get('confirm_ban') != 'yes':
+            flash('Confirm the suspension before removing a student\'s access.', 'error')
+            return destination()
         return student_action(user_id, lambda: moderation.ban_user(user_id), 'Student access suspended.')
 
     @app.post('/dashboard/users/<int:user_id>/unban')

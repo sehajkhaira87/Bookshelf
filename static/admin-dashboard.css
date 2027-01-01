@@ -314,7 +314,7 @@ body.admin-app {
 .surface-heading + .table-toolbar { padding-top: 0; }
 .table-toolbar .search-input { position: relative; flex: 1 1 200px; min-width: 0; }
 .search-input svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.table-toolbar .search-input input { padding-left: 35px; }
+.admin-app .table-toolbar .search-input input { padding-left: 38px; }
 .result-count { margin-inline-start: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 4px; }
 .row-actions .quiet, .row-actions .danger-link, .row-actions .secondary { min-height: 32px; padding: 5px 8px; font-size: 12px; }

@@ -10,7 +10,8 @@ from library_search import PYQ_COLUMNS, search_condition
 from mysql_db import ensure_column, ensure_index, transaction
 
 
-def query(sql, parameters=(), one=False, inserted_id=False, *, audit_event=None, actor_email=None, target_id=None):
+def query(sql, parameters=(), one=False, inserted_id=False, *, audit_event=None, actor_email=None, target_id=None,
+          **details):
     """Read rows or execute a write in a committed MySQL transaction.
 
     Writes normally return the affected-row count; inserts can request the new ID.
@@ -26,7 +27,7 @@ def query(sql, parameters=(), one=False, inserted_id=False, *, audit_event=None,
             result = cur.lastrowid if inserted_id else cur.rowcount
             if result and audit_event:
                 record_audit(cur, audit_event, actor_email=actor_email,
-                             target_type='pyq', target_id=result if inserted_id else target_id)
+                             target_type='pyq', target_id=result if inserted_id else target_id, **details)
             return result
     finally:
         conn.close()
@@ -114,7 +115,7 @@ def import_pdf(stream, filename, subject_code, subject_name, year, actor):
              file_size, file_hash, uploaded_by)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
             (code, name, year, url, filename, size, digest, actor), inserted_id=True,
-            audit_event='pyq.uploaded', actor_email=actor)
+            audit_event='pyq.uploaded', actor_email=actor, title=f'{code} - {name}')
     except IntegrityError as exc:
         if exc.errno == 1062:
             # Another uploader may save the same hash after the first SELECT.
@@ -174,7 +175,8 @@ def rename_pyq(paper_id, subject_name, expected_name):
         raise ValueError('Enter a subject name between 1 and 255 characters.')
     row = query('''UPDATE pyqs SET subject_name=%s, updated_at=CURRENT_TIMESTAMP
         WHERE id=%s AND CAST(subject_name AS BINARY)=CAST(%s AS BINARY)''',
-        (name, paper_id, expected_name), audit_event='pyq.renamed', target_id=paper_id)
+        (name, paper_id, expected_name), audit_event='pyq.renamed', target_id=paper_id,
+        from_title=expected_name, to_title=name)
     return bool(row)
 
 
@@ -190,12 +192,13 @@ def delete_pyq(paper_id):
         raise RuntimeError('The PYQ database is unavailable.')
     try:
         with ExitStack() as staged, transaction(conn) as cur:
-            cur.execute('SELECT blob_url FROM pyqs WHERE id=%s FOR UPDATE', (paper_id,))
+            cur.execute("""SELECT blob_url, CONCAT(subject_code, ' - ', subject_name) AS title
+                FROM pyqs WHERE id=%s FOR UPDATE""", (paper_id,))
             paper = cur.fetchone()
             if not paper:
                 return False
             cur.execute('DELETE FROM pyqs WHERE id=%s', (paper_id,))
-            record_audit(cur, 'pyq.deleted', target_type='pyq', target_id=paper_id)
+            record_audit(cur, 'pyq.deleted', target_type='pyq', target_id=paper_id, title=paper['title'])
             staged.enter_context(remove_file(paper['blob_url']))
             return True
     except OSError as error:

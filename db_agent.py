@@ -25,6 +25,15 @@ DOWNLOAD_CATEGORIES = frozenset({'notes', 'assignment'})
 DOWNLOAD_POINTS_SQL = '(SELECT COUNT(*) FROM resource_download_accounts d WHERE d.resource_id = resources.id)'
 LIBRARY_RESOURCES = "removed_at IS NULL AND (status IS NULL OR status NOT IN ('pending', 'rejected'))"
 
+UPLOAD_POINTS_SQL = f'''SELECT LOWER(TRIM(uploaded_by)) AS uploaded_by, COUNT(*) AS uploads
+    FROM resources WHERE {LIBRARY_RESOURCES}
+    GROUP BY LOWER(TRIM(uploaded_by))'''
+
+
+def contribution_points(uploads, adjustment):
+    # Removing uploads after an admin deduction must not leave a negative score.
+    return f'GREATEST(0, COALESCE({uploads}, 0) + {adjustment})'
+
 
 def _download_score_sql(points=DOWNLOAD_POINTS_SQL):
     # Fractional age gives new uploads 30 points with a 90-day half-life.
@@ -35,20 +44,19 @@ def _download_score_sql(points=DOWNLOAD_POINTS_SQL):
 def get_contribution_leaderboard(admin_emails):
     placeholders, excluded = in_clause(('admin', *admin_emails))
     with closing(connect()) as connection, transaction(connection) as cur:
-        cur.execute(f'''WITH totals AS (
-                SELECT LOWER(TRIM(uploaded_by)) AS uploaded_by, COUNT(*) AS points
-                FROM resources WHERE {LIBRARY_RESOURCES}
-                GROUP BY LOWER(TRIM(uploaded_by))
-            ), profiles AS (
+        cur.execute(f'''WITH totals AS ({UPLOAD_POINTS_SQL}), profiles AS (
                 SELECT LOWER(TRIM(email)) AS email, MIN(id) AS id
                 FROM users GROUP BY LOWER(TRIM(email))
+            ), scores AS (
+                SELECT p.id, p.email, {contribution_points('t.uploads', 'a.points_adjustment')} AS points
+                FROM profiles p JOIN users a ON a.id = p.id
+                LEFT JOIN totals t ON t.uploaded_by = p.email
             )
-            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.uploaded_by,
+            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.email AS uploaded_by,
                    {CONTRIBUTOR_NAME} AS contributor_name,
                    NULLIF(TRIM(u.department), '') AS department, u.semester_no
-            FROM totals r JOIN profiles p ON p.email = r.uploaded_by
-            JOIN users u ON u.id = p.id
-            WHERE r.uploaded_by NOT IN ({placeholders})
+            FROM scores r JOIN users u ON u.id = r.id
+            WHERE r.points > 0 AND r.email NOT IN ({placeholders})
             ORDER BY r.points DESC, contributor_name, u.id''', excluded)
         return cur.fetchall()
 

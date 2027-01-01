@@ -169,7 +169,8 @@ def add_department(values, actor, icon_file=None):
             if exc.errno == 1062:
                 raise ValueError('This department code already exists. Choose a different code.') from exc
             raise
-        record_audit(cursor, 'department.added', actor_email=actor, target_type='department')
+        record_audit(cursor, 'department.added', actor_email=actor, target_type='department',
+                     title=f"{item['name']} ({item['code']})")
     return item
 
 

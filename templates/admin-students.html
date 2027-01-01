@@ -87,6 +87,21 @@
                                 <button class="secondary" type="submit">Save badge</button>
                             </form>
                         </details>
+                        {% if student.email|trim|lower not in config.ADMIN_EMAILS %}
+                        {% set points = student.contribution_points|default(0) %}
+                        <details class="row-details"><summary>Contribution points · {{ points }}</summary>
+                            <form class="inline-form" action="{{ url_for('admin_contribution_points', user_id=student.id) }}" method="post">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="q" value="{{ request.args.get('q', '') }}">
+                                <input type="hidden" name="current_points" value="{{ points }}">
+                                <label>Points to add or remove<input type="number" name="amount" min="1" max="1000" step="1" value="1" required aria-label="Points to add or remove for {{ student_name }}"></label>
+                                <div class="row-actions">
+                                    <button class="secondary" type="submit" name="action" value="add">Add points</button>
+                                    <button class="danger-link" type="submit" name="action" value="remove"{% if not points %} disabled{% endif %}>Remove points</button>
+                                </div>
+                            </form>
+                        </details>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

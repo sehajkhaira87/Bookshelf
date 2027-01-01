@@ -3,7 +3,7 @@
 {% set workspace_title = 'User manager' %}
 {% set workspace_subtitle = 'Help students thrive. Keep shared study materials useful and trustworthy.' %}
 {% block role_styles %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='user-manager.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='user-manager.css', v='4') }}">
 {% endblock %}
 {% macro form_context() -%}
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
@@ -35,7 +35,26 @@
                 <article class="student-card role-panel">
                     <div class="student-card-header"><div class="student-avatar" aria-hidden="true">{{ (student.preferred_name or student.google_name or student.name or 'S')[:1]|upper }}</div><div class="student-identity"><h3>{{ student.preferred_name or student.google_name or student.name or 'Student' }}</h3><p>{{ student.email }}</p></div><span class="status-chip {{ 'restricted' if student.is_banned else 'active' }}">{{ 'Suspended' if student.is_banned else 'Active' }}</span></div>
                     <dl class="student-details"><div><dt>Branch / semester</dt><dd>{{ student.department or 'Not set' }} / {{ student.semester_no or '—' }}</dd></div><div><dt>CRN</dt><dd>{{ student.crn or 'Not set' }}</dd></div><div><dt>URN</dt><dd>{{ student.urn or 'Not set' }}</dd></div><div><dt>Warnings</dt><dd>{{ student.warning_count or 0 }}</dd></div></dl>
-                    <div class="student-access"><p>{{ 'Sign-in access is suspended.' if student.is_banned else 'Can sign in and use the library.' }}</p><form method="post" action="{{ url_for('user_manager_unban' if student.is_banned else 'user_manager_ban', user_id=student.id) }}">{{ form_context() }}<button class="{{ 'secondary' if student.is_banned else 'danger-outline' }}" type="submit">{{ 'Restore access' if student.is_banned else 'Suspend access' }}</button></form></div>
+                    <div class="student-access"><p>{{ 'Sign-in access is suspended.' if student.is_banned else 'Can sign in and use the library.' }}</p>
+                        {% if student.is_banned %}
+                        <form method="post" action="{{ url_for('user_manager_unban', user_id=student.id) }}">{{ form_context() }}<button class="secondary" type="submit">Restore access</button></form>
+                        {% else %}
+                        <details class="ban-details">
+                            <summary>Suspend access</summary>
+                            <form method="post" action="{{ url_for('user_manager_ban', user_id=student.id) }}">
+                                {{ form_context() }}
+                                <p><strong>You are about to ban {{ student.preferred_name or student.google_name or student.name or student.email }}.</strong> They will lose access to their account and cannot sign in again until access is restored.</p>
+                                {% if student.warning_count %}
+                                <p>This student has {{ student.warning_count }} warning{{ '' if student.warning_count == 1 else 's' }} on record.</p>
+                                {% else %}
+                                <p>This student has no warnings on record. Consider sending one below first.</p>
+                                {% endif %}
+                                <label class="confirm-label"><input type="checkbox" name="confirm_ban" value="yes" required> I understand and want to ban this student.</label>
+                                <button class="danger-outline" type="submit">Ban student</button>
+                            </form>
+                        </details>
+                        {% endif %}
+                    </div>
                     <form class="badge-form" method="post" action="{{ url_for('user_manager_badge', user_id=student.id) }}">{{ form_context() }}<div class="picker-field picker-control picker-stacked"><label id="manager-badge-label-{{ student.id }}" for="manager-badge-{{ student.id }}">Contributor badge</label><select id="manager-badge-{{ student.id }}" name="badge"><option value="" {% if not student.contributor_badge %}selected{% endif %}>No badge</option><option value="trusted" {% if student.contributor_badge == 'trusted' %}selected{% endif %}>Trusted</option><option value="best_contributor" {% if student.contributor_badge == 'best_contributor' %}selected{% endif %}>Best Contributor</option></select></div><button class="secondary" type="submit">Save badge</button></form>
                     <details class="warning-details"><summary>Warnings & history <span>{{ student.warning_count or 0 }}</span></summary>
                         <form class="warning-form" method="post" action="{{ url_for('user_manager_warn', user_id=student.id) }}">{{ form_context() }}<label>New warning<textarea name="message" rows="3" maxlength="2000" required placeholder="Explain the concern and what the student should do next."></textarea></label><p class="muted">This warning appears on the student’s dashboard.</p><button class="secondary" type="submit">Send warning</button></form>
