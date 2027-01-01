@@ -148,7 +148,7 @@
             return element;
         };
         form.querySelector('.banner-grid').append(...BookshelfBanners.all.map(banner => {
-            const locked = Boolean(banner.key) && !earned.includes(banner.key), choice = make('label', `banner-choice${locked ? ' is-locked' : ''}`);
+            const locked = Boolean(banner.needs) && !earned.includes(banner.key), choice = make('label', `banner-choice${locked ? ' is-locked' : ''}`);
             const input = make('input', '');
             input.type = 'radio';
             input.name = 'banner';
@@ -184,7 +184,11 @@
         // A choice shows on the profile at once; leaving without saving puts the old one back.
         form.addEventListener('change', () => {
             save.disabled = chosen().defaultChecked;
-            if (chosen().value !== shown) wear(shown = chosen().value, true);
+            if (chosen().value !== shown) {
+                wear(shown = chosen().value, true);
+                // Bring the ribbon into view when it was picked further down the list.
+                panel.scrollTo({ top: 0, behavior: BookshelfBanners.calm.matches ? 'auto' : 'smooth' });
+            }
         });
         form.addEventListener('submit', async event => {
             event.preventDefault();

@@ -652,12 +652,12 @@ def save_student_course():
 @app.route('/profile/banner', methods=['POST'])
 @csrf_protected
 def save_student_banner():
-    """Save a banner the student has unlocked, or none for the plain profile."""
+    """Save a free or unlocked banner, or none for the plain profile."""
     account = _signed_in_student()
     if account is None:
         return jsonify(message='Please sign in again.'), 401
     chosen = request.form.get('banner', '')
-    if chosen:
+    if chosen and chosen not in badges.FREE_BANNERS:
         hall = _leaderboard(normalize_email(account['email']))
         if not hall or not hall['my_badges']:
             return jsonify(message='Your badges could not be checked. Please try again.'), 503

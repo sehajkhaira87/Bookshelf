@@ -1,11 +1,14 @@
 (() => {
     'use strict';
     const folder = new URL('images/banners/', document.currentScript.src);
-    const address = name => new URL(`${name}.webp?v=1`, folder).href;
-    const file = name => `url("${address(name)}")`;
-    // Each banner is unlocked by the badge with the same key. A glow sits on the light in its scene.
+    // The plain coloured ribbons are free for everyone. Every other banner is unlocked by the badge with
+    // the same key; a glow sits on the light in its scene.
     const BANNERS = [
         { key: '', name: 'Plain' },
+        { key: 'ink', name: 'Ink blue', drawn: true },
+        { key: 'sage', name: 'Sage', drawn: true },
+        { key: 'maroon', name: 'Maroon', drawn: true },
+        { key: 'marigold', name: 'Marigold', drawn: true },
         { key: 'cat', name: 'Cat’s corner', needs: '10 approved in a row' },
         { key: '25', name: 'Green study', needs: '25 contributions', rare: true, glow: ['59% 50%', '255 190 96'] },
         { key: '50', name: 'Night library', needs: '50 contributions', rare: true, glow: ['58.5% 45%', '120 170 255'] },
@@ -13,6 +16,8 @@
         { key: 'throne', name: 'Broken throne', needs: 'Throne Breaker badge', rare: true, lightning: true },
     ];
     const find = key => BANNERS.find(banner => banner.key === key);
+    const address = name => new URL(`${name}.${find(name)?.drawn ? 'svg' : 'webp'}?v=1`, folder).href;
+    const file = name => `url("${address(name)}")`;
 
     function strip(key) {
         const { rare, glow, lightning } = find(key), ribbon = document.createElement('div');
@@ -55,6 +60,6 @@
         ribbon.animate({ transform: [from, AWAY] }, { duration: 420, easing: 'cubic-bezier(0.5, 0, 0.75, 0.4)', fill: 'forwards' }).finished.finally(() => ribbon.remove());
     }
 
-    const small = key => address(`${key}-small`);
+    const small = key => address(find(key).drawn ? key : `${key}-small`);
     window.BookshelfBanners = { all: BANNERS, find, strip, small, rollIn, rollOut, calm };
 })();

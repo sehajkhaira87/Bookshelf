@@ -95,6 +95,14 @@ button.hall-spot { cursor: pointer; }
 .hall-plate { position: absolute; z-index: -1; inset: 1.5px 0 1.5px 46%; border-radius: 0 9px 9px 0; background: 55% 50% / cover no-repeat; -webkit-mask: linear-gradient(90deg, transparent, #000 60%); mask: linear-gradient(90deg, transparent, #000 60%); }
 .has-plate .hall-student { max-width: 57%; text-shadow: 0 0 3px #F0E8DC, 0 0 6px #F0E8DC, 0 0 9px #F0E8DC; }
 .has-plate .hall-score { padding-right: 9px; color: #FFF8E8; font-weight: 600; text-shadow: 0 0 3px rgb(10 8 4 / 0.9), 0 1px 7px rgb(10 8 4 / 0.9); }
+.hall-ribbon .ribbon-ink { background-image: url("images/banners/ink.svg"); background-position: 0 50%; }
+.plate-ink { background-image: url("images/banners/ink-row.svg"); }
+.hall-ribbon .ribbon-sage { background-image: url("images/banners/sage.svg"); background-position: 0 50%; }
+.plate-sage { background-image: url("images/banners/sage-row.svg"); }
+.hall-ribbon .ribbon-maroon { background-image: url("images/banners/maroon.svg"); background-position: 0 50%; }
+.plate-maroon { background-image: url("images/banners/maroon-row.svg"); }
+.hall-ribbon .ribbon-marigold { background-image: url("images/banners/marigold.svg"); background-position: 0 50%; }
+.plate-marigold { background-image: url("images/banners/marigold-row.svg"); }
 .hall-ribbon .ribbon-cat { background-image: url("images/banners/cat-small.webp"); }
 .plate-cat { background-image: url("images/banners/cat-row.webp"); }
 .hall-ribbon .ribbon-25 { background-image: url("images/banners/25-small.webp"); }

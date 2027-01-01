@@ -9,6 +9,8 @@ APPROVED_IN_A_ROW = 10
 STUDENTS_HELPED = 50
 # Each of these badges unlocks the profile banner of the same name.
 BANNERS = ('cat', '25', '50', '100', 'throne')
+# Everyone can use these from the start.
+FREE_BANNERS = ('ink', 'sage', 'maroon', 'marigold')
 
 
 def is_accepted(upload):
@@ -59,8 +61,8 @@ def _streaks(uploads):
 
 
 def worn_banner(chosen, earned):
-    """Return the chosen banner while its badge is still earned, or '' for the plain profile."""
-    return chosen if chosen in BANNERS and chosen in earned else ''
+    """Return the chosen banner if it is free or its badge is still earned, or '' for the plain profile."""
+    return chosen if chosen in FREE_BANNERS or chosen in BANNERS and chosen in earned else ''
 
 
 def has_details(student):
