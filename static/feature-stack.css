@@ -29,7 +29,7 @@
         flex-direction: column;
         justify-content: center;
         gap: 9px;
-        padding: 14px 20px;
+        padding: 10px 20px;
         box-sizing: border-box;
         border-radius: 18px;
         /* Cut the bottom right corner where the paper folds over. */
@@ -59,14 +59,15 @@
         pointer-events: none;
     }
 
-    .feature-item.card-active { --fold: 32px; z-index: 3; transform: none; }
+    /* The new front card is white at once; only the ones going back change their tone slowly. */
+    .feature-item.card-active { --fold: 32px; z-index: 3; transform: none; transition: transform .5s cubic-bezier(.2,.8,.2,1), --fold .45s cubic-bezier(.2,.8,.2,1); }
     .feature-item.card-next { --paper: #FAF3E7; z-index: 2; transform: translateY(8px) scale(.965); }
     .feature-item.card-hidden { --paper: #EFE3CB; z-index: 1; transform: translateY(16px) scale(.93); }
     .feature-item:not(.card-active) { pointer-events: none; }
 
     /* Only the front card shows its words. */
     .feature-item :is(.feature-icon, h3, p) { opacity: 0; transition: opacity .2s ease; }
-    .feature-item.card-active :is(.feature-icon, h3, p) { opacity: 1; transition: opacity .4s ease .12s; }
+    .feature-item.card-active :is(.feature-icon, h3, p) { opacity: 1; transition: opacity .22s ease; }
 
     @media (prefers-reduced-motion: reduce) {
         .feature-item, .feature-item :is(.feature-icon, h3, p) { transition: none !important; }

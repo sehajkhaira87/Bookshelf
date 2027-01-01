@@ -956,7 +956,7 @@
     window.BookshelfSnowfall = {create};
 
     const seasons = {
-        autumn: { file: 'site-autumn.js?v=2', made: 'BookshelfAutumn', thing: 'leaves', label: 'Autumn leaves',
+        autumn: { file: 'site-autumn.js?v=6', made: 'BookshelfAutumn', thing: 'leaves', label: 'Autumn leaves',
             icon: '<path d="M12 3.2c4.4 3.6 6.2 7.6 5.4 11.4-.6 2.6-2.8 4.4-5.4 5.2-2.6-.8-4.8-2.6-5.4-5.2C5.8 10.8 7.6 6.8 12 3.2Z"/><path d="M12 8v14M12 13.5l3-2.6M12 16.5l-3-2.6"/>' },
         diwali: { file: 'site-diwali.js?v=1', made: 'BookshelfDiwali', thing: 'the diyas', label: 'Diwali diyas',
             icon: '<path d="M4 14.5h16c-.6 3.6-3.6 5.7-8 5.7s-7.4-2.1-8-5.7Z"/><path d="M12 3.3c1.8 2.2 2.9 3.8 2.9 5.4a2.9 2.9 0 0 1-5.8 0c0-1.6 1.1-3.2 2.9-5.4Z"/>' },

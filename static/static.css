@@ -1269,7 +1269,7 @@ body.mobile-exit {
         width: 100%;
         overflow: hidden;
         padding-bottom: 10px; 
-        background-color: #FBF6EC !important; 
+        background-color: #EADDCA !important; 
         background-image: none !important; 
     }
 
@@ -1330,10 +1330,14 @@ body.mobile-exit {
     
     /* The page cannot scroll, so spacing and the shelf adapt to the phone's height. */
     .page1 {
-        --hero-top: clamp(94px, 15dvh, 130px);
-        --hero-gap: clamp(22px, 4dvh, 36px);
-        --cards-height: clamp(172px, 24dvh, 195px);
+        --hero-top: clamp(94px, 15.5dvh, 138px);
+        --hero-gap: clamp(14px, 2.6dvh, 32px);
+        --cards-height: clamp(140px, 19dvh, 150px);
+        --below-cards: 74px;
     }
+
+    /* The paper pages have a line of words under them, where the others only have dots. */
+    [data-paper-pages] .page1 { --below-cards: 84px; }
 
     .hero { 
         height: auto; 
@@ -1354,7 +1358,7 @@ body.mobile-exit {
     
     .tag-line { width: 36px; }
     .hero-tag { margin-bottom: 12px; }
-    .hero-tag .tag-text { font-size: 10.5px; letter-spacing: .28em; }
+    .hero-tag .tag-text { font-size: 10.5px; letter-spacing: .28em; color: #755433; }
     
     .hero-title { 
         font-size: clamp(1.9rem, 8.2vw, 2.3rem) !important; 
@@ -1374,28 +1378,40 @@ body.mobile-exit {
         display: block !important;
         position: relative; 
         /* Space left after the heading, cards, dots and gaps; 1.22 is the shelf's shape. */
-        width: clamp(60%, calc((100dvh - var(--hero-top) - var(--hero-gap) - var(--cards-height) - 3.3 * clamp(1.9rem, 8.2vw, 2.3rem) - 80px) * 1.22), 85%); 
+        width: clamp(60%, calc((100dvh - var(--hero-top) - var(--hero-gap) - var(--cards-height) - 3.3 * clamp(1.9rem, 8.2vw, 2.3rem) - var(--below-cards)) * 1.22), 106%); 
         margin-left: auto;   
         margin-right: -20px; 
         animation: none;
     }    
     
     .hero-image { position: static; width: 100%; }
-    .hero-image img { filter: drop-shadow(0 1px 1px rgba(74,48,24,.28)); }
+    .hero-image img { filter: none; }
 
-    /* Evening light: the shelf's own outline, dark close by, then long and soft down to the left. */
+    /* The shelf stands in the corner of a room in the evening sun. Both pictures were calculated from a 3D copy of it:
+       the light on the wall and floor around it, and the light and shadow on the shelf itself. */
     .hero-image::before, .hero-image::after {
         content: "";
         position: absolute;
+        opacity: 1;
+        filter: none;
+        transform: none;
+        pointer-events: none;
+    }
+    .hero-image::before {
+        z-index: -1;
+        left: -100%;
+        top: -178.57%;
+        width: 211.43%;
+        height: 409.41%;
+        background: url("images/room-evening.webp") 0 0 / 100% 100% no-repeat;
+    }
+    .hero-image::after {
+        z-index: 1;
         inset: 0;
         width: auto;
         height: auto;
-        background: url("images/bookshelf-shadow.webp") 0 0 / 100% 100% no-repeat;
-        z-index: -1;
-        pointer-events: none;
+        background: url("images/room-evening-shelf.webp") 0 0 / 100% 100% no-repeat;
     }
-    .hero-image::before { opacity: .3; filter: blur(5px); transform: translate(-7px, 10px); }
-    .hero-image::after { opacity: .27; filter: blur(17px); transform: translate(-30px, 44px) scale(1.03); }
     
     .cat { 
         position: absolute; 
@@ -1437,26 +1453,42 @@ body.mobile-exit {
         height: 100%; 
     }
 
+    /* The same sun throws the cards' shadow to the left. They keep their own layer, so the shadow stays underneath
+       whenever a card, or the cat on it, moves. */
+    .features-container { isolation: isolate; }
+    .features-container::before, .features-container::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        pointer-events: none;
+    }
+    .features-container::before { inset: 16% 7% 2% -3%; border-radius: 26px; background: rgba(92,56,20,.42); filter: blur(15px); }
+    .features-container::after { inset: auto 5% 8% 3%; height: 16px; border-radius: 50%; background: rgba(70,40,12,.45); filter: blur(6px); }
+
+    /* A tap is not a hover: the icon keeps still and keeps its colour. */
+    .feature-item:hover .feature-icon { transform: none; }
+    .feature-item:hover .feature-icon img { opacity: 1; }
+
     /*  6. CARDS: feature-stack.css or feature-pages.css    */
 
     /*  7. CARD TYPOGRAPHY & ICON                 */
     
     .feature-icon { 
-        width: 42px !important; 
-        height: 42px !important; 
+        width: 36px !important; 
+        height: 36px !important; 
         display: flex; 
         align-items: center; 
         justify-content: center; 
         background: #FBF1E2; 
-        border-radius: 13px; 
-        padding: 9px; 
+        border-radius: 11px; 
+        padding: 7.5px; 
     }
     
     .feature-text {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 6px !important; 
+        gap: 4px !important; 
         width: 100%;
     }
 
@@ -1468,7 +1500,7 @@ body.mobile-exit {
     }
 
     .feature-text p { 
-        font-size: 13.5px !important; 
+        font-size: clamp(12.4px, 3.45vw, 13.5px) !important; 
         line-height: 1.4 !important; 
         color: #7A7067 !important; 
         margin: 0 !important;

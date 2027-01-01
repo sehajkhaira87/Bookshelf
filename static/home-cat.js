@@ -522,6 +522,8 @@
         const wide = Math.ceil(range.getBoundingClientRect().width + type * side * 2) + 1;
         words.style.width = `${wide}px`;
         const high = words.offsetHeight, r = Math.min(type * 1.67, high / 2), corner = `A${r} ${r} 0 0 1 `;
+        // On phones the shelf reaches in behind the words on the cards, so they bring their own piece of wall.
+        words.style.background = card && layout === phone ? 'rgba(250,245,237,.94)' : 'none'; words.style.borderRadius = `${r}px`;
         let x, y;
         if (book && trip.to !== 'book') {
             // In the dark above the book, open towards the cat below it.
@@ -587,6 +589,7 @@
             react();
             return;
         }
+        if (unasked) { unasked = false; say('arrive', 'card'); react(); return; }
         const now = step;
         step = (step + 1) % 6;
         if (now === 0) { quiet(); leap(false); }
@@ -765,7 +768,7 @@
 
     function landed() {
         if (scene) { arrived(); return; }
-        if (guide !== 'leading' && step === 1) say('arrive', 'card'); // After giving in, it lands in silence.
+        if (guide !== 'leading' && step === 1 && !unasked) say('arrive', 'card'); // After giving in, it lands in silence.
     }
 
     function leap(home, perch = 'book') {
@@ -819,7 +822,7 @@
 
     // Newcomers take the cat for a picture, so it sits there purring until they click it for the first time.
     const MEMORY = 'bookshelf-cat-met';
-    let greeting = 0, rest = 0;
+    let greeting = 0, rest = 0, unasked = false;
     function met() {
         clearInterval(greeting);
         try { localStorage.setItem(MEMORY, '1'); } catch { /* Then it purrs again next time. */ }
@@ -832,25 +835,44 @@
     }
 
     function greet() {
-        try { if (localStorage.getItem(MEMORY)) return; } catch { /* It cannot remember, so it purrs. */ }
         if (reduced.matches) return;
+        let known = false;
+        try { known = Boolean(localStorage.getItem(MEMORY)); } catch { /* It cannot remember, so it purrs. */ }
+        if (layout === phone) { comeDown(known); return; }
+        if (known) return;
         rest = performance.now() + 2500;
         greeting = setInterval(() => {
             if (document.hidden || canPurr() === Boolean(purr)) return;
-            if (purr) { quiet(); return; }
-            say('hello', 'shelf');
-            speech.style.pointerEvents = 'auto'; speech.style.cursor = 'pointer';
-            picture.style.transformOrigin = '50% 81%';
-            // One dot, two, three, and again. The word only sways a little, and the body rises and falls as it purrs.
-            const soft = { iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' }, hidden = { opacity: 0, transform: 'translateY(.18em)' }, shown = { opacity: 1, transform: 'none' };
-            purr = [
-                picture.animate({ transform: ['none', 'scale(1.008, 1.03)'] }, { ...soft, duration: 1050 }),
-                words.animate({ transform: ['translateX(-.6px) rotate(-.5deg)', 'translateX(.6px) rotate(.5deg)'] }, { ...soft, duration: 1050 }),
-                ...[...words.children].slice(1).map((dot, i) => dot.animate(
-                    [{ ...hidden, offset: 0 }, { ...hidden, offset: .25 + i * .25 }, { ...shown, offset: .36 + i * .25 }, { ...shown, offset: .92 }, { ...hidden, offset: 1 }],
-                    { duration: 2100, iterations: Infinity }))
-            ];
+            if (purr) quiet(); else hum('shelf');
         }, 250);
+    }
+
+    // On phones it does not wait to be asked: it leaps down as soon as the page is there. Newcomers hear it purr on the
+    // cards until they tap it. Then it says its lines, one a tap, and goes home.
+    function comeDown(known) {
+        rest = performance.now() + 700;
+        greeting = setInterval(() => {
+            if (document.hidden || performance.now() < rest) return;
+            if (!trip && !step) { step = 1; unasked = true; leap(false); return; }
+            if (!unasked || known) { clearInterval(greeting); return; }
+            if (settled && !purr) hum('card');
+        }, 200);
+    }
+
+    function hum(where) {
+        say('hello', where);
+        speech.style.pointerEvents = 'auto'; speech.style.cursor = 'pointer';
+        // One dot, two, three, and again. The word only sways a little, and the body rises and falls as it purrs.
+        const soft = { iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' }, hidden = { opacity: 0, transform: 'translateY(.18em)' }, shown = { opacity: 1, transform: 'none' };
+        purr = [
+            words.animate({ transform: ['translateX(-.6px) rotate(-.5deg)', 'translateX(.6px) rotate(.5deg)'] }, { ...soft, duration: 1050 }),
+            ...[...words.children].slice(1).map((dot, i) => dot.animate(
+                [{ ...hidden, offset: 0 }, { ...hidden, offset: .25 + i * .25 }, { ...shown, offset: .36 + i * .25 }, { ...shown, offset: .92 }, { ...hidden, offset: 1 }],
+                { duration: 2100, iterations: Infinity }))
+        ];
+        if (where !== 'shelf') return; // On the cards it breathes anyway.
+        picture.style.transformOrigin = '50% 81%';
+        purr.push(picture.animate({ transform: ['none', 'scale(1.008, 1.03)'] }, { ...soft, duration: 1050 }));
     }
     speech.addEventListener('click', () => { if (purr) touch(); });
 
@@ -876,8 +898,8 @@
         last = 0;
         if (trip && !document.hidden) frame = requestAnimationFrame(tick);
     });
-    window.addEventListener('resize', () => { quiet(); if (trip) place(); });
-    const reset = () => { clearTimeout(coming); clearTimeout(telling); clearTimeout(moving); stopAsking(); clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
+    window.addEventListener('resize', () => { quiet(); rest = Math.max(rest, performance.now() + 400); if (trip) place(); });
+    const reset = () => { clearTimeout(coming); clearTimeout(telling); clearTimeout(moving); stopAsking(); clearInterval(greeting); unasked = false; clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
     mobile.addEventListener('change', reset);
     reduced.addEventListener('change', reset);
     // The still picture on the shelf wears whatever the season brings, such as glasses at exam time.
