@@ -37,14 +37,14 @@
         draw(celebrate);
     }
 
-    async function load(celebrate) {
+    function load(celebrate) {
         // After saving details the profile must be read again, even if an earlier reading is still on its way.
-        const mustDraw = celebrate !== undefined;
-        if (loading && !mustDraw) return loading;
-        await loading;
+        const mustDraw = celebrate !== undefined, earlier = loading;
+        if (earlier && !mustDraw) return earlier;
         if (!panel.childElementCount) message('Loading your profile…');
-        loading = (async () => {
+        const reading = (async () => {
             try {
+                await earlier;
                 await bannerSaving;
                 const before = page, response = await fetch(panel.dataset.url, { cache: 'no-store' });
                 if (!response.ok) throw new Error(response.status);
@@ -57,10 +57,11 @@
                 page = '';
                 message(error.message === '401' ? 'Please sign in again to see your profile.' : 'Your profile could not be loaded.', error.message !== '401');
             } finally {
-                loading = null;
+                if (loading === reading) loading = null;
             }
         })();
-        return loading;
+        loading = reading;
+        return reading;
     }
 
     function draw(celebrate) {

@@ -7,7 +7,7 @@ from mysql_db import connect, transaction
 
 
 # Reaching each of these days unlocks the streak banner of the same number, for good.
-LEVELS = (1, 2, 15, 25, 50, 100, 200)
+LEVELS = (1, 7, 15, 25, 50, 100, 200)
 SAVED_DAY_EVERY = 7
 MOST_SAVED_DAYS = 2
 # A day starts at midnight in India.
@@ -48,8 +48,9 @@ def create_schema(cur):
 def visit(user_id):
     """Count today's first visit. Return the streak, and the day before it if it has just grown."""
     with closing(connect()) as connection, transaction(connection) as cur:
-        cur.execute('INSERT IGNORE INTO student_streaks (user_id) VALUES (%s)', (user_id,))
-        # Two tabs opened together wait here, so a day is never counted twice.
+        # Two tabs opened together wait for each other here, so a day is never counted twice. INSERT IGNORE
+        # would only share the row between them, and then each would block the other.
+        cur.execute('INSERT INTO student_streaks (user_id) VALUES (%s) ON DUPLICATE KEY UPDATE user_id = student_streaks.user_id', (user_id,))
         cur.execute(f'''SELECT current_days, saved_days, last_day, {TODAY_SQL} AS today
             FROM student_streaks WHERE user_id = %s FOR UPDATE''', (user_id,))
         row = cur.fetchone()

@@ -115,8 +115,8 @@ button.hall-spot { cursor: pointer; }
 .plate-throne { background-image: url("images/banners/throne-row.webp"); }
 .hall-ribbon .ribbon-streak-1 { background-image: url("images/banners/streak-1-small.webp"); }
 .plate-streak-1 { background-image: url("images/banners/streak-1-row.webp"); }
-.hall-ribbon .ribbon-streak-2 { background-image: url("images/banners/streak-2-small.webp"); }
-.plate-streak-2 { background-image: url("images/banners/streak-2-row.webp"); }
+.hall-ribbon .ribbon-streak-7 { background-image: url("images/banners/streak-7-small.webp"); }
+.plate-streak-7 { background-image: url("images/banners/streak-7-row.webp"); }
 .hall-ribbon .ribbon-streak-15 { background-image: url("images/banners/streak-15-small.webp"); }
 .plate-streak-15 { background-image: url("images/banners/streak-15-row.webp"); }
 .hall-ribbon .ribbon-streak-25 { background-image: url("images/banners/streak-25-small.webp"); }

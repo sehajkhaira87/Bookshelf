@@ -4,7 +4,7 @@
     // One light show per streak level. Everything is drawn for one half and mirrored around the flame.
     const SHOWS = {
         1: { dark: ['#123049', '#1E4D70'], glow: '#9BDCFF', lights: ['#DFF5FF', '#8CCBEA', '#FFFFFF'], show: 'snow', gap: 26, chevrons: 0 },
-        2: { dark: ['#3A1F05', '#6B3B07'], glow: '#FFC93F', lights: ['#FFD95A', '#FFF3B8', '#FF9F1A'], show: 'bars', gap: 20, chevrons: 1 },
+        7: { dark: ['#3A1F05', '#6B3B07'], glow: '#FFC93F', lights: ['#FFD95A', '#FFF3B8', '#FF9F1A'], show: 'bars', gap: 20, chevrons: 1 },
         15: { dark: ['#3D1406', '#7A2B08'], glow: '#FF8A2A', lights: ['#FF7414', '#FFB02E', '#FFE58A'], show: 'towers', gap: 30, chevrons: 2 },
         25: { dark: ['#35060D', '#74101A'], glow: '#FF4B33', lights: ['#FFD9A0', '#FFB01F', '#FF5A3C'], show: 'dots', gap: 12, chevrons: 3 },
         50: { dark: ['#07123F', '#122C8C'], glow: '#3F8CFF', lights: ['#FFFFFF', '#5FE6FF', '#2E7BFF'], show: 'diamonds', gap: 6, chevrons: 3 },
