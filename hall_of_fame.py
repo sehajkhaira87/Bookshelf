@@ -164,6 +164,13 @@ def build(leaders, holding, now, standings=None, viewer=None):
             'others': [student for student in students if student['email'] not in winners]}
 
 
+def place_held(leaders, email):
+    """Return 1, 2 or 3 when this student holds that place alone, or None."""
+    place = next((student['place'] for student in leaders if student['uploaded_by'] == email), None)
+    alone = sum(student['place'] == place for student in leaders) == 1
+    return place if place in PLACES and alone else None
+
+
 def rank_text(hall, student):
     """Describe a student's own place in one line."""
     if student is None:

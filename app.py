@@ -4,6 +4,7 @@ import os
 import secrets
 import zipfile
 import audit_service
+import badge_films
 import badges
 from admin_log_routes import register_routes as register_admin_log_routes
 from bookshelf_logs import configure_logging, log_event
@@ -223,6 +224,10 @@ if check_connection() and create_tables():
         create_admin_user_schema()
     except AdminUserServiceError:
         app.logger.exception("Could not initialize user moderation tables")
+    try:
+        badge_films.create_schema(ADMIN_EMAILS)
+    except Exception:
+        app.logger.exception('Could not initialize badge films')
 else:
     app.logger.warning(
         'Database unavailable: starting Bookshelf with database features temporarily unavailable.'
@@ -499,8 +504,14 @@ def dashboard():
     except Exception:
         app.logger.exception('Could not load dashboard appearance')
         site_appearance = ui_settings_service.DEFAULT_SETTINGS.copy()
+    hall_place = None
+    try:
+        hall_place = hall_of_fame.place_held(
+            get_contribution_leaderboard(app.config['ADMIN_EMAILS']), normalize_email(profile['email']))
+    except Exception:
+        app.logger.exception('Could not load the Hall of Fame place for the dashboard')
     return render_template(
-        'dashboard.html', user=user, profile=profile, user_warnings=warnings,
+        'dashboard.html', user=user, profile=profile, hall_place=hall_place, user_warnings=warnings,
         announcement=announcement, dashboard_roles=profile_roles(profile),
         role_labels=ROLE_LABELS, site_appearance=site_appearance,
         ldap_profile=uses_ldap_student_profile(user),
@@ -591,6 +602,32 @@ def student_profile():
         can_change_password=not uses_ldap_student_profile(session['user'])))
     response.headers['Cache-Control'] = 'no-store'
     return response
+
+
+@app.route('/profile/new-badges')
+def new_badges():
+    """List the rare badges whose film this student has not seen yet."""
+    account = _signed_in_student()
+    if account is None:
+        abort(401)
+    try:
+        waiting = badge_films.unseen(account['id'], normalize_email(account['email']), app.config['ADMIN_EMAILS'])
+    except Exception:
+        app.logger.exception('Could not look for new badges')
+        waiting = []
+    response = jsonify(badges=waiting)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.route('/profile/badges-seen', methods=['POST'])
+@csrf_protected
+def badges_seen():
+    account = _signed_in_student()
+    if account is None:
+        abort(401)
+    badge_films.mark_seen(account['id'], request.form.getlist('badge'))
+    return '', 204
 
 
 @app.route('/profile/course', methods=['POST'])

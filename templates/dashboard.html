@@ -14,7 +14,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='laurel.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='badges.css', v='2') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='student-profile.css', v='4') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='student-profile.css', v='6') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='badge-film.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='password-eye.css', v='1') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='roles.css', v='2') }}">
     {% include 'site-appearance.html' %}
@@ -177,8 +178,9 @@
                             <button type="button" id="moreNotifications" hidden>Load older notifications</button>
                         </section>
                     </div>
-                    <div class="profile-center">
-                        <button type="button" class="avatar" id="profileButton" aria-label="Your profile, {{ display_name }}" aria-haspopup="dialog" aria-expanded="false" aria-controls="studentProfile">
+                    <div class="profile-center{% if hall_place %} has-laurel{% endif %}">
+                        {% if hall_place %}<span class="avatar-laurel hall-place place-{{ hall_place }}" aria-hidden="true"><span class="hall-wreath" data-place="{{ hall_place }}"></span></span>{% endif %}
+                        <button type="button" class="avatar" id="profileButton" aria-label="Your profile, {{ display_name }}{% if hall_place %}, {{ ('1st', '2nd', '3rd')[hall_place - 1] }} in the Hall of Fame{% endif %}" aria-haspopup="dialog" aria-expanded="false" aria-controls="studentProfile">
                             <span>{{ display_name[0]|upper }}</span>
                             {% if user is defined and user.picture %}<img class="profile-photo" src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% endif %}
                         </button>
@@ -326,30 +328,45 @@
     <script src="{{ url_for('static', filename='dashboard-search.js', v='11') }}"></script>
     <script src="{{ url_for('static', filename='notifications.js') }}"></script>
     <script defer src="{{ url_for('static', filename='laurel.js', v='1') }}"></script>
-    <script defer src="{{ url_for('static', filename='badges.js', v='2') }}"></script>
+    <script defer src="{{ url_for('static', filename='badges.js', v='3') }}"></script>
     <script defer src="{{ url_for('static', filename='password-eye.js', v='1') }}"></script>
-    <script defer src="{{ url_for('static', filename='student-profile.js', v='4') }}"></script>
+    <script defer src="{{ url_for('static', filename='student-profile.js', v='7') }}"></script>
+    <script defer src="{{ url_for('static', filename='badge-film.js', v='1') }}"></script>
 
     <script>
         console.log("1. Script section reached!");
 
         window.addEventListener("load", () => {
-            console.log("2. Page fully loaded! Starting the 4-second timer...");
+            console.log("2. Page fully loaded! Starting the loading screen timer...");
             const loader = document.getElementById("loader");
+            // The full loading screen plays once per visit; a refresh takes about 2.5 seconds in all.
+            let wait = 4000;
+            try {
+                if (sessionStorage.getItem("dashboardOpened")) wait = 1250;
+                sessionStorage.setItem("dashboardOpened", "1");
+            } catch (error) { /* Private browsing can block this; the full screen plays then. */ }
             
             setTimeout(() => {
-                console.log("3. 4 seconds passed! Sliding loader up...");
+                console.log("3. Sliding loader up...");
                 loader.classList.add("hide-loader");
                 
                 setTimeout(() => {
                     loader.remove();
                 }, 1200);
                 
-            }, 4000); 
+            }, wait);
         });
     </script>
 
     
 {% include 'student-activity.html' %}
+<dialog class="badge-film" id="badgeFilm" aria-label="You earned a new badge" data-url="{{ url_for('new_badges') }}" data-seen-url="{{ url_for('badges_seen') }}" data-token="{{ csrf_token() }}">
+    <div class="film-blur"></div>
+    <div class="film-badge"><video muted playsinline preload="none" aria-hidden="true"></video><canvas width="680" height="680" aria-hidden="true"></canvas><img alt=""></div>
+    <h2></h2>
+    <p></p>
+    <div class="film-also"></div>
+    <small>Tap to close</small>
+</dialog>
 </body>
 </html>

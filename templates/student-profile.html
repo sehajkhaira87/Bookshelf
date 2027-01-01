@@ -1,8 +1,9 @@
 {% set name = user.ldap_display_name or account.display_name or account.preferred_name or account.name or 'Student' %}
-{% set champion = hall and hall.me and hall.podium[0].winner and hall.podium[0].winner.me %}
+{# The top three wear their Hall of Fame leaves; a shared place belongs to nobody. #}
+{% set laurel = hall.podium|selectattr('winner')|selectattr('winner.me')|map(attribute='place')|first if hall else none %}
 <div class="profile-who">
-    <div class="profile-face{{ ' is-first hall-place place-1' if champion }}">
-        {% if champion %}<span class="hall-wreath" aria-hidden="true"></span>{% endif %}
+    <div class="profile-face{% if laurel %} has-laurel hall-place place-{{ laurel }}{% endif %}">
+        {% if laurel %}<span class="hall-wreath" data-place="{{ laurel }}" aria-hidden="true"></span>{% endif %}
         <span class="profile-initial" aria-hidden="true">{{ name[0]|upper }}{% if user.picture %}<img src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% endif %}</span>
     </div>
     <h2>{{ name }}</h2>

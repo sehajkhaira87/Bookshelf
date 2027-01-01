@@ -68,5 +68,5 @@
         return box;
     }
 
-    window.BookshelfBadges = { buttons, detail };
+    window.BookshelfBadges = { buttons, detail, find: key => BADGES.find(badge => badge.key === key) };
 })();

@@ -43,7 +43,7 @@
         panel.querySelectorAll('.profile-initial img').forEach(photo => photo.addEventListener('error', () => photo.remove()));
         const wreath = panel.querySelector('.hall-wreath');
         if (wreath) {
-            wreath.innerHTML = BookshelfLaurel.wreath(1, true);
+            wreath.innerHTML = BookshelfLaurel.wreath(wreath.dataset.place, true);
             panel.classList.add('is-drawn');
             panel.classList.toggle('is-live', isOpen());
         }
@@ -181,6 +181,22 @@
         avatar.setAttribute('aria-expanded', 'false');
         rest();
         if (returnFocus) returnTo.focus({ preventScroll: true });
+    }
+
+    // The leaves around the dashboard's own button open each time, as the loading screen lifts.
+    const crown = document.querySelector('.avatar-laurel');
+    if (crown) {
+        const wreath = crown.querySelector('.hall-wreath'), loader = document.getElementById('loader');
+        const grow = () => {
+            if (loader?.isConnected && !loader.classList.contains('hide-loader')) return;
+            leaving.disconnect();
+            wreath.innerHTML = BookshelfLaurel.wreath(wreath.dataset.place, true);
+            crown.classList.add('is-drawn', 'is-live');
+            BookshelfLaurel.shimmer([crown], true);
+        };
+        const leaving = new MutationObserver(grow);
+        if (loader) leaving.observe(loader, { attributes: true, attributeFilter: ['class'] });
+        grow();
     }
 
     avatar.addEventListener('click', () => (isOpen() ? close(true) : open(avatar)));
