@@ -88,12 +88,27 @@
 
     const space = 'http://www.w3.org/2000/svg';
     const probe = document.createElementNS(space, 'path');
-    function trace(rows, count) {
-        return rows[0].map((_, pose) => rows.flatMap(row => {
-            probe.setAttribute('d', row[pose]);
+    // Following an outline is slow work for a phone, so every line is followed only once and remembered.
+    const followed = new Map();
+    function outlinePoints(line, count) {
+        const name = line + count;
+        if (!followed.has(name)) {
+            probe.setAttribute('d', line);
             const length = probe.getTotalLength();
-            return Array.from({ length: count }, (_, i) => { const at = probe.getPointAtLength(length * i / count); return [at.x, at.y]; });
-        }));
+            followed.set(name, Array.from({ length: count }, (_, i) => { const at = probe.getPointAtLength(length * i / count); return [at.x, at.y]; }));
+        }
+        return followed.get(name);
+    }
+    const trace = (rows, count) => rows[0].map((_, pose) => rows.flatMap(row => outlinePoints(row[pose], count)));
+    // Done ahead, a line or two at a time behind the loading screen, so the first leap does not have to wait for it.
+    function rehearse() {
+        const todo = [...outline.flat(), ...sitRight].map(line => [line, POINTS]).concat(chest.flat().map(line => [line, 90]));
+        const more = () => {
+            const until = performance.now() + 4;
+            while (todo.length && performance.now() < until) outlinePoints(...todo.shift());
+            if (todo.length) setTimeout(more, 12); else shapes ||= prepare();
+        };
+        if (!reduced.matches) setTimeout(more, 0);
     }
     const mirror = points => points.map(([x, y]) => [284 - x, y]);
     function prepare() {
@@ -937,5 +952,6 @@
     }, { passive: true });
     arrange();
     home();
+    rehearse();
     Promise.resolve(window.bookshelfLoader?.finished).then(greet);
 })();

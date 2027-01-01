@@ -1451,6 +1451,7 @@ body.mobile-exit {
         position: relative; 
         width: 100%; 
         height: 100%; 
+        will-change: translate; /* It dips under the cat without being painted again. */
     }
 
     /* The same sun throws the cards' shadow to the left. They keep their own layer, so the shadow stays underneath
