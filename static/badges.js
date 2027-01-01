@@ -22,6 +22,13 @@
         return image;
     };
 
+    const edgeLight = badge => {
+        const light = document.createElement('span');
+        light.className = 'badge-edge';
+        light.style.setProperty('--art', `url("${badge.art}")`);
+        return light;
+    };
+
     // Returns one button per badge: all nine for your own profile, only the earned ones for anyone else.
     function buttons({ earned, mine, pick }) {
         return BADGES.filter(badge => mine || earned.includes(badge.key)).map((badge, index) => {
@@ -31,6 +38,7 @@
             button.style.setProperty('--n', index);
             button.setAttribute('aria-label', badge.name + (locked ? ', not earned yet' : ''));
             button.append(picture(badge));
+            if (badge.rare) button.append(edgeLight(badge));
             button.addEventListener('click', () => pick(badge.key, button));
             return button;
         });
@@ -47,7 +55,7 @@
             const shine = document.createElement('i');
             shine.style.setProperty('--art', `url("${badge.art}")`);
             art.append(shine);
-        }
+        } else if (badge.rare) art.append(edgeLight(badge));
         title.textContent = badge.name;
         how.textContent = badge.how;
         words.append(title, how);
