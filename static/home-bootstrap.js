@@ -257,12 +257,12 @@
             const intro = window.bookshelfIntro;
             intro?.hold(firstScreen);
             const bulb = load(base + 'bulb-physics.js');
-            const core = load(base + 'script.js?v=4');
+            const core = load(base + 'script.js?v=5');
             const optional = (file, label) => load(base + file).catch(error => console.error(label, error));
             const sections = Promise.all([
                 bulb, core,
                 optional('creators-shelf.js?v=2', '[CreatorsBook]'),
-                core.then(() => optional('home-cat.js?v=3', '[Cat]')),
+                core.then(() => optional('home-cat.js?v=4', '[Cat]')),
                 optional('grid-bg.js?v=3', '[Grid]'),
                 optional('page-wheel.js?v=4', '[PageWheel]'),
                 optional('page2-narrative.js', '[PageNarrative]')
@@ -289,7 +289,7 @@
             mobileStarted = true;
             const pages = 'paperPages' in root.dataset
                 ? load(base + 'feature-pages.js').catch(error => console.error('Paper pages could not load:', error)) : undefined;
-            load(base + 'home-cat.js?v=3').catch(() => { /* The ordinary cat stays on the shelf. */ });
+            load(base + 'home-cat.js?v=4').catch(() => { /* The ordinary cat stays on the shelf. */ });
             mobileReady = Promise.resolve(pages).then(() => load(base + 'mobile-home.js?v=2')).catch(error => console.error('Mobile interactions could not start:', error));
         }
         revealMobile(mobileReady);

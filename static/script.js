@@ -200,6 +200,14 @@ bulbWrapper.addEventListener('keydown', event => {
  }
 });
 
+// The cat is waiting for the light to go off: one small swing shows where the switch is, and dies away by itself.
+window.addEventListener('bookshelf:bulbhint', () => {
+ // Never while someone is reaching for it.
+ if (reducedBulbMotion.matches || activePointer !== null || !isLightOn || bulbWrapper.matches(':hover')) return;
+ bulbPhysics.nudge(0.4);
+ startBulb();
+});
+
 function toggleLight() {
  setLight(!isLightOn);
 }

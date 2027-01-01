@@ -15,6 +15,7 @@
     const phone = {
         deck: cards, stage: 'position:fixed;inset:0;z-index:55', words: 56, type: 9, down: { air: .74, rise: 46 }, up: { air: .76, rise: 36 },
         lines: {
+            hello: ['Purr...'],
             arrive: ['I only serve my masters.', 'You again.', 'This better be about books.'],
             shelf: ['Everything is where it belongs. Now you are too.', 'Psst. Desktop is cooler.', 'Your seniors left you everything except excuses.',
                 'Other shelves hold books. This one holds your semester.', 'Four years of college. One shelf.'],
@@ -29,6 +30,7 @@
         // Under the after-hours veil, so the cat dims with the room; its words stay above it.
         deck: panel, stage: 'position:absolute;inset:0;z-index:25', words: 35, type: 12.5, down: { air: .88, rise: 64 }, up: { air: .9, rise: 52 },
         lines: {
+            hello: ['Purr...'],
             arrive: ['My masters gave me a bigger stage.', 'Back so soon?', 'You found me again.'],
             shelf: ['Seniors wrote it. I guard it.', 'One book here is not like the others.', 'One shelf. Every semester.'],
             joke: ['That\u2019s a mouse in your hand. Careful.', 'I chase mice. You chase deadlines.', 'Twenty tabs open. None of them notes.', 'Save your work. I walk on keyboards.'],
@@ -37,6 +39,8 @@
             order: ['Your cursor has no power here.', 'I\u2019m bored now.', 'I was leaving anyway.'],
             // Leading the way to the creators' book, once per visit.
             invite: ['Want to meet my masters? Switch off the light.'],
+            insist: ['The light. Not me.', 'That bulb up there. Click it.', 'I can wait. I have nine lives.'],
+            giveup: ['Fine. Stay in the light.'],
             find: ['See the book beside me? Open it.'],
             urge: ['Go on. It doesn\u2019t bite. I do.'],
             proud: ['Now you know who I serve.'],
@@ -414,7 +418,7 @@
         + '<p style="box-sizing:border-box;margin:0;padding:.9em 1.45em;font:500 1em/1.7 Inter,system-ui,sans-serif;letter-spacing:.125em;text-transform:uppercase;text-wrap:balance;color:#5A432D"></p>';
     const hairline = speech.querySelector('path'), words = speech.querySelector('p');
     const waiting = {};
-    let step = 0, hush = 0, pending = 0;
+    let step = 0, hush = 0, pending = 0, purr = null, talking = false;
 
     function choose(kind) {
         const list = window.bookshelfSeason?.lines[kind] || lines[kind]; // A festival may bring its own.
@@ -432,7 +436,15 @@
         return waiting[kind].shift();
     }
 
+    function calm() {
+        purr?.forEach(move => move.cancel());
+        purr = null;
+        speech.style.pointerEvents = 'none';
+    }
+
     function quiet() {
+        calm();
+        talking = false;
         clearTimeout(hush);
         speech.style.opacity = 0;
     }
@@ -453,26 +465,35 @@
         hairline.setAttribute('stroke', line);
     }
 
+    // The purr comes from right beside the cat, in the gap on its shelf, so newcomers know who it was.
     // Beside the cat on the cards. From the shelf, over the bookshelf on phones and to its left on wider screens.
     function say(kind, where) {
         const text = choose(kind), at = spot(where), unit = at.width / 280, card = where === 'card';
+        calm();
+        const near = kind === 'hello' && layout === desktop, type = near ? Math.max(9, Math.min(layout.type, (at.width * .78 - 8) / 6.4)) : layout.type, side = near ? .95 : 1.45;
         clearTimeout(hush);
         if (!speech.isConnected) page.append(speech);
         speech.style.transition = 'none';
         speech.style.opacity = 0;
         speech.style.position = layout === desktop ? 'absolute' : 'fixed';
-        speech.style.zIndex = layout.words; speech.style.fontSize = `${layout.type}px`;
+        speech.style.zIndex = layout.words; speech.style.fontSize = `${type}px`;
         tint();
+        if (near) hairline.setAttribute('stroke', '#4A3523'); // Dark enough to show against the wood.
         words.textContent = text;
+        if (kind === 'hello') { // Each dot on its own, so they can come and go.
+            words.textContent = text.replace(/\.+$/, '');
+            for (let i = 0; i < 3; i++) words.append(Object.assign(document.createElement('span'), { textContent: '.', style: 'display:inline-block' }));
+        }
         if (text === lines.arrive[0]) highlight(/masters\.?/.exec(text)[0]);
         // Wrapped text leaves its box too wide, so fit the box to the words.
+        words.style.padding = near ? `.5em ${side}em` : `.9em ${side}em`;
         words.style.width = 'max-content';
         words.style.maxWidth = `${layout.type * (card ? 23.8 : layout === desktop ? 19 : 18)}px`;
         const range = document.createRange();
         range.selectNodeContents(words);
-        const wide = Math.ceil(range.getBoundingClientRect().width + layout.type * 2.9) + 1;
+        const wide = Math.ceil(range.getBoundingClientRect().width + type * side * 2) + 1;
         words.style.width = `${wide}px`;
-        const high = words.offsetHeight, r = Math.min(layout.type * 1.67, high / 2), corner = `A${r} ${r} 0 0 1 `;
+        const high = words.offsetHeight, r = Math.min(type * 1.67, high / 2), corner = `A${r} ${r} 0 0 1 `;
         let x, y;
         if (card) {
             x = Math.min(at.x + 94 * unit, innerWidth - wide - 10); y = Math.min(at.y - 50 * unit - high / 2, at.y - high - 9);
@@ -480,6 +501,7 @@
         } else if (layout === desktop) {
             const shelf = document.querySelector('.hero-image img').getBoundingClientRect(), { left, top } = origin();
             x = shelf.left - left - wide - 22; y = Math.max(shelf.top - top + 4, at.y - 50 * unit - high / 2);
+            if (near) { x = at.x - 35 * unit - wide - 4; y = at.y - 60 * unit - high / 2; }
             // Stay clear of the heading on narrower screens.
             const heading = document.querySelector('.hero-text').getBoundingClientRect();
             if (x < heading.right - left && y + high > heading.top - top - 10) y = heading.top - top - 10 - high;
@@ -503,8 +525,10 @@
         speech.offsetWidth; // Start the fade from nothing.
         speech.style.transition = 'opacity .45s ease';
         speech.style.opacity = 1;
+        talking = true;
         const reading = 1300 + text.length * 48;
-        hush = setTimeout(quiet, reading + 600);
+        // The purr goes on until it is answered, and so does the word about the light.
+        if (kind !== 'hello' && !(asking && kind === 'invite')) hush = setTimeout(quiet, reading + 600);
         return reading;
     }
 
@@ -517,14 +541,23 @@
     // 1 leaps down; 2 speaks of the shelf; 3 jokes, then goes home; 4 refuses; 5 gives in and leaps; 6 has had enough,
     // sits a while and goes home. Then it starts over with other lines.
     function touch() {
+        met();
         if (guide === 'leading') { if (pointed) { say('urge', 'shelf'); lean(); } return; }
         if (pending || (trip && !settled)) return;
+        if (asking) {
+            // No jokes until the light is off. It insists three times, then lets them be.
+            const enough = ++asked > lines.insist.length;
+            if (enough) stopAsking();
+            say(enough ? 'giveup' : 'insist', 'card');
+            react();
+            return;
+        }
         const now = step;
         step = (step + 1) % 6;
         if (now === 0) { quiet(); leap(false); }
         else if (now === 1) {
             const invite = layout === desktop && guide === 'idle' && window.bookshelfSeason?.guide !== false && !invited && !dark() && book;
-            if (invite) invited = true;
+            if (invite) { invited = true; if (!knowsMasters()) ask(); }
             say(invite ? 'invite' : 'shelf', 'card');
             react();
         }
@@ -541,6 +574,33 @@
     const book = document.getElementById('creators-shelf-trigger');
     let guide = 'idle', invited = false, pointed = false, watch = 0, nudger = 0;
 
+    // Until someone has read the book once, the cat does not let go of the light: its words stay, they come back after
+    // scrolling or a sharper remark, and the bulb swings once to show where the switch is.
+    const MASTERS = 'bookshelf-cat-masters';
+    let asking = 0, asked = 0, swing = 0;
+    function knowsMasters() {
+        try { return Boolean(localStorage.getItem(MASTERS)); } catch { return false; }
+    }
+    function ask() {
+        asked = 0;
+        swing = performance.now() + 1500;
+        clearInterval(asking);
+        asking = setInterval(() => {
+            const now = performance.now(), y = spot('card').y + origin().top;
+            if (document.hidden || !trip || trip.right || !settled || y < 60 || y > innerHeight) return;
+            if (talking) rest = Math.max(rest, now + 500);
+            else if (now > rest) say('invite', 'card');
+            if (now > swing) {
+                swing = Infinity; // Once is enough.
+                window.dispatchEvent(new Event('bookshelf:bulbhint'));
+            }
+        }, 200);
+    }
+    function stopAsking() {
+        clearInterval(asking);
+        asking = 0;
+    }
+
     function lean() {
         picture.style.transformOrigin = '50% 81%';
         picture.animate([{ transform: 'none' }, { transform: 'skewX(9deg) scaleY(.985)', offset: .22 }, { transform: 'skewX(8deg) scaleY(.99)', offset: .68 }, { transform: 'none' }],
@@ -549,6 +609,7 @@
 
     function lead() {
         guide = 'leading'; pointed = false;
+        stopAsking();
         clearTimeout(pending); pending = 0;
         quiet();
         if (!trip) button.hidden = false;
@@ -619,6 +680,43 @@
         button.hidden = reduced.matches;
     }
 
+    // Newcomers take the cat for a picture, so it sits there purring until they click it for the first time.
+    const MEMORY = 'bookshelf-cat-met';
+    let greeting = 0, rest = 0;
+    function met() {
+        clearInterval(greeting);
+        try { localStorage.setItem(MEMORY, '1'); } catch { /* Then it purrs again next time. */ }
+    }
+
+    // Only while the cat can be seen sitting on its shelf, with nothing in front of it and the page at rest.
+    function canPurr() {
+        const box = picture.getBoundingClientRect(), x = box.left + box.width * .52, y = box.top + box.height / 2;
+        return performance.now() > rest && !trip && !step && guide === 'idle' && !dark() && y > 0 && y < innerHeight && seat.contains(document.elementFromPoint(x, y));
+    }
+
+    function greet() {
+        try { if (localStorage.getItem(MEMORY)) return; } catch { /* It cannot remember, so it purrs. */ }
+        if (reduced.matches) return;
+        rest = performance.now() + 2500;
+        greeting = setInterval(() => {
+            if (document.hidden || canPurr() === Boolean(purr)) return;
+            if (purr) { quiet(); return; }
+            say('hello', 'shelf');
+            speech.style.pointerEvents = 'auto'; speech.style.cursor = 'pointer';
+            picture.style.transformOrigin = '50% 81%';
+            // One dot, two, three, and again. The word only sways a little, and the body rises and falls as it purrs.
+            const soft = { iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' }, hidden = { opacity: 0, transform: 'translateY(.18em)' }, shown = { opacity: 1, transform: 'none' };
+            purr = [
+                picture.animate({ transform: ['none', 'scale(1.008, 1.03)'] }, { ...soft, duration: 1050 }),
+                words.animate({ transform: ['translateX(-.6px) rotate(-.5deg)', 'translateX(.6px) rotate(.5deg)'] }, { ...soft, duration: 1050 }),
+                ...[...words.children].slice(1).map((dot, i) => dot.animate(
+                    [{ ...hidden, offset: 0 }, { ...hidden, offset: .25 + i * .25 }, { ...shown, offset: .36 + i * .25 }, { ...shown, offset: .92 }, { ...hidden, offset: 1 }],
+                    { duration: 2100, iterations: Infinity }))
+            ];
+        }, 250);
+    }
+    speech.addEventListener('click', () => { if (purr) touch(); });
+
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-label', 'Cat');
@@ -642,7 +740,7 @@
         if (trip && !document.hidden) frame = requestAnimationFrame(tick);
     });
     window.addEventListener('resize', () => { quiet(); if (trip) place(); });
-    const reset = () => { clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
+    const reset = () => { stopAsking(); clearTimeout(pending); pending = step = 0; quiet(); sweep(); home(); arrange(); };
     mobile.addEventListener('change', reset);
     reduced.addEventListener('change', reset);
     // The still picture on the shelf wears whatever the season brings, such as glasses at exam time.
@@ -667,12 +765,17 @@
     window.addEventListener('bookshelf:lightchange', event => { tint(); follow(event.detail.on); });
     window.addEventListener('bookshelf:creatorschange', event => {
         quiet();
+        if (event.detail.active) try { localStorage.setItem(MASTERS, '1'); } catch { /* Then it asks again next time. */ }
         if (!event.detail.active || guide !== 'leading') return;
         guide = 'reading';
         clearInterval(watch); clearTimeout(nudger);
     });
     // The words are not carried along with the page.
-    window.addEventListener('scroll', () => { if (layout === desktop) quiet(); }, { passive: true });
+    window.addEventListener('scroll', () => {
+        if (layout === desktop || purr) quiet();
+        rest = Math.max(rest, performance.now() + 500);
+    }, { passive: true });
     arrange();
     home();
+    Promise.resolve(window.bookshelfLoader?.finished).then(greet);
 })();
