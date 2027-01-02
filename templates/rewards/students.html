@@ -1,0 +1,37 @@
+{% extends 'rewards/layout.html' %}
+{% from 'rewards/macros.html' import thumb, course %}
+{% set tab = 'students' %}
+{% set page_title = 'Banners & badges' %}
+{% set page_description = 'Find a student to see everything they have, and give or remove anything.' %}
+
+{% block reward_content %}
+<section class="surface" aria-labelledby="studentsHeading">
+    <div class="surface-heading"><h2 id="studentsHeading">Students</h2></div>
+    <form method="get" class="table-toolbar" role="search">
+        <label class="search-input"><span class="sr-only">Search students</span>{{ icon('search', 17) }}<input type="search" name="q" value="{{ search }}" maxlength="200" placeholder="Name, CRN, URN or email"></label>
+        <button type="submit" class="secondary">Search</button>
+        {% if search %}<a class="quiet" href="{{ url_for('admin_reward_students') }}">Clear</a>{% endif %}
+        <span class="result-count">{{ students|length }} student{{ '' if students|length == 1 else 's' }}</span>
+    </form>
+    {% if students %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Students">
+        <table class="data-table reward-students">
+            <thead><tr><th scope="col">Student</th><th scope="col">Course</th><th scope="col">Given by you or a gift</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+            <tbody>
+            {% for student in students %}
+            <tr>
+                <td><a class="file-link" href="{{ url_for('admin_reward_student', user_id=student.id) }}">{{ student.name }}</a><small class="cell-note">{{ 'CRN ' ~ student.crn if student.crn else 'No CRN' }}{% if student.is_banned %} · Banned{% endif %}</small></td>
+                <td>{{ course(student) }}</td>
+                <td><span class="reward-thumbs">{% for (kind, key), has in given.changes.get(student.id, {}).items() if has and given.item(kind, key) %}{{ thumb(given.item(kind, key)) }}{% else %}<span class="muted">—</span>{% endfor %}</span></td>
+                <td><a class="secondary" href="{{ url_for('admin_reward_student', user_id=student.id) }}" aria-label="Manage {{ student.name }}">Manage</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if students|length == limit %}<p class="list-footnote">Showing the first {{ limit }} matches. Search to find a specific student.</p>{% endif %}
+    {% else %}
+    <p class="empty-state">{{ 'No students match your search.' if search else 'No registered students yet.' }}</p>
+    {% endif %}
+</section>
+{% endblock %}

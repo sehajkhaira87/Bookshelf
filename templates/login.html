@@ -33,6 +33,7 @@
                     <h1>Welcome back</h1>
                     <p class="login-subtext">Enter your CRN and password to pick up right where you left off.</p>
 
+                    {% include 'rewards/gift-sign-in.html' %}
                     <div id="login-feedback" class="login-feedback" role="alert">
                         {% for category, message in get_flashed_messages(with_categories=true) %}
                             <div class="login-alert login-alert--{{ category }}">{{ message }}</div>

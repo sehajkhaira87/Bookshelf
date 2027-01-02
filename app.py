@@ -16,6 +16,9 @@ from contribution_upload import MAX_CONTRIBUTION_PHOTOS, ContributionUploadError
 import hall_of_fame
 import ldap_auth
 import library_search
+import rewards
+import rewards_service
+from rewards_routes import claim_after_sign_in, load_rewards, register_routes as register_reward_routes, uploaded_art
 from communications_routes import register_routes as register_communications_routes
 from role_access import current_actor_email, is_administrator, profile_roles, ROLE_LABELS
 from role_routes import register_routes as register_role_routes
@@ -223,6 +226,10 @@ if check_connection() and create_tables():
     except Exception:
         app.logger.exception('Could not initialize announcements and notifications')
     try:
+        rewards_service.create_schema()
+    except Exception:
+        app.logger.exception('Could not initialize given banners, badges and gift links')
+    try:
         create_admin_user_schema()
     except AdminUserServiceError:
         app.logger.exception("Could not initialize user moderation tables")
@@ -296,8 +303,8 @@ def uses_ldap_student_profile(user):
     return provider == 'ldap'
 
 
-def _login_response(destination, *, error=None, status=200):
-    target = url_for(destination)
+def _login_response(destination, *, error=None, status=200, **values):
+    target = url_for(destination, **values)
     if request.accept_mimetypes.best == 'application/json':
         if error:
             return jsonify(error=error), status
@@ -394,6 +401,9 @@ def login():
     if directory_name:
         session['user']['ldap_display_name'] = directory_name
     log_event('auth.login_succeeded', provider=provider)
+    gift_code = claim_after_sign_in(user)
+    if gift_code:
+        return _login_response('gift_page', code=gift_code)
     return _login_response('dashboard')
 
 
@@ -607,11 +617,15 @@ def student_profile():
     except Exception:
         app.logger.exception('Could not load streak banners')
         streak = {'best': 0, 'shown': 0}
+    given = load_rewards([account['id']])
+    owned, banners = given.owned(account['id'], earned or (), streak['best'])
     response = app.make_response(render_template(
         'student-profile.html', account=account, user=session['user'], hall=hall,
         rank=hall_of_fame.rank_text(hall, hall['me']) if hall else None, year=hall_of_fame.year(account.get('semester_no')),
-        earned=earned, progress=mine['progress'] if mine else {}, streak=streak,
-        banner=badges.worn_banner(account['banner'], earned or (), streak['best']),
+        earned=None if earned is None else owned, streak=streak, banners=banners,
+        progress={**mine['progress'], **dict.fromkeys(given.removed(account['id'], 'badge'), rewards.REMOVED)} if mine else {},
+        removed=given.removed(account['id'], 'banner'), uploaded=uploaded_art(given, owned | banners),
+        banner=account['banner'] if account['banner'] in banners else '',
         can_change_password=not uses_ldap_student_profile(session['user'])))
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -627,8 +641,8 @@ def new_badges():
         waiting = badge_films.unseen(account['id'], normalize_email(account['email']), app.config['ADMIN_EMAILS'])
     except Exception:
         app.logger.exception('Could not look for new badges')
-        waiting = []
-    response = jsonify(badges=waiting)
+        waiting = {'badges': [], 'given': []}
+    response = jsonify(waiting)
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -664,20 +678,18 @@ def save_student_course():
 @app.route('/profile/banner', methods=['POST'])
 @csrf_protected
 def save_student_banner():
-    """Save a free or unlocked banner, or none for the plain profile."""
+    """Save a banner the student has, or none for the plain profile."""
     account = _signed_in_student()
     if account is None:
         return jsonify(message='Please sign in again.'), 401
     chosen = request.form.get('banner', '')
-    if streaks.banner_level(chosen):
-        if not badges.worn_banner(chosen, (), streaks.banners(account['id'])['best']):
-            return jsonify(message='You have not unlocked this banner yet.'), 403
-    elif chosen and chosen not in badges.FREE_BANNERS:
-        hall = _leaderboard(normalize_email(account['email']))
-        if not hall or not hall['my_badges']:
-            return jsonify(message='Your badges could not be checked. Please try again.'), 503
-        if not badges.worn_banner(chosen, hall['my_badges']['earned']):
-            return jsonify(message='You have not unlocked this banner yet.'), 403
+    try:
+        allowed = not chosen or rewards_service.has(account, 'banner', chosen, app.config['ADMIN_EMAILS'])
+    except Exception:
+        app.logger.exception('Could not check a banner')
+        return jsonify(message='Your badges could not be checked. Please try again.'), 503
+    if not allowed:
+        return jsonify(message='You have not unlocked this banner yet.'), 403
     if not save_banner(account['id'], chosen):
         return jsonify(message='Your banner could not be saved. Please try again.'), 503
     return jsonify(message='Saved')
@@ -1412,8 +1424,10 @@ def _leaderboard(viewer=None):
     except Exception:
         # The ranking is still useful without the holding times and badges.
         app.logger.exception('Could not work out the Hall of Fame holding times and badges')
-    hall = hall_of_fame.build(leaders, holding, now, standings, viewer)
+    given = load_rewards([leader['user_id'] for leader in leaders])
+    hall = hall_of_fame.build(leaders, holding, now, standings, viewer, given)
     students = [spot['winner'] for spot in hall['podium'] if spot['winner']] + hall['others']
+    hall['uploaded'] = uploaded_art(given, {key for student in students for key in (student['banner'], *student['badges'])})
     hall['me'] = next((student for student in students if student['me']), None)
     hall['my_badges'] = standings[viewer] if standings is not None and viewer else None
     return hall
@@ -2064,6 +2078,7 @@ register_role_routes(app, admin_required, csrf_protected, ADMIN_EMAILS)
 register_user_manager_routes(app, csrf_protected, ADMIN_EMAILS)
 register_contribution_review_routes(app, admin_required, csrf_protected, contribution_page, _serve_resource_file)
 register_ui_editor_routes(app, admin_required, csrf_protected)
+register_reward_routes(app, admin_required, csrf_protected, _signed_in_student)
 register_admin_log_routes(app, admin_required)
 
 

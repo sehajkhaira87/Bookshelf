@@ -14,6 +14,12 @@
         ['100', 'Legend', '100 contributions', true],
     ].map(([key, name, how, rare = false]) => ({ key, name, how, rare, art: new URL(`${key}.${rare ? 'webp' : 'svg'}?v=1`, folder).href }));
 
+    // Badges that administrators uploaded come from the server with their own pictures.
+    const add = items => items.filter(item => item.kind === 'badge').forEach(item => {
+        const known = BADGES.findIndex(badge => badge.key === item.key);
+        BADGES.splice(known < 0 ? BADGES.length : known, 1, { ...item, how: item.about });
+    });
+
     const picture = badge => {
         const image = document.createElement('img');
         image.src = badge.art;
@@ -31,10 +37,10 @@
 
     // Returns one button per badge: all nine for your own profile, only the earned ones for anyone else.
     function buttons({ earned, mine, pick }) {
-        return BADGES.filter(badge => mine || earned.includes(badge.key)).map((badge, index) => {
+        return BADGES.filter(badge => mine && !badge.custom || earned.includes(badge.key)).map((badge, index) => {
             const button = document.createElement('button'), locked = !earned.includes(badge.key);
             button.type = 'button';
-            button.className = `badge-button${badge.rare ? ' is-rare' : ''}${locked ? ' is-locked' : ''}`;
+            button.className = `badge-button${badge.rare ? ' is-rare' : ''}${badge.custom ? ' is-custom' : ''}${locked ? ' is-locked' : ''}`;
             button.style.setProperty('--n', index);
             button.setAttribute('aria-label', badge.name + (locked ? ', not earned yet' : ''));
             button.append(picture(badge));
@@ -68,5 +74,5 @@
         return box;
     }
 
-    window.BookshelfBadges = { buttons, detail, find: key => BADGES.find(badge => badge.key === key) };
+    window.BookshelfBadges = { add, buttons, detail, find: key => BADGES.find(badge => badge.key === key) };
 })();

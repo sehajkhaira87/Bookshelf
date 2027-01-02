@@ -88,6 +88,7 @@
                             </form>
                         </details>
                         {% if student.email|trim|lower not in config.ADMIN_EMAILS %}
+                        <p class="row-details"><a class="text-link" href="{{ url_for('admin_reward_student', user_id=student.id) }}">Banners & badges {{ icon('arrow', 14) }}</a></p>
                         {% set points = student.contribution_points|default(0) %}
                         <details class="row-details"><summary>Contribution points · {{ points }}</summary>
                             <form class="inline-form" action="{{ url_for('admin_contribution_points', user_id=student.id) }}" method="post">

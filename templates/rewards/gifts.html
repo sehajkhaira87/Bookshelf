@@ -1,0 +1,34 @@
+{% extends 'rewards/layout.html' %}
+{% from 'rewards/macros.html' import thumb, gift_state, claimed, gift_time %}
+{% set tab = 'gifts' %}
+{% set page_title = 'Banners & badges' %}
+{% set page_description = 'Share gift links, decide what each student has, and upload your own.' %}
+
+{% block page_actions %}<a class="primary" href="{{ url_for('admin_new_gift') }}">{{ icon('plus', 17) }} New gift link</a>{% endblock %}
+
+{% block reward_content %}
+<div id="giftLists" data-live data-refresh="15">
+{% for heading, gifts in (('Active links', running), ('Finished', finished)) %}
+{% if gifts or loop.first %}
+<section class="surface gift-list" aria-label="{{ heading }}">
+    <div class="surface-heading"><h2>{{ heading }}</h2>{% if gifts %}<span class="muted">{{ gifts|length }}</span>{% endif %}</div>
+    {% for gift in gifts %}
+    <article class="gift-row">
+        {{ thumb(gift.item) if gift.item else '<span class="reward-thumb"></span>'|safe }}
+        <div class="gift-name"><h3><a href="{{ url_for('admin_gift', gift_id=gift.id) }}">{{ gift.title }}</a></h3><small>{{ gift.item.label if gift.item else 'Unknown item' }}</small></div>
+        {{ gift_state(gift) }}
+        {{ claimed(gift) }}
+        <div class="gift-time">{{ gift_time(gift) }}</div>
+        <button type="button" class="secondary" data-copy="{{ gift_link(gift) }}">Copy link</button>
+    </article>
+    {% else %}
+    <div class="reward-empty">
+        <p><strong>No active gift links.</strong> Make a link, share it, and students claim a banner or badge by signing in.</p>
+        <a class="secondary" href="{{ url_for('admin_new_gift') }}">New gift link</a>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+{% endfor %}
+</div>
+{% endblock %}

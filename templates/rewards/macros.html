@@ -1,0 +1,54 @@
+{% macro thumb(item) -%}
+<span class="reward-thumb is-{{ item.kind }}"><img src="{{ item|reward_art }}" alt=""></span>
+{%- endmacro %}
+
+{% macro gift_state(gift) -%}
+{% set label, tone = GIFT_STATUS[gift.status] %}
+<span class="state{{ ' state-' ~ tone if tone }}">{{ label }}</span>
+{%- endmacro %}
+
+{% macro claimed(gift) -%}
+<span class="gift-claimed"><span><strong>{{ '{:,}'.format(gift.claimed) }}</strong>{% if gift.max_claims %} of {{ '{:,}'.format(gift.max_claims) }}{% endif %} claimed</span>
+{% if gift.max_claims %}<meter min="0" max="{{ gift.max_claims }}" value="{{ gift.claimed }}" aria-hidden="true"></meter>{% endif %}</span>
+{%- endmacro %}
+
+{% macro gift_time(gift) -%}
+{% if gift.status == 'scheduled' %}Starts {{ gift.starts_at|india_time }}<small>{{ gift.starts_at|time_from(gift.read_at) }}</small>
+{% elif gift.ends_at %}{{ 'Ended' if gift.ends_at <= gift.read_at else 'Ends' }} {{ gift.ends_at|india_time }}<small>{{ gift.ends_at|time_from(gift.read_at) }}</small>
+{% else %}No end date{% endif %}
+{%- endmacro %}
+
+{# A banner as it looks on a profile, or a badge at full size. Scripts draw the moving version over the still picture. #}
+{% macro stage(item, initial='B', drawn={}) -%}
+<div class="reward-stage is-{{ item.kind }}" data-draw="{{ item.key }}" data-kind="{{ item.kind }}" data-uploaded="{{ drawn.values()|list|tojson|forceescape }}">
+    <img src="{{ item|reward_art('full') }}" alt="">
+    {% if item.kind == 'banner' %}<span class="reward-initial" aria-hidden="true">{{ initial }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro course(student) -%}
+{{ student.department|upper if student.department else '—' }}{% if student.semester_no %} · Sem {{ student.semester_no }}{% endif %}
+{%- endmacro %}
+
+{# Limits and dates, shared by the new gift form and the edit form. #}
+{% macro gift_fields(title, message, limit, starts, ends, prefix='gift') -%}
+<label>Title<input name="title" maxlength="80" required value="{{ title }}" data-preview="title"></label>
+<label><span>Message <small>Optional</small></span><textarea name="message" maxlength="500" rows="3" data-preview="message" placeholder="e.g. Thank you for a great Tech Fest!">{{ message }}</textarea></label>
+<div class="gift-rule">
+    <label for="{{ prefix }}Limit">How many students can claim it?</label>
+    <input id="{{ prefix }}Limit" name="limit" type="number" min="1" max="100000" step="1" inputmode="numeric" value="{{ limit }}" placeholder="No limit" aria-describedby="{{ prefix }}LimitHelp">
+    <small id="{{ prefix }}LimitHelp">Leave this empty for no limit. Each student can claim once.</small>
+</div>
+<div class="gift-rule">
+    <label for="{{ prefix }}Ends">When does it end?</label>
+    <input id="{{ prefix }}Ends" name="ends" type="datetime-local" value="{{ ends }}" aria-describedby="{{ prefix }}EndsHelp">
+    <div class="gift-quick" data-for="{{ prefix }}Ends" hidden>
+        {% for days, label in ((1, '1 day'), (3, '3 days'), (7, '1 week'), (30, '30 days')) %}<button type="button" data-days="{{ days }}">{{ label }}</button>{% endfor %}<button type="button" data-days="">No end date</button>
+    </div>
+    <small id="{{ prefix }}EndsHelp">India time. Leave this empty to keep the link open.</small>
+</div>
+<details class="gift-later"{% if starts %} open{% endif %}><summary>Start later</summary>
+    <label>Starts<input name="starts" type="datetime-local" value="{{ starts }}"></label>
+    <small>Students who open the link early see when the gift opens.</small>
+</details>
+{%- endmacro %}

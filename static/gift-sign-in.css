@@ -1,0 +1,5 @@
+.gift-waiting { display: flex; width: 100%; align-items: center; gap: 14px; margin: 0 0 18px; padding: 11px 16px 11px 0; border: 1px solid #ECE0C6; border-radius: 14px; background: #FDF8EC; color: #7A6A50; font-size: 12.5px; line-height: 1.45; text-align: left; overflow: hidden; }
+.gift-waiting img { flex: none; width: 112px; filter: drop-shadow(0 2px 3px rgb(30 22 10 / 0.22)); }
+.gift-waiting.is-badge { padding-left: 14px; }
+.gift-waiting.is-badge img { width: 46px; height: 46px; object-fit: contain; }
+.gift-waiting strong { display: block; color: #2B241A; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }

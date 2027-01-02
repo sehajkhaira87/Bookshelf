@@ -30,6 +30,7 @@
                      ('approvals', 'Contribution approvals', 'upload', url_for('admin_contribution_approvals')),
                      ('removals', 'Removal requests', 'paper', url_for('admin_removal_requests'))]),
         ('Community', [('users', 'Students', 'users', url_for('admin_dashboard', panel='users')),
+                       ('rewards', 'Banners & badges', 'gift', url_for('admin_rewards')),
                        ('communications', 'Notices & notifications', 'bell', url_for('admin_communications')),
                        ('roles', 'Role assignments', 'roles', url_for('admin_roles'))])
     ] %}

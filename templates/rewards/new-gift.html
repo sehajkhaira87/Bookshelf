@@ -1,0 +1,33 @@
+{% extends 'rewards/layout.html' %}
+{% from 'rewards/macros.html' import gift_fields %}
+{% set tab = 'gifts' %}
+{% set page_title = 'New gift link' %}
+{% set page_description = 'Choose a banner or badge. Students who open the link and sign in get it on their account.' %}
+
+{% block reward_content %}
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<form class="reward-columns" method="post" action="{{ url_for('admin_new_gift') }}" id="giftForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <section class="surface" aria-labelledby="chooseHeading">
+        <div class="surface-heading"><h2 id="chooseHeading">What are you giving?</h2><a class="text-link" href="{{ url_for('admin_reward_upload', next='gift') }}">{{ icon('upload', 15) }} Upload a new one</a></div>
+        <div class="reward-picker">
+            {% for title, items in groups %}
+            <fieldset><legend>{{ title }}</legend>
+                <div class="reward-choices">
+                {% for item in items %}
+                    <label class="reward-choice is-{{ item.kind }}"><input type="radio" name="item" value="{{ item.kind }}:{{ item.key }}" required{% if item == chosen %} checked{% endif %} data-name="{{ item.label }}"><img src="{{ item|reward_art }}" alt="" loading="lazy" decoding="async"><span>{{ item.name }}</span></label>
+                {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+        </div>
+    </section>
+    <section class="surface gift-details" aria-labelledby="detailsHeading">
+        <div class="surface-heading"><h2 id="detailsHeading">Details</h2></div>
+        <div class="reward-form">
+            {{ gift_fields(values.get('title', 'A gift for you'), values.get('message', ''), values.get('limit', ''), values.get('starts', ''), values.get('ends', '')) }}
+            <button class="primary" type="submit">Make gift link</button>
+        </div>
+    </section>
+</form>
+{% endblock %}

@@ -35,6 +35,9 @@
     }
 
     function draw() {
+        const uploaded = JSON.parse(hall.querySelector('.hall-podium')?.dataset.uploaded || '[]');
+        BookshelfBadges.add(uploaded);
+        BookshelfBanners.add(uploaded);
         hall.querySelectorAll('.hall-wreath').forEach(holder => {
             holder.innerHTML = wreath(holder.dataset.place, !holder.closest('.is-open'));
         });

@@ -42,17 +42,20 @@ def create_schema(admin_emails):
 
 
 def unseen(user_id, email, admin_emails):
-    """Return the rare badges this student has earned but not watched yet, biggest first."""
+    """Return the rare badges this student has but has not watched yet, biggest first, and which of them were given."""
     with closing(connect()) as connection, transaction(connection) as cur:
         cur.execute('SELECT badge FROM badge_films_seen WHERE user_id = %s OR user_id IS NULL', (user_id,))
         seen = {row['badge'] for row in cur.fetchall()}
         if READY not in seen or seen.issuperset(RARE):
-            return []
+            return {'badges': [], 'given': []}
+        cur.execute("SELECT item, given FROM student_rewards WHERE user_id = %s AND kind = 'badge'", (user_id,))
+        changed = {row['item']: bool(row['given']) for row in cur.fetchall()}
         # Most students have not uploaded anything, so they never wait for the full history.
         cur.execute('SELECT 1 FROM resources WHERE LOWER(TRIM(uploaded_by)) = %s LIMIT 1', (email,))
-        if not cur.fetchone():
-            return []
-    return [badge for badge in _rare_badges(admin_emails).get(email, ()) if badge not in seen]
+        uploaded = cur.fetchone()
+    earned = _rare_badges(admin_emails).get(email, ()) if uploaded else ()
+    waiting = [badge for badge in RARE if badge not in seen and changed.get(badge, badge in earned)]
+    return {'badges': waiting, 'given': [badge for badge in waiting if badge not in earned]}
 
 
 def mark_seen(user_id, watched):

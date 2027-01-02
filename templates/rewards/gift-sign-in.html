@@ -1,0 +1,6 @@
+{# Above the sign-in form, for someone who came from a gift link. #}
+{% set gift = waiting_gift() %}
+{% if gift %}
+<link rel="stylesheet" href="{{ url_for('static', filename='gift-sign-in.css', v='1') }}">
+<p class="gift-waiting is-{{ gift.kind }}"><img src="{{ gift.item|reward_art }}" alt=""><span>Sign in to claim<strong>{{ gift.item.label }}</strong></span></p>
+{% endif %}

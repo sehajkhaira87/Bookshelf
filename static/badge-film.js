@@ -84,11 +84,11 @@
     async function start() {
         const response = await fetch(box.dataset.url, { cache: 'no-store' });
         if (!response.ok) return;
-        const { badges } = await response.json();
+        const { badges, given } = await response.json();
         if (!badges.length) return;
         const [key, ...others] = badges, [words, colour] = WORDS[key], name = BookshelfBadges.find(key).name;
         box.querySelector('h2').textContent = name;
-        box.querySelector('p').textContent = words;
+        box.querySelector('p').textContent = given.includes(key) ? 'Given to you by Bookshelf' : words;
         box.style.setProperty('--line', colour);
         box.querySelector('.film-also').replaceChildren(...others.map(other => {
             const { name: also, art } = BookshelfBadges.find(other), item = document.createElement('span'), image = document.createElement('img');

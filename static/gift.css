@@ -1,0 +1,60 @@
+/* The public page behind a gift link. */
+@font-face { font-family: "Newsreader"; src: url("font/newsreader-latin.woff2") format("woff2"); font-weight: 300 400; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("font/inter-latin-variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+*, *::before, *::after { box-sizing: border-box; }
+.gift-page { display: grid; place-items: center; align-content: center; gap: 18px; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 32px 18px; overflow-x: hidden; background: radial-gradient(60rem 42rem at 50% 38%, #3a2812, #1b120a 55%, #0f0b08); color: #2b241a; font: 15px/1.6 "Inter", -apple-system, BlinkMacSystemFont, sans-serif; }
+.gift-page p, .gift-page h1 { margin: 0; }
+.gift-preview { max-width: 430px; color: #d9c7a4; font-size: 13px; text-align: center; }
+.gift-preview a { color: #f2c14e; white-space: nowrap; }
+.gift-card { position: relative; width: 100%; max-width: 430px; padding: 0 0 30px; border-radius: 28px; background: #fffdf9; box-shadow: 0 40px 100px rgb(0 0 0 / .55), 0 0 0 1px rgb(242 193 78 / .1); text-align: center; }
+.gift-logo { display: block; margin: 0 auto; padding-top: 34px; box-sizing: content-box; }
+
+/* The banner runs in from the card's edge with a photo on it, as it does on a profile. */
+.reward-stage { position: relative; }
+.reward-stage.is-banner { aspect-ratio: 332 / 150; clip-path: inset(-60px -40px -60px 0); }
+.reward-stage.is-banner > img { position: absolute; top: 14%; left: 0; width: calc(100% - 2px); }
+.gift-art .is-banner .banner-strip { top: 20%; }
+.gift-art .is-banner .banner-strip.is-rare { top: 13%; }
+.reward-initial { position: absolute; top: 58%; left: 24%; display: grid; place-items: center; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: #1a130d; color: #f2c14e; box-shadow: 0 0 0 3px #d9dde4, 0 0 0 4px #5d6470, 0 5px 14px rgb(4 8 18 / .6); font-size: 33px; font-weight: 600; }
+.reward-initial:empty::before { content: ""; width: 40px; height: 40px; background: #f2c14e; -webkit-mask: var(--gift) center / contain no-repeat; mask: var(--gift) center / contain no-repeat; --gift: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 11v10h16V11M2.500 7h19v4h-19zM12 7v14M12 7C10.500 3.500 8.500 2 7 2.800 5 4 6 7 9 7zm0 0c1.500-3.500 3.500-5 5-4.200C19 4 18 7 15 7z'/%3E%3C/svg%3E"); }
+.reward-stage.is-badge { display: grid; place-items: center; height: 232px; padding-top: 30px; }
+.reward-stage.is-badge :is(img, .badge-art) { width: 176px; height: 176px; object-fit: contain; }
+.reward-stage.is-badge::before { content: ""; position: absolute; top: 20%; width: 250px; height: 200px; background: radial-gradient(closest-side, rgb(226 181 84 / .26), transparent); }
+.is-closed { filter: grayscale(.9) brightness(1.06); opacity: .55; }
+
+.gift-words { display: grid; gap: 10px; padding: 20px 34px 0; }
+.gift-words h1 { font: 350 34px/1.12 "Newsreader", Georgia, serif; letter-spacing: -.025em; overflow-wrap: anywhere; text-wrap: balance; }
+.gift-words p { color: #655a49; overflow-wrap: anywhere; }
+.gift-words strong { color: #2b241a; font-weight: 600; }
+.gift-message { white-space: pre-line; }
+.gift-page .gift-item { margin-top: 2px; color: #7a5517; font-weight: 600; }
+.gift-item small { display: block; color: #8a7c66; font-size: 13px; font-weight: 400; }
+.gift-page .gift-news { text-wrap: balance; margin-top: 2px; color: #2b241a; font-weight: 500; }
+.gift-news span { display: block; margin-top: 2px; color: #7a5517; font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.gift-news span:empty { display: none; }
+.gift-actions { display: grid; gap: 4px; margin-top: 24px; padding: 0 34px; }
+.gift-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 12px 22px; border: 0; border-radius: 99px; background: #241a11; color: #fffaf0; font: 600 15px/1.3 "Inter", sans-serif; text-decoration: none; cursor: pointer; transition: background .2s, transform .2s; }
+.gift-button span { color: #f2c14e; transition: transform .25s cubic-bezier(.2, .9, .25, 1); }
+.gift-button:hover { background: #3a2a1b; }
+.gift-button:hover span { transform: translateX(4px); }
+.gift-button:active { transform: scale(.985); }
+.gift-button:disabled { opacity: .55; cursor: default; }
+.gift-link { justify-self: center; padding: 11px 14px; color: #6b4b16; font-size: 14px; font-weight: 500; text-decoration: none; }
+.gift-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.gift-page :is(a, button):focus-visible { outline: 2px solid #b4842a; outline-offset: 3px; }
+.gift-terms { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 16px; margin-top: 16px !important; padding: 0 26px; color: #75684f; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gift-terms strong { color: #2b241a; }
+.gift-terms em { font-style: normal; }
+.gift-terms em:not(:empty)::before { content: " · "; }
+
+.gift-fleck { position: fixed; z-index: 3; top: 0; left: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .gift-card { animation: gift-card .9s cubic-bezier(.2, .9, .25, 1) both; }
+    .gift-words, .gift-actions, .gift-terms { animation: gift-words .8s .25s cubic-bezier(.2, .9, .25, 1) both; }
+}
+@keyframes gift-card { from { opacity: 0; transform: translateY(26px) scale(.985); } }
+@keyframes gift-words { from { opacity: 0; transform: translateY(10px); } }
+@media (max-width: 420px) {
+    .gift-words, .gift-actions { padding-inline: 22px; }
+    .gift-words h1 { font-size: 30px; }
+}
