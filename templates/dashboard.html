@@ -8,7 +8,7 @@
     <title>Dashboard — Bookshelf</title>
     
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='13') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='14') }}">
     {% include 'mobile-select-assets.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='contributor-badges.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
@@ -339,6 +339,7 @@
     <script defer src="{{ url_for('static', filename='student-profile.js', v='11') }}"></script>
     <script defer src="{{ url_for('static', filename='badge-film.js', v='1') }}"></script>
     <script defer src="{{ url_for('static', filename='streak.js', v='1') }}"></script>
+    <script defer src="{{ url_for('static', filename='contribution-light.js', v='2') }}"></script>
 
     <script>
         console.log("1. Script section reached!");

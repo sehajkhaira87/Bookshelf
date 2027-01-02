@@ -190,6 +190,12 @@ body.dark-mode .pyq-archive-card { background: #30251a; color: #f4efe3; border-c
     color: #F2C14E;
 }
 
+/* The sunlight behind Contribution is drawn by contribution-light.js. */
+@media (min-width: 821px) {
+    .nav-item.has-light { position: relative; isolation: isolate; color: #F8EBCD; }
+    .nav-item.has-light canvas { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+}
+
 .text-danger {
     color: #E8879B;
 }
