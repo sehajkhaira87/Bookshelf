@@ -1,5 +1,5 @@
 // A still patch of sunlight on the laptop menu's Contribution button. Specks of dust glide through it from left to right
-// and light up while they cross. Phones, and browsers without WebGL, keep the plain button.
+// and light up while they cross. Phones, even turned sideways, and browsers without WebGL keep the plain button.
 (() => {
     'use strict';
     const button = document.querySelector('.sidebar-nav .nav-item[aria-label="Contribution"]');
@@ -29,7 +29,7 @@ void main() {
     float seen = clamp(light * .88 + (grain(gl_FragCoord.xy) - .5) / 190., 0., 1.); // The grain keeps soft light from showing bands.
     gl_FragColor = vec4(tone * seen, seen);
 }`;
-    const laptop = matchMedia('(min-width: 821px)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const laptop = matchMedia('(min-width: 821px) and (hover: hover) and (pointer: fine)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
     let canvas = null, gl = null, place = {}, frame = 0, over = false, lift = 0;
 
     function prepare() {
