@@ -53,6 +53,7 @@ gsap.ticker.lagSmoothing(0);
 const bulbEl = document.querySelector('.bulb');
 const bulbWrapper = document.querySelector('.bulb-wrapper');
 const heroEl = document.querySelector('.hero');
+const shelfEl = document.querySelector('.hero-image'), menuEl = document.querySelector('.nav-links');
 const ropeCanvas = document.getElementById('rope-canvas');
 const ropeCtx = ropeCanvas.getContext('2d');
 const reducedBulbMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -123,7 +124,10 @@ function refreshBulbGeometry() {
   stopBulb();
   return;
  }
- anchorX = heroEl.clientWidth * 0.60;
+ // Where the shelf is smaller than the page's width allows, the bulb moves along with its edge, but never onto the menu.
+ const across = heroEl.clientWidth, moved = Math.max(0, Math.min(across * 0.42, 650) - shelfEl.offsetWidth);
+ anchorX = Math.min(across * 0.60 + moved, menuEl.offsetLeft - bulbWrapper.offsetWidth / 2 - 4);
+ bulbWrapper.style.left = `${anchorX}px`;
  const dpr = Math.min(window.devicePixelRatio || 1, 2);
  const nextKey = [width, height, imageWidth, imageHeight, anchorX, dpr].join(':');
  if (nextKey !== geometryKey) {
@@ -248,6 +252,7 @@ function animateBulb(time) {
 bulbLoop = window.createDesktopAnimationLoop(heroEl, animateBulb, () => bulbRunning && bulbAvailable);
 new ResizeObserver(refreshBulbGeometry).observe(heroEl);
 new ResizeObserver(refreshBulbGeometry).observe(bulbEl);
+new ResizeObserver(refreshBulbGeometry).observe(menuEl); // A theme adds its switch to the menu.
 window.addEventListener('resize', refreshBulbGeometry, { passive: true });
 ScrollTrigger.addEventListener('refresh', refreshBulbGeometry);
 reducedBulbMotion.addEventListener('change', () => {

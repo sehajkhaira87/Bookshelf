@@ -397,7 +397,8 @@ body{
 /* The cat is placed from these too, so it stays on its shelf at every size. */
 .hero-visual{
     --shelf-top: clamp(50px, 15vh, 150px);
-    --shelf-width: min(42vw, 650px);
+    /* On low, wide screens it is smaller, so there is bare wall between it and the panel for the cat's words. */
+    --shelf-width: max(200px, min(42vw, 650px, 95vh - 149px));
 }
 
 .hero-image{

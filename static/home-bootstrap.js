@@ -264,7 +264,7 @@
             const intro = window.bookshelfIntro;
             intro?.hold(firstScreen);
             const bulb = load(base + 'bulb-physics.js');
-            const core = load(base + 'script.js?v=5');
+            const core = load(base + 'script.js?v=6');
             const optional = (file, label) => load(base + file).catch(error => console.error(label, error));
             const sections = Promise.all([
                 bulb, core,
