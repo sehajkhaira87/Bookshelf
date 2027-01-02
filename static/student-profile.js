@@ -65,6 +65,9 @@
     }
 
     function draw(celebrate) {
+        const uploaded = JSON.parse(panel.querySelector('.profile-who').dataset.uploaded);
+        BookshelfBadges.add(uploaded);
+        BookshelfBanners.add(uploaded);
         panel.querySelectorAll('.profile-initial img').forEach(photo => photo.addEventListener('error', () => photo.remove()));
         const wreath = panel.querySelector('.hall-wreath');
         if (wreath) {
@@ -93,11 +96,12 @@
         if (!box) return;
         const earned = box.dataset.earned.split(' '), progress = JSON.parse(box.dataset.progress);
         const showAll = focused => {
-            const lines = [document.createElement('div'), document.createElement('div')];
+            // Ordinary badges, rare ones, then those that administrators made.
+            const lines = [0, 1, 2].map(() => document.createElement('div'));
             lines.forEach(line => { line.className = 'badge-line'; });
             BookshelfBadges.buttons({ earned, mine: true, pick: showOne })
-                .forEach(button => lines[Number(button.classList.contains('is-rare'))].append(button));
-            box.replaceChildren(...lines);
+                .forEach(button => lines[button.classList.contains('is-custom') ? 2 : Number(button.classList.contains('is-rare'))].append(button));
+            box.replaceChildren(...lines.filter(line => line.childElementCount));
             if (focused !== undefined) box.querySelectorAll('.badge-button')[focused]?.focus({ preventScroll: true });
         };
         const showOne = (key, button) => {
@@ -107,6 +111,7 @@
             back.title = 'Back to all badges';
             back.append(BookshelfBadges.detail(key, { earned: earned.includes(key), progress: progress[key] }));
             back.addEventListener('click', () => showAll(index));
+            box.style.minHeight = `${box.offsetHeight}px`;
             box.replaceChildren(back);
             back.focus({ preventScroll: true });
         };
@@ -160,9 +165,12 @@
     };
 
     function drawBanners() {
-        const form = panel.querySelector('.profile-banners'), worn = panel.querySelector('.profile-who').dataset.banner;
+        const form = panel.querySelector('.profile-banners'), { banner: worn, banners, removed } = panel.querySelector('.profile-who').dataset;
         if (!form) return;
-        const earned = panel.querySelector('.profile-badges').dataset.earned.split(' ');
+        const owned = banners.split(' '), taken = removed.split(' ');
+        // Banners that administrators made come right after the plain profile, for the students who have them.
+        const place = banner => (banner.custom ? 1 : banner.key ? 2 : 0);
+        const shown = BookshelfBanners.all.filter(banner => !banner.custom || owned.includes(banner.key)).sort((a, b) => place(a) - place(b));
         const name = panel.querySelector('.banner-name'), initial = panel.querySelector('.profile-initial').firstChild.textContent;
         const make = (tag, className, text = '') => {
             const element = document.createElement(tag);
@@ -170,15 +178,16 @@
             element.textContent = text;
             return element;
         };
-        form.querySelector('.banner-grid').append(...BookshelfBanners.all.map(banner => {
-            const locked = Boolean(banner.needs) && !earned.includes(banner.key), choice = make('label', `banner-choice${locked ? ' is-locked' : ''}`);
+        form.querySelector('.banner-grid').append(...shown.map(banner => {
+            const locked = Boolean(banner.key) && !owned.includes(banner.key), needs = taken.includes(banner.key) ? 'Removed by an administrator' : banner.needs;
+            const choice = make('label', `banner-choice${locked ? ' is-locked' : ''}`);
             const input = make('input', '');
             input.type = 'radio';
             input.name = 'banner';
             input.value = banner.key;
             input.disabled = locked;
             input.defaultChecked = banner.key === worn;
-            input.setAttribute('aria-label', banner.name + (locked ? `, locked, needs ${banner.needs}` : ''));
+            input.setAttribute('aria-label', banner.name + (locked ? `, locked, ${needs}` : ''));
             let art;
             if (banner.key) {
                 art = make('img', '');
@@ -194,15 +203,15 @@
             if (locked) {
                 const lock = make('span', 'banner-lock');
                 lock.innerHTML = ICONS.lock;
-                choice.append(make('small', '', banner.needs), lock);
+                choice.append(make('small', '', needs), lock);
                 choice.addEventListener('click', () => lock.animate?.({ rotate: ['0deg', '-11deg', '9deg', '0deg'] }, { duration: 400 }));
-            }
+            } else if (banner.about) choice.append(make('small', '', banner.about));
             choice.append(tick);
             return choice;
         }));
-        const streaks = form.querySelector('.streak-list'), best = Number(streaks.dataset.best), shown = Number(streaks.dataset.shown);
+        const streaks = form.querySelector('.streak-list'), best = Number(streaks.dataset.best), seen = Number(streaks.dataset.shown);
         streaks.append(...StreakBanners.levels.slice().reverse().map(days => {
-            const key = `streak-${days}`, locked = days > best, choice = make('label', 'streak-choice'), input = make('input', ''), tick = make('span', 'banner-tick');
+            const key = `streak-${days}`, locked = !owned.includes(key), choice = make('label', 'streak-choice'), input = make('input', ''), tick = make('span', 'banner-tick');
             input.type = 'radio';
             input.name = 'banner';
             input.value = key;
@@ -213,7 +222,7 @@
             choice.append(input, tick);
             // The lights are only built when the chooser opens. A banner unlocked since the last look starts locked.
             choice.light = () => {
-                const fresh = !locked && days > shown, card = StreakBanners.make(days, { locked: locked || fresh });
+                const fresh = !locked && days <= best && days > seen, card = StreakBanners.make(days, { locked: locked || fresh });
                 input.after(card);
                 if (locked) choice.addEventListener('click', () => card.querySelector('em').animate({ rotate: ['0deg', '-14deg', '12deg', '0deg'] }, { duration: 380 }));
                 return fresh ? card : null;
@@ -397,6 +406,22 @@
         if (loader) leaving.observe(loader, { attributes: true, attributeFilter: ['class'] });
         grow();
     }
+
+    // Notifications and gift pages link to #profile. It opens once the loading screen has lifted.
+    function openFromLink() {
+        if (location.hash !== '#profile') return;
+        history.replaceState(null, '', location.pathname + location.search);
+        document.getElementById('closeNotifications')?.click();
+        open(avatar);
+    }
+    window.addEventListener('hashchange', openFromLink);
+    const cover = document.getElementById('loader'), lifted = new MutationObserver(() => {
+        if (!cover.classList.contains('hide-loader')) return;
+        lifted.disconnect();
+        openFromLink();
+    });
+    if (cover) lifted.observe(cover, { attributes: true, attributeFilter: ['class'] });
+    else openFromLink();
 
     avatar.addEventListener('click', () => (isOpen() ? close(true) : open(avatar)));
     // Tapping the flame opens the banners it can unlock, and tapping it again closes them.

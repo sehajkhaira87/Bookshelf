@@ -21,11 +21,16 @@
         const days = streakDays(key);
         return days ? { key, name: days === 1 ? '1 day streak' : `${days} day streak`, days } : BANNERS.find(banner => banner.key === key);
     };
-    const address = name => new URL(`${name}.${find(name)?.drawn ? 'svg' : 'webp'}?v=1`, folder).href;
+    // Banners that administrators uploaded come from the server with their own pictures.
+    const add = items => items.filter(item => item.kind === 'banner').forEach(item => {
+        const known = BANNERS.findIndex(banner => banner.key === item.key);
+        BANNERS.splice(known < 0 ? BANNERS.length : known, 1, item);
+    });
+    const address = name => find(name)?.art || new URL(`${name}.${find(name)?.drawn ? 'svg' : 'webp'}?v=1`, folder).href;
     const file = name => `url("${address(name)}")`;
 
     function strip(key) {
-        const { rare, glow, lightning, days } = find(key), ribbon = document.createElement('div');
+        const { rare, glow, lightning, days, frame } = find(key), ribbon = document.createElement('div');
         if (days) {
             ribbon.className = 'banner-strip is-streak';
             ribbon.append(StreakBanners.make(days, { ribbon: true }));
@@ -45,7 +50,7 @@
             light.style.setProperty('--tone', glow[1]);
         }
         if (lightning) layer('banner-lightning').style.setProperty('--lightning', file(`${key}-lightning`));
-        if (rare) layer('banner-sheen').style.setProperty('--frame', file(`${key}-frame`));
+        if (rare) layer('banner-sheen').style.setProperty('--frame', frame ? `url("${frame}")` : file(`${key}-frame`));
         return ribbon;
     }
 
@@ -71,6 +76,6 @@
         ribbon.animate({ transform: [from, AWAY] }, { duration: 420, easing: 'cubic-bezier(0.5, 0, 0.75, 0.4)', fill: 'forwards' }).finished.finally(() => ribbon.remove());
     }
 
-    const small = key => address(find(key).drawn ? key : `${key}-small`);
-    window.BookshelfBanners = { all: BANNERS, find, strip, small, rollIn, rollOut, calm };
+    const small = key => find(key).small || address(find(key).drawn ? key : `${key}-small`);
+    window.BookshelfBanners = { all: BANNERS, add, find, strip, small, rollIn, rollOut, calm };
 })();

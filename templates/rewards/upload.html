@@ -1,0 +1,51 @@
+{% extends 'rewards/layout.html' %}
+{% set tab = 'library' %}
+{% set page_title = 'Edit ' ~ item.name if item else 'Upload a banner or badge' %}
+{% set nav_title = 'Banners & badges' %}
+{% set page_description = 'Change its name, or upload a new picture for everyone who has it.' if item else 'Your picture is set in the frame you choose, and looks like the ones Bookshelf already has.' %}
+{% set frame = values.get('frame') or (item.frame if item else 'gold') %}
+
+{% block reward_content %}
+{% if error %}<p class="notice error" role="alert">{{ error }}{% if values.get('name') %} Choose the picture again before saving.{% endif %}</p>{% endif %}
+<form class="reward-columns" method="post" enctype="multipart/form-data" id="artForm" data-frames="{{ frames|tojson|forceescape }}" data-max-bytes="{{ max_bytes }}" data-current="{{ item|reward_art('full') if item else '' }}"
+      action="{{ url_for('admin_edit_reward', kind=item.kind, key=item.key) if item else url_for('admin_reward_upload') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    {% if values.get('next') == 'gift' %}<input type="hidden" name="next" value="gift">{% endif %}
+    <section class="surface" aria-labelledby="pictureHeading">
+        <div class="surface-heading"><h2 id="pictureHeading">Picture</h2>
+            {% if item %}<input type="hidden" name="kind" value="{{ item.kind }}">{% else %}
+            <fieldset class="reward-switch"><legend class="sr-only">Type</legend>{% for value, label in (('banner', 'Banner'), ('badge', 'Badge')) %}<label><input type="radio" name="kind" value="{{ value }}"{% if kind == value %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</fieldset>{% endif %}
+        </div>
+        <div class="art-body">
+            <div class="art-stage" id="artStage" tabindex="0" role="img" aria-label="Preview. Drag the picture to move it." hidden><div class="art-canvas"><div class="art-window"><div class="art-picture"></div></div><img class="art-overlay" alt=""></div></div>
+            <div class="drop-zone" id="artDrop">
+                <span class="drop-icon">{{ icon('upload') }}</span>
+                <span><strong id="artFileName">{{ 'Choose a new picture, or keep the current one' if item else 'Choose a picture or drag it here' }}</strong><small id="artFileHelp">PNG, JPG or WebP, up to 10 MB</small></span>
+                <input type="file" name="picture" id="artFile" accept="image/png,image/jpeg,image/webp"{% if not item %} required{% endif %} aria-labelledby="artFileName" aria-describedby="artFileHelp">
+            </div>
+            <fieldset class="art-frames"><legend>Frame</legend>
+                {% for key, name in (('gold', 'Gold'), ('silver', 'Silver'), ('bronze', 'Bronze'), ('simple', 'Simple'), ('own', 'Its own shape')) %}
+                <label><input type="radio" name="frame" value="{{ key }}"{% if frame == key %} checked{% endif %}><span>{{ name }}</span></label>
+                {% endfor %}
+                <small id="frameHelp">Use “Its own shape” for a picture that is already cut out, with a see-through background.</small>
+            </fieldset>
+            <div class="art-controls" id="artControls">
+                <label>Size<input type="range" name="zoom" min="{{ zoom[0] }}" max="{{ zoom[1] }}" step="1" value="{{ values.get('zoom') or defaults.zoom }}"></label>
+                <label>Left and right<input type="range" name="x" min="0" max="100" step="0.5" value="{{ values.get('x') or defaults.x }}"></label>
+                <label>Up and down<input type="range" name="y" min="0" max="100" step="0.5" value="{{ values.get('y') or defaults.y }}"></label>
+                <label>Background<input type="color" name="background" value="{{ values.get('background') or defaults.background }}"></label>
+                <div class="gift-quick" id="artFit" hidden><button type="button" data-fit="whole">Show the whole picture</button><button type="button" data-fit="fill">Fill the frame</button></div>
+            </div>
+        </div>
+    </section>
+    <section class="surface" aria-labelledby="nameHeading">
+        <div class="surface-heading"><h2 id="nameHeading">Name</h2></div>
+        <div class="reward-form">
+            <label>Name<input name="name" maxlength="40" required value="{{ values.get('name', item.name if item else '') }}" placeholder="e.g. Tech Fest 2027"></label>
+            <label><span>What it is for <small>Optional</small></span><input name="about" maxlength="80" value="{{ values.get('about', item.about if item else '') }}" placeholder="e.g. Won the robotics challenge"></label>
+            <p class="muted">Students see both on their profile.</p>
+            <button class="primary" type="submit">{{ 'Save changes' if item else 'Save' }}</button>
+        </div>
+    </section>
+</form>
+{% endblock %}

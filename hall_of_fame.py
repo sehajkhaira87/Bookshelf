@@ -6,7 +6,8 @@ from heapq import nlargest
 from itertools import groupby
 from operator import itemgetter
 
-from badges import has_details, worn_banner
+from badges import has_details
+from rewards import NO_REWARDS
 
 
 PLACES = (1, 2, 3)
@@ -125,7 +126,7 @@ def crn_endings(leaders):
     return endings
 
 
-def build(leaders, holding, now, standings=None, viewer=None):
+def build(leaders, holding, now, standings=None, viewer=None, given=NO_REWARDS):
     """Shape ranked students for the page: three places, the first tie to break, and everyone else.
 
     Only the viewer's own entry carries progress towards badges that are not earned yet.
@@ -138,11 +139,12 @@ def build(leaders, holding, now, standings=None, viewer=None):
         earned = set(badge['earned']) if badge else set()
         if badge and has_details(student):
             earned.add('card')
+        earned, banners = given.owned(student['user_id'], earned, student['best_streak'])
         me = email == viewer
         students.append({'place': student['place'], 'points': student['points'], 'email': email, 'name': _name(student),
                          'year': year(student['semester_no']),
                          'branch': _branch(student), 'crn_ending': endings.get(email), 'held': None, 'me': me,
-                         'badges': sorted(earned), 'banner': worn_banner(student['banner'], earned, student['best_streak']), 'progress': badge['progress'] if badge and me else None})
+                         'badges': sorted(earned), 'banner': student['banner'] if student['banner'] in banners else '', 'progress': badge['progress'] if badge and me else None})
     above = None
     for place in PLACES:
         level = [student for student in students if student['place'] == place]

@@ -1,0 +1,90 @@
+{% extends 'rewards/layout.html' %}
+{% from 'rewards/macros.html' import thumb, gift_state, claimed, gift_time, gift_fields, course %}
+{% set tab = 'gifts' %}
+{% set page_title = gift.title %}
+{% set nav_title = 'Banners & badges' %}
+{% set page_description = (gift.item.label ~ ' gift') if gift.item else 'Gift' %}
+{% set link = gift_link(gift) %}
+{% set finished = gift.status in ('ended', 'gone') %}
+
+{% macro action(name, label, style='secondary', ask='') %}
+<form method="post" action="{{ url_for('admin_change_gift', gift_id=gift.id, action=name) }}"{% if ask %} data-ask="{{ label }}?" data-ask-text="{{ ask }}" data-ask-button="{{ label }}"{% endif %}>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="{{ style }}" type="submit">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% block page_actions %}
+<div class="row-actions">
+    {% if not finished %}
+    {{ action('resume', 'Resume link') if gift.paused else action('pause', 'Pause link') }}
+    {{ action('end', 'End now', ask='Students will no longer be able to claim this gift. Everyone who claimed it keeps it. You can open it again later by choosing a new end date.') }}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block reward_content %}
+<div class="reward-columns">
+    <div>
+        <section class="surface gift-share" aria-labelledby="shareHeading">
+            <h2 id="shareHeading">Share this link</h2>
+            <div class="gift-link"><input type="text" readonly value="{{ link }}" aria-label="Gift link" data-select><button type="button" class="primary" data-copy="{{ link }}">Copy link</button></div>
+            <p class="muted">Students who open it see the gift and sign in to claim it. <a href="{{ link }}" target="_blank" rel="noopener">See the page</a></p>
+        </section>
+        <section class="surface" id="claims" aria-labelledby="claimsHeading"{% if page == 1 and not search %} data-live data-refresh="10"{% endif %}>
+            <div class="surface-heading"><h2 id="claimsHeading">Who claimed it</h2>{% if gift.claimed %}<a class="text-link" href="{{ url_for('admin_gift_claims_csv', gift_id=gift.id) }}">Download list</a>{% endif %}</div>
+            <div class="gift-total">{{ claimed(gift) }}{% if gift.last_claim %}<small>Last claimed {{ gift.last_claim|time_from(gift.read_at) }}</small>{% endif %}</div>
+            {% if gift.claimed %}
+            <form method="get" class="table-toolbar" role="search">
+                <label class="search-input"><span class="sr-only">Search claims</span>{{ icon('search', 17) }}<input type="search" name="q" value="{{ search }}" maxlength="200" placeholder="Name, CRN, URN or email"></label>
+                <button type="submit" class="secondary">Search</button>
+                {% if search %}<a class="quiet" href="{{ url_for('admin_gift', gift_id=gift.id) }}">Clear</a>{% endif %}
+            </form>
+            {% endif %}
+            {% if claims %}
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Students who claimed this gift">
+                <table class="data-table claims-table">
+                    <thead><tr><th scope="col">No.</th><th scope="col">Student</th><th scope="col">Course</th><th scope="col">Claimed</th><th scope="col">Now</th></tr></thead>
+                    <tbody>
+                    {% for claim in claims %}
+                    <tr>
+                        <td class="date-cell">{{ claim.place }}</td>
+                        <td>{% if claim.is_private %}{{ claim.name }}{% else %}<a class="file-link" href="{{ url_for('admin_reward_student', user_id=claim.id) }}">{{ claim.name }}</a><small class="cell-note">{{ 'CRN ' ~ claim.crn if claim.crn else '' }}{% if claim.email and not claim.email.endswith('.invalid') %}{{ ' · ' if claim.crn }}{{ claim.email }}{% endif %}</small>{% endif %}</td>
+                        <td>{{ course(claim) }}</td>
+                        <td class="date-cell"><time datetime="{{ claim.claimed_at.isoformat() }}Z">{{ claim.claimed_at|india_time }}</time></td>
+                        <td>{% if claim.has_it %}<span class="state state-verified">Has it</span>{% else %}<span class="state">Removed</span>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if page > 1 or more %}
+            <nav class="pagination" aria-label="Claim pages">{% if page > 1 %}<a href="{{ url_for('admin_gift', gift_id=gift.id, q=search or none, page=page - 1) }}">Newer</a>{% endif %}<span>Page {{ page }}</span>{% if more %}<a href="{{ url_for('admin_gift', gift_id=gift.id, q=search or none, page=page + 1) }}">Older</a>{% endif %}</nav>
+            {% endif %}
+            {% else %}
+            <p class="empty-state">{{ 'No claims match your search.' if search else 'Nobody has claimed this gift yet. Claims appear here as they happen.' }}</p>
+            {% endif %}
+        </section>
+    </div>
+    <div>
+        <section class="surface gift-facts" id="giftFacts" data-live aria-label="Gift details">
+            <a class="gift-item" href="{{ url_for('admin_reward_item', kind=gift.kind, key=gift.item_key) }}">{% if gift.item %}{{ thumb(gift.item) }}<span>{{ gift.item.name }}<small>{{ gift.kind|capitalize }}</small></span>{% endif %}</a>
+            <dl>
+                <div><dt>Status</dt><dd>{{ gift_state(gift) }}</dd></div>
+                <div><dt>Claims left</dt><dd>{{ 'No limit' if gift.left is none else '{:,}'.format(gift.left) }}</dd></div>
+                {% if gift.starts_at and gift.status != 'scheduled' %}<div><dt>Started</dt><dd>{{ gift.starts_at|india_time }}</dd></div>{% endif %}
+                <div><dt>Time</dt><dd class="gift-time">{{ gift_time(gift) }}</dd></div>
+                <div><dt>Made</dt><dd>{{ gift.created_at|india_time }}<small>{{ gift.created_by }}</small></dd></div>
+            </dl>
+        </section>
+        <section class="surface" aria-labelledby="editHeading">
+            <div class="surface-heading"><h2 id="editHeading">Edit gift</h2></div>
+            <form class="reward-form" method="post" action="{{ url_for('admin_edit_gift', gift_id=gift.id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                {{ gift_fields(gift.title, gift.message, gift.max_claims or '', gift.starts_at|india_input, gift.ends_at|india_input) }}
+                <button class="secondary" type="submit">Save changes</button>
+            </form>
+            <div class="reward-danger">{{ action('delete', 'Delete link', 'danger-link', 'The link stops working and its list of claims is deleted. Students keep what they claimed. This cannot be undone.') }}</div>
+        </section>
+    </div>
+</div>
+{% endblock %}

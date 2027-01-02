@@ -1,0 +1,62 @@
+{% extends 'rewards/layout.html' %}
+{% from 'rewards/macros.html' import stage, course %}
+{% set tab = 'students' %}
+{% set page_title = student.name %}
+{% set nav_title = 'Banners & badges' %}
+{% set page_description = course(student) ~ (' · CRN ' ~ student.crn if student.crn else '') ~ (' · Banned' if student.is_banned else '') %}
+
+{% macro why(entry) -%}
+{% set reason = entry.reason %}
+{% if entry.has and reason and reason.gift_title %}From “{{ reason.gift_title }}”, {{ reason.changed_at|india_time(date_only=true) }}
+{% elif entry.has and reason %}Given {{ reason.changed_at|india_time(date_only=true) }}
+{% elif entry.has %}{{ 'Earned' if entry.item.kind == 'badge' else entry.item.about }}
+{% elif reason and not reason.given %}Removed {{ reason.changed_at|india_time(date_only=true) }}
+{% else %}{{ entry.progress or entry.item.about or 'Not given' }}{% endif %}
+{%- endmacro %}
+
+{% block reward_content %}
+<div class="student-rewards" id="studentRewards" data-live>
+    <section class="surface student-summary" aria-label="Profile now">
+        <div class="reward-card">
+            {% if worn %}{{ stage(worn, student.name[0]|upper, drawn) }}{% else %}<span class="reward-initial is-plain" aria-hidden="true">{{ student.name[0]|upper }}</span>{% endif %}
+            <strong>{{ student.name }}</strong>
+            <small>{{ 'Wearing ' ~ worn.name if worn else 'No banner' }}</small>
+        </div>
+        <dl class="reward-facts">
+            <div><dt>Badges</dt><dd>{{ student.badges|length }}</dd></div>
+            <div><dt>Banners</dt><dd>{{ student.banners|length }}</dd></div>
+            <div><dt>Longest streak</dt><dd>{{ student.best_streak }} day{{ '' if student.best_streak == 1 else 's' }}</dd></div>
+        </dl>
+        <form class="reward-form" method="post" action="{{ url_for('admin_change_reward_label', user_id=student.id) }}" data-inline data-ask="Save contributor badge?" data-ask-text="This badge shows on the dashboard and next to the student’s uploads." data-ask-button="Save" data-can-notify="badge">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <div class="picker-field picker-control picker-stacked"><label id="reward-label-name" for="reward-label">Contributor badge</label><select id="reward-label" name="badge">
+                <option value="">None</option>
+                {% for key, name in badge_names.items() %}<option value="{{ key }}"{% if student.contributor_badge == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></div>
+            <button class="secondary" type="submit">Save</button>
+        </form>
+    </section>
+    <div>
+    {% for title, entries in groups %}
+    <section class="surface reward-group" aria-labelledby="group-{{ loop.index }}">
+        <div class="surface-heading"><h2 id="group-{{ loop.index }}">{{ title }}</h2><span class="muted">{{ entries|selectattr('has')|list|length }} of {{ entries|length }}</span></div>
+        <ul class="reward-tiles">
+        {% for entry in entries %}
+            {% set item = entry.item %}
+            <li class="reward-tile is-{{ item.kind }}{{ '' if entry.has else ' is-off' }}" id="{{ item.kind }}-{{ item.key }}">
+                <a class="reward-art" href="{{ url_for('admin_reward_item', kind=item.kind, key=item.key) }}" aria-label="{{ item.label }}"><img src="{{ item|reward_art }}" alt="" loading="lazy" decoding="async"></a>
+                <strong>{{ item.name }}</strong>
+                <small>{{ why(entry)|trim }}</small>
+                <form method="post" action="{{ url_for('admin_change_reward', user_id=student.id, kind=item.kind, key=item.key) }}" data-inline data-can-notify="yes"
+                    {% if entry.has %}data-ask="Remove {{ item.name }}?" data-ask-text="{{ student.name }} will no longer have this {{ item.kind }}{{ ', even though it was earned' if not entry.reason }}. You can give it back at any time." data-ask-button="Remove"{% else %}data-ask="Give {{ item.name }}?" data-ask-text="{{ student.name }} gets this {{ item.kind }} right away." data-ask-button="Give" data-notify{% endif %}>
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" name="change" value="{{ 'remove' if entry.has else 'give' }}" class="{{ 'danger-link' if entry.has else 'secondary' }}" aria-label="{{ 'Remove' if entry.has else 'Give' }} {{ item.label }}">{{ 'Remove' if entry.has else 'Give' }}</button>
+                </form>
+            </li>
+        {% endfor %}
+        </ul>
+    </section>
+    {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends 'admin-layout.html' %}
+{% set active_page = 'rewards' %}
+{% if unavailable %}{% set page_title = 'Banners & badges' %}{% endif %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='badges.css', v='2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='banners.css', v='1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='streak.css', v='1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-rewards.css', v='1') }}">
+{% endblock %}
+
+{% block page_content %}
+<nav class="reward-tabs" aria-label="Banners and badges">
+    {% for key, label, endpoint in (('gifts', 'Gift links', 'admin_rewards'), ('students', 'Students', 'admin_reward_students'), ('library', 'All banners & badges', 'admin_reward_library')) %}
+    <a href="{{ url_for(endpoint) }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>
+{% if unavailable %}
+<p class="notice error" role="alert">Banners and badges are temporarily unavailable. Please try again shortly.</p>
+{% else %}
+{% block reward_content %}{% endblock %}
+<dialog class="reward-dialog" id="rewardDialog" aria-labelledby="rewardDialogTitle">
+    <form method="dialog">
+        <h2 id="rewardDialogTitle"></h2>
+        <p data-text></p>
+        <div data-message>
+            <label class="reward-check"><input type="checkbox" name="notify" value="yes"> Notify the student</label>
+            <label data-note><span>Add a message <small>Optional</small></span><textarea name="note" rows="2" maxlength="300"></textarea></label>
+        </div>
+        <div class="row-actions"><button type="submit" value="yes" class="primary"></button><button type="submit" value="no" class="quiet" formnovalidate>Cancel</button></div>
+    </form>
+</dialog>
+<p class="reward-toast" role="status" hidden></p>
+{% endif %}
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='badges.js', v='4') }}" defer></script>
+<script src="{{ url_for('static', filename='streak-flame.js', v='1') }}" defer></script>
+<script src="{{ url_for('static', filename='streak-banners.js', v='2') }}" defer></script>
+<script src="{{ url_for('static', filename='banners.js', v='4') }}" defer></script>
+<script src="{{ url_for('static', filename='admin-rewards.js', v='1') }}" defer></script>
+{% endblock %}

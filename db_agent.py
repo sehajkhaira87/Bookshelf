@@ -52,7 +52,7 @@ def get_contribution_leaderboard(admin_emails):
                 FROM profiles p JOIN users a ON a.id = p.id
                 LEFT JOIN totals t ON t.uploaded_by = p.email
             )
-            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.email AS uploaded_by,
+            SELECT RANK() OVER (ORDER BY r.points DESC) AS place, r.points, r.email AS uploaded_by, u.id AS user_id,
                    {CONTRIBUTOR_NAME} AS contributor_name,
                    NULLIF(TRIM(u.department), '') AS department, u.semester_no, u.crn, u.banner,
                    COALESCE(s.best_days, 0) AS best_streak

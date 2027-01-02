@@ -9,6 +9,10 @@ import streaks
 CONTRIBUTIONS = (25, 50, 100)
 APPROVED_IN_A_ROW = 10
 STUDENTS_HELPED = 50
+# Keep these the same as the names in static/banners.js.
+BANNER_NAMES = {'ink': 'Ink blue', 'sage': 'Sage', 'maroon': 'Maroon', 'marigold': 'Marigold', 'cat': 'Cat’s corner',
+                '25': 'Green study', '50': 'Night library', '100': 'Golden hall', 'throne': 'Broken throne',
+                **{f'streak-{days}': f'{days} day streak' for days in streaks.LEVELS}}
 # Each of these badges unlocks the profile banner of the same name.
 BANNERS = ('cat', '25', '50', '100', 'throne')
 # Everyone can use these from the start.
@@ -62,12 +66,10 @@ def _streaks(uploads):
     return longest, current
 
 
-def worn_banner(chosen, earned, best_streak=0):
-    """Return the chosen banner if it is free or unlocked, or '' for the plain profile."""
-    level = streaks.banner_level(chosen)
-    if level:
-        return chosen if best_streak >= level else ''
-    return chosen if chosen in FREE_BANNERS or chosen in BANNERS and chosen in earned else ''
+def unlocked_banners(earned, best_streak=0):
+    """Return the free banners, and those a student's badges and longest streak have unlocked."""
+    return {*FREE_BANNERS, *(banner for banner in BANNERS if banner in earned),
+            *(f'streak-{days}' for days in streaks.LEVELS if best_streak >= days)}
 
 
 def has_details(student):

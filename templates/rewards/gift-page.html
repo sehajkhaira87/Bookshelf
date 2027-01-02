@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+{% from 'rewards/macros.html' import stage %}
+{% set item = gift.item if gift else none %}
+{% set first_name = ((session.get('user') or {}).get('name') or student.display_name or 'there').split(' ')[0] if student else '' %}
+{% set closed = view in ('missing', 'gone', 'full', 'ended', 'paused') %}
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>{{ gift.title if gift else 'Gift not found' }} — Bookshelf</title>
+    {% if item %}
+    <meta name="description" content="Sign in to Bookshelf to claim the {{ item.label }}.">
+    <meta property="og:title" content="{{ gift.title }}">
+    <meta property="og:description" content="Sign in to Bookshelf to claim the {{ item.label }}.">
+    <meta property="og:type" content="website">
+    {% endif %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='badges.css', v='2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='banners.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='streak.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='gift.css', v='1') }}">
+    {% include 'site-effects.html' %}
+</head>
+<body class="gift-page{% if new %} is-new{% endif %}">
+    {% if preview %}<p class="gift-preview">Preview. You are signed in as an administrator, so you cannot claim gifts.{% if gift %} <a href="{{ url_for('admin_gift', gift_id=gift.id) }}">Manage this gift</a>{% endif %}</p>{% endif %}
+    <main class="gift-card">
+        {% if item and view != 'gone' %}
+        <div class="gift-art{% if closed %} is-closed{% endif %}">{{ stage(item, first_name[0]|upper if first_name else '', drawn) }}</div>
+        {% else %}
+        <img class="gift-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="Bookshelf" width="58" height="70">
+        {% endif %}
+        <div class="gift-words">
+        {% if view == 'missing' %}
+            <h1>We couldn’t find this gift</h1>
+            <p>Check that you have the whole link, or ask for it again.</p>
+        {% elif view == 'gone' %}
+            <h1>{{ gift.title }}</h1>
+            <p class="gift-news">This gift is no longer available.</p>
+        {% elif view == 'claimed' and new %}
+            <h1>It’s yours, {{ first_name }}</h1>
+            <p>The <strong>{{ item.label }}</strong> is on your account. You will find a notification about it on your dashboard.</p>
+        {% elif view == 'claimed' %}
+            <h1>{{ gift.title }}</h1>
+            <p class="gift-news">You claimed the <strong>{{ item.label }}</strong> on {{ gift.mine|india_time }}.</p>
+            {% if not still_has %}<p>It has since been removed from your account by an administrator.</p>{% endif %}
+        {% else %}
+            <h1>{{ gift.title }}</h1>
+            {% if gift.message %}<p class="gift-message">{{ gift.message }}</p>{% endif %}
+            <p class="gift-item">{{ item.label }}{% if item.custom and item.about %}<small>{{ item.about }}</small>{% endif %}</p>
+            {% if view == 'owned' %}
+            <p class="gift-news">You already have this {{ item.kind }}, so this gift is still here for someone else.</p>
+            {% elif view == 'full' %}
+            <p class="gift-news">{{ 'This gift has been claimed.' if gift.max_claims == 1 else 'All ' ~ '{:,}'.format(gift.max_claims) ~ ' of these gifts have been claimed.' }}</p>
+            {% elif view == 'ended' %}
+            <p class="gift-news">This gift ended on {{ gift.ends_at|india_time }}.</p>
+            {% elif view == 'paused' %}
+            <p class="gift-news">This gift is paused for now. Please try again later.</p>
+            {% elif view == 'scheduled' %}
+            <p class="gift-news">You can claim it from {{ gift.starts_at|india_time }}.<span data-countdown="{{ gift.starts_at.isoformat() }}Z" data-before="Opens in"></span></p>
+            {% endif %}
+        {% endif %}
+        </div>
+
+        {% if view == 'open' %}
+        <div class="gift-actions">
+            {% if student %}
+            <form method="post" action="{{ url_for('claim_gift', code=gift.code) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="gift-button" type="submit">Claim gift <span aria-hidden="true">→</span></button></form>
+            {% elif preview %}
+            <button class="gift-button" type="button" disabled>Sign in to claim <span aria-hidden="true">→</span></button>
+            {% else %}
+            <a class="gift-button" href="{{ url_for('gift_sign_in', code=gift.code) }}">Sign in to claim <span aria-hidden="true">→</span></a>
+            {% endif %}
+        </div>
+        <p class="gift-terms">
+            {% if gift.max_claims %}<span><strong>{{ '{:,}'.format(gift.left) }}</strong> of {{ '{:,}'.format(gift.max_claims) }} left</span>{% endif %}
+            {% if gift.ends_at %}<span>Ends {{ gift.ends_at|india_time }}<em data-countdown="{{ gift.ends_at.isoformat() }}Z" data-before="" data-after=" left"></em></span>{% endif %}
+            {% if not gift.max_claims and not gift.ends_at %}<span>One for each student</span>{% endif %}
+        </p>
+        {% elif view == 'claimed' and still_has and gift.kind == 'banner' and student.banner != gift.item_key %}
+        <div class="gift-actions">
+            <form method="post" action="{{ url_for('wear_gift', code=gift.code) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="gift-button" type="submit">Wear it now <span aria-hidden="true">→</span></button></form>
+            <a class="gift-link" href="{{ url_for('dashboard') }}">Go to dashboard</a>
+        </div>
+        {% elif student and (view == 'owned' or view == 'claimed' and still_has) %}
+        <div class="gift-actions"><a class="gift-button" href="{{ url_for('dashboard', _anchor='profile') }}">See it on your profile <span aria-hidden="true">→</span></a></div>
+        {% else %}
+        <div class="gift-actions"><a class="gift-link" href="{{ url_for('dashboard') if student else url_for('home') }}">{{ 'Go to dashboard' if student else 'Go to Bookshelf' }}</a></div>
+        {% endif %}
+    </main>
+    <script src="{{ url_for('static', filename='badges.js', v='4') }}" defer></script>
+    <script src="{{ url_for('static', filename='streak-flame.js', v='1') }}" defer></script>
+    <script src="{{ url_for('static', filename='streak-banners.js', v='2') }}" defer></script>
+    <script src="{{ url_for('static', filename='banners.js', v='4') }}" defer></script>
+    <script src="{{ url_for('static', filename='gift.js', v='1') }}" defer></script>
+</body>
+</html>

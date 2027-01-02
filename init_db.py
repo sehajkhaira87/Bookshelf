@@ -5,6 +5,7 @@ import audit_service
 import communications_service
 import department_service
 import pyq_service
+import rewards_service
 import role_service
 import ui_settings_service
 
@@ -17,6 +18,7 @@ def initialize_schema(seed=True):
     ui_settings_service.create_schema(seed=seed)
     pyq_service.create_pyq_schema()
     communications_service.create_schema(seed=seed)
+    rewards_service.create_schema()
     admin_user_service.create_admin_user_schema()
     audit_service.create_schema()
 

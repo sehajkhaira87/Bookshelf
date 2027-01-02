@@ -1,0 +1,231 @@
+/* Banners & badges in the admin panel. Artwork always sits on the cream of a student's profile, in both themes. */
+.admin-app { --paper: #fffdf8; --paper-ink: #2c241a; --paper-line: #e6dcc9; --paper-muted: #746a5a; }
+.reward-tabs { display: flex; gap: 2px; margin: -10px 0 22px; overflow: auto hidden; border-bottom: 1px solid var(--line); }
+.reward-tabs a { flex: none; margin-bottom: -1px; padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+.reward-tabs a:hover { color: var(--ink); }
+.reward-tabs a[aria-current] { border-color: var(--fill); color: var(--ink); }
+.reward-tabs a:focus-visible { outline-offset: -3px; }
+.reward-columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(290px, 1fr); gap: 20px; align-items: start; }
+.reward-columns > div { display: grid; gap: 20px; min-width: 0; }
+.reward-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 20px; }
+.reward-empty p { max-width: 62ch; color: var(--muted); }
+.reward-empty strong { color: var(--ink); }
+section.reward-empty { margin-bottom: 20px; }
+.gift-list .reward-empty { padding-top: 0; }
+
+.reward-thumb { display: inline-flex; flex: none; align-items: center; overflow: hidden; width: 92px; height: 42px; border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper); }
+.reward-thumb img { width: calc(100% - 4px); }
+.reward-thumb.is-badge { justify-content: center; width: 42px; }
+.reward-thumb.is-badge img { width: 32px; height: 32px; object-fit: contain; }
+.reward-thumbs { display: flex; flex-wrap: wrap; gap: 5px; }
+.reward-thumbs .reward-thumb { width: 70px; height: 32px; }
+.reward-thumbs .is-badge { width: 32px; }
+.reward-thumbs .is-badge img { width: 25px; height: 25px; }
+
+/* Gift links */
+.gift-list + .gift-list { margin-top: 20px; }
+.gift-row { display: grid; grid-template-columns: 92px minmax(0, 1.5fr) 104px minmax(120px, 1fr) minmax(184px, 1fr) auto; gap: 8px 18px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--line); }
+.gift-row > .reward-thumb.is-badge { justify-self: center; }
+.gift-name { min-width: 0; overflow-wrap: anywhere; }
+.gift-name h3 { font-size: 14px; font-weight: 640; line-height: 1.35; }
+.gift-name a { text-decoration: none; }
+.gift-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.gift-name small, .gift-time small, .gift-total small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.gift-row .state { justify-self: start; }
+.gift-time { font-size: 13px; }
+.gift-claimed { display: grid; gap: 5px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gift-claimed strong { color: var(--ink); font-weight: 650; }
+.gift-claimed meter { display: block; width: 100%; max-width: 190px; height: 6px; border: 0; border-radius: 3px; background: var(--track); }
+.gift-claimed meter::-webkit-meter-bar { height: 6px; border: 0; border-radius: 3px; background: var(--track); }
+.gift-claimed meter::-webkit-meter-optimum-value { border-radius: 3px; background: var(--fill); }
+.gift-claimed meter::-moz-meter-bar { background: var(--fill); }
+.gift-share { padding: 18px 20px; }
+.gift-link { display: flex; gap: 8px; margin: 12px 0 10px; }
+/* Inter would turn an x between digits into a multiplication sign. */
+.gift-link input { min-width: 0; font-variant-ligatures: none; font-feature-settings: "calt" 0; }
+.gift-link button { flex: none; }
+.gift-share p { font-size: 13px; }
+.gift-total { padding: 0 20px 16px; }
+.gift-total .gift-claimed { font-size: 14px; }
+.gift-total .gift-claimed strong { font-size: 27px; font-weight: 550; letter-spacing: -.03em; }
+.gift-total .gift-claimed meter { max-width: 340px; }
+.gift-facts { padding: 16px 20px; }
+.gift-item { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-weight: 640; text-decoration: none; }
+.gift-item small { display: block; color: var(--muted); font-size: 12px; font-weight: 450; }
+.gift-facts dl, .reward-facts { margin: 0; }
+.gift-facts dl > div, .reward-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.gift-facts dt, .reward-facts dt { color: var(--muted); }
+.gift-facts dd, .reward-facts dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.gift-facts dd small { display: block; color: var(--muted); font-size: 12px; }
+.claims-table { min-width: 560px; }
+.claims-table td:first-child { width: 1%; }
+:is(.claims-table, .holders-table, .reward-students) td:nth-last-child(n + 2):not(:first-child, :has(a)) { white-space: nowrap; }
+.reward-danger { padding: 10px 12px; border-top: 1px solid var(--line); }
+
+/* Forms */
+.reward-form { display: grid; gap: 16px; padding: 2px 20px 20px; }
+.reward-form label, .gift-rule label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.reward-form small { color: var(--muted); font-size: 12px; font-weight: 450; }
+.gift-rule { display: grid; gap: 7px; }
+.gift-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.gift-quick button { min-height: 30px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; }
+.gift-quick button:hover { border-color: var(--line-input); background: var(--surface-subtle); }
+.gift-later summary { width: fit-content; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.gift-later[open] summary { margin-bottom: 10px; }
+.gift-later small { display: block; margin-top: 6px; }
+.admin-app .reward-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.reward-check input { width: 16px; height: 16px; margin: 0; }
+
+/* Choosing what to give */
+.reward-picker { display: grid; gap: 18px; padding: 0 20px 20px; }
+.reward-picker fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.reward-picker legend { margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 12px; font-weight: 650; }
+.reward-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.reward-choice { position: relative; display: grid; align-content: space-between; justify-items: center; gap: 6px; min-width: 0; padding: 10px 0 9px; border: 1px solid var(--paper-line); border-radius: 9px; background: var(--paper); color: var(--paper-ink); font-size: 12px; font-weight: 550; line-height: 1.3; text-align: center; cursor: pointer; }
+.reward-choice span { padding: 0 6px; overflow-wrap: anywhere; }
+.reward-choice img { width: calc(100% - 5px); justify-self: start; }
+.reward-choice.is-badge img { width: 52px; height: 52px; justify-self: center; object-fit: contain; }
+.admin-app .reward-choice input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.reward-choice:hover { border-color: #c9b78f; }
+.reward-choice:has(:checked) { border-color: #7a5517; box-shadow: 0 0 0 2px #c9a55a; }
+.reward-choice:has(:checked)::after { content: "✓"; position: absolute; top: -7px; right: -6px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: #7a5517; color: #fff; font-size: 12px; }
+.reward-choice:has(:focus-visible) { outline: 2px solid var(--fill); outline-offset: 3px; }
+
+/* Every item, in the library and on a student's page */
+.reward-group { margin-bottom: 20px; }
+.reward-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 0; padding: 0 20px 20px; list-style: none; }
+.reward-tile { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-bottom: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; scroll-margin-top: 20px; }
+.reward-art { display: flex; align-items: center; width: 100%; height: 86px; margin-bottom: 9px; background: var(--paper); }
+.reward-art img { width: calc(100% - 5px); filter: drop-shadow(0 3px 4px rgb(30 22 10 / .2)); transition: transform .3s cubic-bezier(.2, .9, .25, 1); }
+.reward-tile.is-badge .reward-art { justify-content: center; }
+.reward-tile.is-badge img { width: 62px; height: 62px; object-fit: contain; }
+a.reward-art:hover img { transform: translateX(3px); }
+.is-badge a.reward-art:hover img { transform: scale(1.07); }
+.reward-art:focus-visible { outline-offset: -3px; }
+.is-off .reward-art img { filter: grayscale(1) contrast(.85) brightness(1.1); opacity: .42; }
+.reward-tile > :is(strong, small) { padding: 0 11px; overflow-wrap: anywhere; }
+.reward-tile strong { font-size: 13px; font-weight: 640; line-height: 1.35; }
+.reward-tile small { margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.reward-tile .reward-count { margin-top: 5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.reward-tile form { margin-top: auto; padding: 9px 11px 0; }
+.admin-app .reward-tile form :is(.secondary, .danger-link) { min-height: 32px; padding: 5px 10px; font-size: 12px; }
+.admin-app .reward-tile form .danger-link { margin-left: -10px; }
+.disclosure .reward-tiles { padding-top: 4px; }
+
+/* One student, and one item */
+.student-rewards { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; align-items: start; }
+.student-summary { position: sticky; top: 20px; overflow: hidden; }
+.reward-card { padding: 20px 0 18px; background: var(--paper); color: var(--paper-ink); text-align: center; }
+.reward-card strong { display: block; margin-top: 8px; padding: 0 16px; font: 400 23px/1.2 "Newsreader", Georgia, serif; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.reward-card small { display: block; margin-top: 4px; padding: 0 16px; color: var(--paper-muted); font-size: 12.5px; }
+.reward-stage { position: relative; margin: 0 auto; }
+.reward-stage.is-banner { max-width: 372px; aspect-ratio: 332 / 136; margin-left: 0; clip-path: inset(-60px -40px -60px 0); }
+.reward-stage.is-banner > img { position: absolute; top: 2.5%; left: 0; width: calc(100% - 2px); }
+.reward-stage.is-badge { display: grid; place-items: center; height: 168px; }
+.reward-stage.is-badge :is(img, .badge-art) { width: 148px; height: 148px; object-fit: contain; }
+.reward-initial { position: absolute; top: 50%; left: 24%; display: grid; place-items: center; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; background: #1a130d; color: #f2c14e; box-shadow: 0 0 0 3px #d9dde4, 0 0 0 4px #5d6470, 0 5px 14px rgb(4 8 18 / .6); font-size: 25px; font-weight: 600; }
+.reward-initial.is-plain { position: static; width: 58px; height: 58px; margin: 6px auto 0; box-shadow: none; font-size: 22px; }
+.reward-facts { padding: 8px 20px 14px; }
+.reward-facts > div:first-child { border-top: 0; }
+.student-summary .reward-form { padding-top: 14px; border-top: 1px solid var(--line); }
+.reward-students td { vertical-align: middle; }
+.reward-students { min-width: 520px; }
+.reward-students td:last-child { width: 1%; white-space: nowrap; }
+.admin-app .reward-students .secondary { min-height: 32px; padding: 5px 10px; font-size: 12px; }
+.holders-table { min-width: 520px; }
+.admin-app .holders-table .danger-link { min-height: 30px; margin: -4px 0; padding: 4px 8px; font-size: 12px; }
+.item-preview { overflow: hidden; }
+.item-gifts { margin: 0; padding: 0 20px 14px; list-style: none; font-size: 13px; }
+.item-gifts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.item-gifts .gift-claimed { grid-column: 1 / -1; }
+.item-gifts li.muted { display: block; }
+
+/* Choosing several students */
+.give-form .search-input > span { display: block; margin-bottom: 6px; }
+.give-results { max-height: 264px; margin-top: -8px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.give-results label { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; }
+.give-results label + label { border-top: 1px solid var(--line); }
+.give-results label:hover { background: var(--surface-subtle); }
+.give-results input { flex: none; width: 16px; height: 16px; margin: 0; }
+.give-results small { margin-left: auto; text-align: right; }
+.give-results p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; color: var(--muted); font-size: 12.5px; }
+.give-results p:not(:last-child) { border-bottom: 1px solid var(--line); }
+.give-chosen { display: flex; flex-wrap: wrap; gap: 6px; }
+.give-chosen:empty { display: none; }
+.give-chosen button { padding: 5px 10px; border: 0; border-radius: 99px; background: var(--green-bg); color: var(--green); font-size: 12px; font-weight: 600; cursor: pointer; }
+.give-form .primary { justify-self: start; }
+
+/* Setting a picture in a frame */
+.reward-switch { display: flex; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 7px; }
+.reward-switch label { position: relative; cursor: pointer; }
+.reward-switch span { display: block; padding: 5px 13px; border-radius: 5px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.reward-switch :checked + span { background: var(--accent); color: var(--on-accent); }
+.reward-switch :focus-visible + span { outline: 2px solid var(--fill); outline-offset: 2px; }
+.admin-app :is(.reward-switch, .art-frames) input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.art-body { display: grid; gap: 18px; padding: 0 20px 20px; }
+.art-stage { overflow: hidden; border: 1px solid var(--paper-line); border-radius: 9px; background: var(--paper); cursor: grab; touch-action: pan-y; user-select: none; }
+.art-stage.is-moving { cursor: grabbing; }
+.art-stage.is-banner { padding: 22px 24px 22px 0; }
+.art-stage.is-badge { padding: 20px 0; }
+.art-canvas { position: relative; filter: drop-shadow(0 7px 9px rgb(30 22 10 / .3)); }
+.is-badge .art-canvas { width: 230px; margin: 0 auto; }
+.art-window, .art-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.art-window { -webkit-mask: var(--mask, none) 0 0 / 100% 100%; mask: var(--mask, none) 0 0 / 100% 100%; }
+.art-picture { position: absolute; background-repeat: no-repeat; }
+.art-frames { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.art-frames legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 600; }
+.art-frames label { position: relative; }
+.art-frames span { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 13px; border: 1px solid var(--line-input); border-radius: 6px; font-size: 13px; }
+.art-frames span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgb(0 0 0 / .25); background: var(--metal, transparent); }
+.art-frames label:nth-of-type(1) { --metal: linear-gradient(135deg, #ffe9a3, #b67f14 60%, #7a4f06); }
+.art-frames label:nth-of-type(2) { --metal: linear-gradient(135deg, #fff, #9aa2ad 60%, #555d69); }
+.art-frames label:nth-of-type(3) { --metal: linear-gradient(135deg, #ffd0ad, #a45a2a 60%, #5e2e10); }
+.art-frames label:nth-of-type(n + 4) span::before { border-style: dashed; border-color: var(--line-input); }
+.art-frames label:nth-of-type(4) span::before { border-style: solid; }
+.art-frames :checked + span { border-color: var(--fill); background: var(--note); box-shadow: inset 0 0 0 1px var(--fill); font-weight: 600; }
+.art-frames :focus-visible + span { outline: 2px solid var(--fill); outline-offset: 2px; }
+.art-frames small { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.art-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+.art-controls label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.admin-app .art-controls input[type="range"] { min-height: 24px; padding: 0; border: 0; background: transparent; accent-color: var(--fill); }
+.admin-app .art-controls input[type="color"] { width: 64px; padding: 3px; cursor: pointer; }
+.art-controls .gift-quick { grid-column: 1 / -1; }
+
+.reward-dialog { width: min(430px, calc(100vw - 32px)); margin: auto; padding: 22px 24px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px rgb(0 0 0 / .32); }
+.reward-dialog::backdrop { background: rgb(15 18 16 / .55); }
+.reward-dialog h2 { font-size: 18px; overflow-wrap: anywhere; }
+.reward-dialog p { margin: 8px 0 18px; color: var(--muted); overflow-wrap: anywhere; }
+.reward-dialog [data-message] { display: grid; gap: 12px; margin-bottom: 18px; }
+.reward-dialog label { font-size: 13px; font-weight: 600; }
+.reward-dialog [data-note] { display: grid; gap: 6px; }
+.reward-dialog label small { color: var(--muted); font-weight: 450; }
+.reward-dialog .row-actions { gap: 8px; }
+.admin-app .reward-dialog .row-actions button { min-height: 38px; padding: 8px 14px; font-size: 13px; }
+.admin-app .reward-toast { position: fixed; z-index: 20; right: 24px; bottom: 24px; max-width: min(400px, calc(100vw - 48px)); padding: 12px 16px; border-radius: 8px; background: var(--ink); color: var(--surface); box-shadow: 0 12px 34px rgb(0 0 0 / .28); font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+.admin-app .reward-toast.is-error { background: var(--red); }
+@media (prefers-reduced-motion: no-preference) {
+    .reward-toast { animation: reward-toast .35s cubic-bezier(.2, .9, .25, 1); }
+}
+@keyframes reward-toast { from { opacity: 0; transform: translateY(10px); } }
+
+@media (max-width: 1180px) {
+    .gift-row { grid-template-columns: 92px minmax(0, 1fr) minmax(130px, .7fr) auto; }
+    .gift-row .state { grid-column: 3; grid-row: 1; }
+    .gift-row > button { grid-column: 4; grid-row: 1; }
+    .gift-row .gift-claimed { grid-column: 2; }
+    .gift-row .gift-time { grid-column: 3 / -1; }
+}
+@media (max-width: 1000px) {
+    .reward-columns, .student-rewards { grid-template-columns: minmax(0, 1fr); }
+    .student-summary { position: static; }
+}
+@media (max-width: 540px) {
+    .gift-row { grid-template-columns: 92px minmax(0, 1fr); padding: 14px 12px; }
+    .gift-row > *, .gift-row .state, .gift-row > button, .gift-row .gift-claimed, .gift-row .gift-time { grid-column: 2; grid-row: auto; justify-self: start; }
+    .gift-row > .reward-thumb { grid-column: 1; grid-row: 1 / span 2; }
+    .gift-link { flex-wrap: wrap; }
+    .reward-form, .reward-picker, .reward-tiles, .art-body, .gift-share, .gift-total, .gift-facts, .reward-facts, .item-gifts, .gift-list .reward-empty { padding-inline: 12px; }
+    .reward-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .art-controls { grid-template-columns: minmax(0, 1fr); }
+    .admin-app .reward-toast { right: 12px; bottom: 12px; left: 12px; max-width: none; }
+}

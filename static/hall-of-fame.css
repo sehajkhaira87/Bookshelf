@@ -68,7 +68,7 @@ button.hall-spot { cursor: pointer; }
 .hall-profile .banner-stand { width: min(330px, calc(100% - 20px)); margin-left: -24px; }
 .hall-initial { position: absolute; top: 50%; left: 24%; display: grid; place-items: center; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: #1A130D; color: #F2C14E; box-shadow: 0 0 0 3px #D9DDE4, 0 0 0 4px #5D6470, 0 5px 14px rgb(4 8 18 / 0.6); font-size: 26px; font-weight: 600; }
 .hall-about { display: grid; align-content: center; min-height: 85px; }
-.hall-badges { display: flex; justify-content: center; gap: 5px; margin: 11px -12px 0; }
+.hall-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 11px -12px 0; }
 .hall-badges .badge-button { width: 24px; height: 24px; }
 .hall-badges .badge-button::before { inset: -9px -2.5px; }
 .hall-profile h3 { margin: 0; padding: 0 22px; font-family: "Newsreader", Georgia, serif; font-size: 21px; font-weight: 400; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: anywhere; }

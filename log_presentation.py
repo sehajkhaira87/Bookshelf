@@ -31,6 +31,18 @@ EVENTS = {
     'appearance.saved': ('Dashboard appearance saved', ''),
     'appearance.effect_saved': ('Website effect changed', ''),
     'department.added': ('Department added', 'good'),
+    'user.reward_given': ('Banner or badge given', 'good'),
+    'user.reward_removed': ('Banner or badge taken away', 'caution'),
+    'reward.added': ('Banner or badge uploaded', 'good'),
+    'reward.changed': ('Banner or badge edited', ''),
+    'reward.removed': ('Uploaded item removed', 'danger'),
+    'reward.restored': ('Uploaded item brought back', 'good'),
+    'gift.created': ('Gift link made', 'good'),
+    'gift.changed': ('Gift link edited', ''),
+    'gift.paused': ('Gift link paused', 'caution'),
+    'gift.resumed': ('Gift link resumed', 'good'),
+    'gift.ended': ('Gift link ended', ''),
+    'gift.deleted': ('Gift link deleted', 'danger'),
 }
 OPERATIONAL_EVENTS = {
     'auth.login_succeeded': 'Signed in',
@@ -64,6 +76,7 @@ AREAS = {
     'papers': ('Exam papers', ('pyq.',)),
     'notices': ('Notices', ('announcement.', 'notification.')),
     'site': ('Site settings', ('appearance.', 'department.')),
+    'rewards': ('Banners & badges', ('reward.', 'gift.', 'user.reward_')),
 }
 # Access, score and deletion changes that an administrator may need to answer for.
 SENSITIVE_EVENTS = ('user.banned', 'user.restored', 'user.roles_changed', 'user.points_changed',
@@ -78,7 +91,8 @@ STATUS_LABELS = {'pending': 'Waiting for approval', 'verified': 'Live', 'unverif
                  'rejected': 'Declined', 'removed': 'Removed'}
 BADGES = {'none': 'No badge', 'trusted': 'Trusted', 'best_contributor': 'Best Contributor'}
 TARGETS = {'user': 'Account', 'resource': 'Resource', 'pyq': 'Exam paper', 'notification': 'Notification',
-           'announcement': 'Official announcement', 'appearance': 'Student dashboard', 'department': 'Department'}
+           'announcement': 'Official announcement', 'appearance': 'Student dashboard', 'department': 'Department',
+           'reward': 'Banner or badge', 'gift': 'Gift link'}
 # The event name, the affected item or the technical details already show these.
 SHOWN_ELSEWHERE = frozenset({'title', 'decision', 'revision', 'warning_id', 'scope', 'category', 'from_roles'})
 
@@ -134,6 +148,10 @@ def describe(row):
         facts.append(('Reason', 'The contributor asked for it to be removed'))
     if details.get('notification') == 'suppressed' and details.get('scope') != 'contributor':
         facts.append(('Contributor', 'Not notified'))
+    if event in ('user.reward_given', 'user.reward_removed') and details.get('title'):
+        facts.append(('Item', details['title']))
+    if event in ('user.reward_given', 'user.reward_removed') and details.get('notification'):
+        facts.append(('Student', 'Notified' if details['notification'] == 'sent' else 'Not notified'))
     used.add('notification')
     if event == 'notification.sent':
         count = details.get('recipient_count')

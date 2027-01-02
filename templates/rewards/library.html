@@ -1,0 +1,41 @@
+{% extends 'rewards/layout.html' %}
+{% set tab = 'library' %}
+{% set page_title = 'Banners & badges' %}
+{% set page_description = 'Everything students can have. Open one to give it or see who has it.' %}
+
+{% block page_actions %}<a class="primary" href="{{ url_for('admin_reward_upload') }}">{{ icon('upload', 17) }} Upload</a>{% endblock %}
+
+{% block reward_content %}
+{% if groups[0][0] != 'Uploaded' %}
+<section class="surface reward-empty"><p><strong>Add your own.</strong> Upload a picture and Bookshelf sets it in a gold, silver or bronze frame.</p><a class="secondary" href="{{ url_for('admin_reward_upload') }}">Upload a banner or badge</a></section>
+{% endif %}
+{% for title, items in groups %}
+<section class="surface reward-group" aria-labelledby="library-{{ loop.index }}">
+    <div class="surface-heading"><h2 id="library-{{ loop.index }}">{{ title }}</h2><span class="muted">{{ items|length }}</span></div>
+    <ul class="reward-tiles">
+    {% for item in items %}
+        {% set count = has_item[(item.kind, item.key)] %}
+        <li class="reward-tile is-{{ item.kind }}">
+            <a class="reward-art" href="{{ url_for('admin_reward_item', kind=item.kind, key=item.key) }}"><img src="{{ item|reward_art }}" alt="" loading="lazy" decoding="async"><span class="sr-only">{{ item.label }}</span></a>
+            <strong>{{ item.name }}</strong>
+            <small>{{ item.about or item.kind|capitalize }}</small>
+            <small class="reward-count">{{ '{:,}'.format(count) }} {{ 'has' if count == 1 else 'have' }} it{% if item.kind == 'banner' %} · {{ '{:,}'.format(wears[item.key]) }} wearing{% endif %}</small>
+        </li>
+    {% endfor %}
+    </ul>
+</section>
+{% endfor %}
+{% if removed %}
+<details class="surface disclosure"><summary>Removed ({{ removed|length }})</summary>
+    <ul class="reward-tiles">
+    {% for item in removed %}
+        <li class="reward-tile is-{{ item.kind }} is-off">
+            <span class="reward-art"><img src="{{ item|reward_art }}" alt="" loading="lazy" decoding="async"></span>
+            <strong>{{ item.name }}</strong><small>{{ item.kind|capitalize }}</small>
+            <form method="post" action="{{ url_for('admin_remove_reward', kind=item.kind, key=item.key, action='restore') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit" class="secondary" aria-label="Bring back {{ item.name }}">Bring back</button></form>
+        </li>
+    {% endfor %}
+    </ul>
+</details>
+{% endif %}
+{% endblock %}
